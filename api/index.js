@@ -111,6 +111,11 @@ async function searchWeb(query, timeoutMs) {
 }
 
 async function askGemini(text, history, searchContext, timeoutMs) {
+    const currentDateTime = new Intl.DateTimeFormat("ru-RU", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: "Europe/Moscow"
+  }).format(new Date());
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("MISSING_GEMINI_KEY");
   if (timeoutMs < 250) throw new Error("TIME_BUDGET_EXHAUSTED");
@@ -137,7 +142,15 @@ async function askGemini(text, history, searchContext, timeoutMs) {
         "x-goog-api-key": key
       },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: {
+  parts: [{
+    text: `${SYSTEM_PROMPT}
+Текущая дата и время: ${currentDateTime}.
+Часовой пояс: Europe/Moscow.
+Если пользователь спрашивает сегодняшнюю дату или время, используй именно эти данные. Не угадывай дату и не используй дату из своих знаний.`
+  }]
+},
+
         contents,
         generationConfig: {
           temperature: 0.5,
