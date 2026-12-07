@@ -1,3 +1,5 @@
+import { handleSpotifyCommand } from "./_spotify.js";
+
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_MESSAGES = 8;
 const MAX_HISTORY_MESSAGE_CHARS = 1200;
@@ -70,8 +72,9 @@ function isSearchIntent(text) {
 
 function isMusicControlIntent(text) {
   const value = String(text || "").trim();
-  return /^(включи|запусти|поставь|проиграй|начни|останови|поставь на паузу|пауза|продолжи|следующий трек|предыдущий трек|переключи трек|громче|тише|перемешай|включи перемешивание)(?:\s|$|[,.!?])/i.test(value)
-    || /(?:^|\s)(следующий трек|предыдущий трек|поставь на паузу|возобнови воспроизведение|что играет сейчас)(?:\s|$|[,.!?])/i.test(value);
+  return /^(включи|запусти|поставь|проиграй|начни|останови|поставь на паузу|пауза|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|громче|тише|сделай потише|сделай погромче|перемешай|включи перемешивание|что играет сейчас)(?:\\s|$|[,.!?])/i.test(value)
+    || /(?:^|\\s)(следующий трек|предыдущий трек|поставь на паузу|возобнови воспроизведение|что играет сейчас)(?:\\s|$|[,.!?])/i.test(value)
+    || /(?:громкость|звук)\\s*(?:на\\s*)?\\d{1,3}\\s*%?/i.test(value);
 }
 
 function isNewsIntent(text) {
@@ -276,6 +279,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (isMusicControlIntent(text)) {
+      const musicAnswer = await handleSpotifyCommand(text);
+      const history = [
+        ...oldHistory,
+        { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
+        { role: "model", text: musicAnswer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
+      ].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(musicAnswer, false, history));
+    }
+
     let searchContext = "";
     if (isSearchIntent(text) && process.env.SERPER_API_KEY) {
       searchContext = await searchWeb(
