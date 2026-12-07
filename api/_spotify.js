@@ -221,7 +221,7 @@ export async function handleSpotifyCommand(text) {
     if (/^перемешай|^включи перемешивание/i.test(value)) {
       const device = await chooseSpotifyDevice(accessToken, true);
       if (!device) return "Не вижу активного устройства Spotify. Сначала запусти Spotify.";
-      const { response } = await spotifyRequest(`/me/player/shuffle?state=true${deviceQuery(device)}`, accessToken, { method: "PUT" });
+      const { response } = await spotifyRequest(`/me/player/shuffle?state=true&device_id=${encodeURIComponent(device.id)}`, accessToken, { method: "PUT" });
       if (response.ok) return "Перемешивание включено.";
       throw new Error("Не удалось включить перемешивание.");
     }
