@@ -32,15 +32,14 @@ const SYSTEM_PROMPT = [
   "Если вопрос допускает разную глубину, сначала дай полезный законченный ответ, а не проси пользователя переформулировать запрос."
 ].join(" ");
 
-function aliceResponse(text, endSession = false, history = []) {
-  return {
+function aliceResponse(text, endSession = false, history = [], userState = null) {
+  const result = {
     version: "1.0",
-    response: {
-      text: fitAliceText(text),
-      end_session: endSession
-    },
+    response: { text: fitAliceText(text), end_session: endSession },
     session_state: { history }
   };
+  if (userState && typeof userState === "object") result.user_state = userState;
+  return result;
 }
 
 function fitAliceText(value) {
