@@ -40,7 +40,7 @@ function aliceResponse(text, endSession = false, history = [], userState = null)
     response: { text: fitAliceText(text), end_session: endSession },
     session_state: { history }
   };
-  if (userState && typeof userState === "object") result.user_state = userState;
+  if (userState && typeof userState === "object") result.user_state_update = userState;
   return result;
 }
 
@@ -86,7 +86,7 @@ function isDigestIntent(text) {
 }
 
 function digestKey(item) {
-  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 120);
+  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
 }
 
 function filterDigestItems(categories, previouslySeen = []) {
@@ -108,7 +108,7 @@ function filterDigestItems(categories, previouslySeen = []) {
 
 function updateDigestSeen(categories, previouslySeen = []) {
   const added = Object.values(categories).flat().map(digestKey).filter(Boolean);
-  return [...new Set([...added, ...(Array.isArray(previouslySeen) ? previouslySeen : [])])].slice(0, 24);
+  return [...new Set([...added, ...(Array.isArray(previouslySeen) ? previouslySeen : [])])].slice(0, 8);
 }
 
 async function searchDigestCategory(query, timeoutMs) {
@@ -329,7 +329,7 @@ export default async function handler(req, res) {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const text = String(body?.request?.command || body?.request?.original_utterance || "").trim();
   const oldHistory = safeHistory(body?.state?.session?.history);
-  const oldUserState = body?.state?.user?.user_state && typeof body.state.user.user_state === "object" ? body.state.user.user_state : {};
+  const oldUserState = body?.state?.user && typeof body.state.user === "object" ? body.state.user : {};
 
   if (!text) {
     return res.status(200).json(aliceResponse(
