@@ -31,6 +31,11 @@ test("music control intent detects transport and playback commands", () => {
   assert.equal(isMusicControlIntent("Включи что-нибудь похожее на Meshuggah"), true);
   assert.equal(isMusicControlIntent("Поставь громкость на 40 процентов"), true);
   assert.equal(isMusicControlIntent("Расскажи про Meshuggah"), false);
+  assert.equal(isMusicControlIntent("Включи свет"), false);
+  assert.equal(isMusicControlIntent("Включи новости"), false);
+  assert.equal(isMusicControlIntent("Включи радио"), false);
+  assert.equal(isMusicControlIntent("Найди плейлист Gojira"), true);
+  assert.equal(isMusicControlIntent("Включи песню Stranded"), true);
 });
 
 test("news intent explicitly detects Russian news requests", () => {
