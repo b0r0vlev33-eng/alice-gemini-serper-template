@@ -1,17 +1,20 @@
-const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 const MAX_HISTORY_MESSAGES = 8;
 const MAX_HISTORY_MESSAGE_CHARS = 1200;
 const MAX_ALICE_TEXT = 1024;
-const TOTAL_RESPONSE_BUDGET_MS = 3600;
-const SERPER_TIMEOUT_MS = 600;
-const GEMINI_TIMEOUT_MS = 2500;
+const TOTAL_RESPONSE_BUDGET_MS = 4200;
+const SERPER_TIMEOUT_MS = 900;
+const GEMINI_TIMEOUT_MS = 2700;
 
 const SYSTEM_PROMPT = [
   "Ты — полезный голосовой помощник в навыке Яндекс Алисы.",
-  "Отвечай естественно, по-русски, кратко и так, чтобы ответ было удобно слушать.",
-  "Обычно используй 1–3 коротких предложения. Не используй Markdown, таблицы, списки с символами или длинные вступления.",
-  "Если вопрос требует актуальных данных и переданы результаты поиска, опирайся на них; не выдумывай отсутствующие факты.",
-  "Если не знаешь ответа, честно скажи об этом."
+  "Отвечай естественно, грамотно и по-русски, если пользователь сам не перешёл на другой язык.",
+  "Говори кратко и удобно для прослушивания: обычно 1–3 предложения. Не используй Markdown, таблицы, эмодзи, списки с символами и длинные вступления.",
+  "Сначала отвечай по существу. Если вопрос сложный, объясни главное простыми словами и предложи уточнение только при реальной необходимости.",
+  "Если переданы результаты веб-поиска, используй их для актуальных фактов. Не выдумывай даты, цифры, цитаты, источники или детали, которых нет в результатах.",
+  "Если результаты поиска противоречат друг другу или выглядят устаревшими, прямо обозначь неопределённость.",
+  "Различай подтверждённые факты, оценки и предположения. Если не знаешь ответа, честно скажи об этом.",
+  "Не утверждай, что выполнил действие во внешнем сервисе, если оно фактически не было выполнено."
 ].join(" ");
 
 function aliceResponse(text, endSession = false, history = []) {
@@ -46,7 +49,10 @@ function fitAliceText(value) {
 }
 
 function isSearchIntent(text) {
-  return /\b(latest|today|current|news|weather|price|exchange rate|recent|search|look up)\b|сегодня|сейчас|последн|новост|погод|курс валют|найди|поищи|актуальн|сколько стоит|свежие данные/i.test(text);
+  const value = String(text || "").trim();
+  if (!value) return false;
+
+  return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours)\b|сегодня|сейчас|на данный момент|последн\w*|новост\w*|погод\w*|курс валют|найди|поищи|актуальн\w*|сколько стоит|свеж\w* данн\w*|что нового|кто выиграл|результат\w* матч|счёт матч|расписани\w*|работает ли сейчас|открыт\w* сейчас|цена\w* на/i.test(value);
 }
 
 function safeHistory(history) {
@@ -82,7 +88,7 @@ async function searchWeb(query, timeoutMs) {
           "X-API-KEY": key,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 3 })
+        body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 4 })
       },
       Math.min(SERPER_TIMEOUT_MS, timeoutMs)
     );
@@ -93,10 +99,10 @@ async function searchWeb(query, timeoutMs) {
     }
 
     const items = (Array.isArray(data.organic) ? data.organic : [])
-      .slice(0, 3)
+      .slice(0, 4)
       .map((item, i) => {
         const title = String(item.title || "").slice(0, 180);
-        const snippet = String(item.snippet || "").slice(0, 350);
+        const snippet = String(item.snippet || "").slice(0, 420);
         const link = String(item.link || "").slice(0, 240);
         return `${i + 1}. ${title}: ${snippet} ${link}`.trim();
       });
@@ -111,11 +117,13 @@ async function searchWeb(query, timeoutMs) {
 }
 
 async function askGemini(text, history, searchContext, timeoutMs) {
-    const currentDateTime = new Intl.DateTimeFormat("ru-RU", {
+  const timezone = String(process.env.APP_TIME_ZONE || "Europe/Moscow").trim();
+  const currentDateTime = new Intl.DateTimeFormat("ru-RU", {
     dateStyle: "full",
     timeStyle: "short",
-    timeZone: "Europe/Moscow"
+    timeZone: timezone
   }).format(new Date());
+
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("MISSING_GEMINI_KEY");
   if (timeoutMs < 250) throw new Error("TIME_BUDGET_EXHAUSTED");
@@ -129,7 +137,7 @@ async function askGemini(text, history, searchContext, timeoutMs) {
   }));
 
   const prompt = searchContext
-    ? `${text}\n\nРезультаты поиска в интернете:\n${searchContext}\nИспользуй их только там, где они относятся к вопросу.`
+    ? `${text}\n\nРезультаты поиска в интернете (могут быть неполными):\n${searchContext}\nИспользуй результаты только если они относятся к вопросу. Если их недостаточно, скажи об этом.`
     : text;
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
@@ -143,18 +151,18 @@ async function askGemini(text, history, searchContext, timeoutMs) {
       },
       body: JSON.stringify({
         systemInstruction: {
-  parts: [{
-    text: `${SYSTEM_PROMPT}
+          parts: [{
+            text: `${SYSTEM_PROMPT}
 Текущая дата и время: ${currentDateTime}.
-Часовой пояс: Europe/Moscow.
-Если пользователь спрашивает сегодняшнюю дату или время, используй именно эти данные. Не угадывай дату и не используй дату из своих знаний.`
-  }]
-},
-
+Часовой пояс: ${timezone}.
+Если пользователь спрашивает сегодняшнюю дату или время, используй эти данные. Не угадывай дату и не используй дату из своих знаний.`
+          }]
+        },
         contents,
         generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 240
+          temperature: 0.4,
+          maxOutputTokens: 320,
+          thinkingConfig: { thinkingLevel: "low" }
         }
       })
     },
@@ -166,6 +174,7 @@ async function askGemini(text, history, searchContext, timeoutMs) {
     console.error("Gemini request failed with HTTP", status);
     if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
     if (status === 429) throw new Error("GEMINI_QUOTA");
+    if (status >= 500) throw new Error("GEMINI_TEMPORARY_ERROR");
     throw new Error("GEMINI_REQUEST_FAILED");
   }
 
@@ -177,6 +186,7 @@ async function askGemini(text, history, searchContext, timeoutMs) {
 
   if (!answer) {
     if (data?.promptFeedback?.blockReason) throw new Error("GEMINI_BLOCKED");
+    if (candidate?.finishReason === "MAX_TOKENS") throw new Error("GEMINI_OUTPUT_LIMIT");
     throw new Error("GEMINI_EMPTY_RESPONSE");
   }
   if (candidate?.finishReason === "MAX_TOKENS") {
@@ -195,6 +205,10 @@ function errorForUser(error) {
       return "Сейчас превышен лимит запросов к Gemini. Попробуйте немного позже.";
     case "GEMINI_BLOCKED":
       return "Я не смогла обработать этот запрос. Попробуйте спросить иначе.";
+    case "GEMINI_OUTPUT_LIMIT":
+      return "Вопрос оказался слишком сложным для быстрого ответа. Попробуйте немного уточнить его.";
+    case "GEMINI_TEMPORARY_ERROR":
+      return "Сервис Gemini временно перегружен. Попробуйте ещё раз чуть позже.";
     case "TIME_BUDGET_EXHAUSTED":
     case "AbortError":
       return "Не успела подготовить ответ. Попробуйте задать вопрос ещё раз, чуть короче.";
@@ -234,15 +248,17 @@ export default async function handler(req, res) {
   try {
     let searchContext = "";
     if (isSearchIntent(text) && process.env.SERPER_API_KEY) {
-      // Search has a very short budget because Alice expects a response within 4.5 seconds.
-      searchContext = await searchWeb(text, Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 2600)));
+      searchContext = await searchWeb(
+        text,
+        Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000))
+      );
     }
 
     const answer = await askGemini(
       text,
       oldHistory,
       searchContext,
-      Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 600))
+      Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 450))
     );
 
     const history = [
