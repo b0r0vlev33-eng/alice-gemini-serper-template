@@ -68,6 +68,12 @@ function isSearchIntent(text) {
   return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review)\b|сегодня|сейчас|на данный момент|последн\w*|новост\w*|погод\w*|курс валют|найди|поищи|актуальн\w*|сколько стоит|свеж\w* данн\w*|что нового|кто выиграл|результат\w* матч|счёт матч|расписани\w*|работает ли сейчас|открыт\w* сейчас|цена\w* на|подбери фильм|посоветуй фильм|что посмотреть|рейтинг\w* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов\w* альбом|дискограф\w*|похожие исполнител\w*|посоветуй музыку|подбери музыку|метал\\w*|металл\\w*|heavy metal|death metal|black metal|metalcore|deathcore|progressive metal|Gojira|Meshuggah|Lamb of God|Jinjer|альбом\\w*|релиз\\w*|дискограф\\w*|нов\\w* релиз\\w*|концерт\\w*|тур\\w*|дай рецепт|рецепт\w*|как приготовить/i.test(value);
 }
 
+function isMusicControlIntent(text) {
+  const value = String(text || "").trim();
+  return /^(включи|запусти|поставь|проиграй|начни|останови|поставь на паузу|пауза|продолжи|следующий трек|предыдущий трек|переключи трек|громче|тише|перемешай|включи перемешивание)(?:\s|$|[,.!?])/i.test(value)
+    || /(?:^|\s)(следующий трек|предыдущий трек|поставь на паузу|возобнови воспроизведение|что играет сейчас)(?:\s|$|[,.!?])/i.test(value);
+}
+
 function isNewsIntent(text) {
   const value = String(text || "").trim();
   return /новост\w*|сводк\w*|что нового|главн\w* событи\w*|событи\w* дня|обзор новост\w*|расскажи о событиях|что происходит в мире|дай новост\w*/i.test(value);
@@ -307,4 +313,4 @@ export default async function handler(req, res) {
   }
 }
 
-export { aliceResponse, fitAliceText, isNewsIntent, isSearchIntent, safeHistory };
+export { aliceResponse, fitAliceText, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory };
