@@ -115,7 +115,7 @@ async function getAccessToken() {
   const clientSecret = requiredEnv("SPOTIFY_CLIENT_SECRET");
   const refreshToken = requiredEnv("SPOTIFY_REFRESH_TOKEN");
   const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
-  const response = await fetch(`${AUTH}/api/token`, {
+  const response = await spotifyFetch(`${AUTH}/api/token`, {
     method: "POST",
     headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken })
