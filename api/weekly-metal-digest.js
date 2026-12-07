@@ -55,8 +55,11 @@ export default async function handler(req, res) {
   }
 
   const expectedSecret = process.env.CRON_SECRET;
+  if (!expectedSecret) {
+    return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
+  }
   const authorization = req.headers?.authorization || "";
-  if (expectedSecret && authorization !== `Bearer ${expectedSecret}`) {
+  if (authorization !== `Bearer ${expectedSecret}`) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
 
