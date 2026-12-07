@@ -113,22 +113,57 @@ function updateDigestSeen(categories, previouslySeen = []) {
 
 async function searchDigestCategory(query, timeoutMs) {
   const key = process.env.SERPER_API_KEY;
-  if (!key || timeoutMs < 150) return [];
-  try {
+  if (!key) {
+    console.warn("Digest search unavailable: SERPER_API_KEY is missing.");
+    return [];
+  }
+  if (timeoutMs < 150) {
+    console.warn("Digest search skipped: insufficient response time budget.");
+    return [];
+  }
+
+  const startedAt = Date.now();
+  const request = async (newsMode, budget) => {
+    const body = { q: query, gl: "ru", hl: "ru", num: 6 };
+    if (newsMode) body.tbm = "nws";
     const result = await fetchJson("https://google.serper.dev/search", {
       method: "POST",
       headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 6, tbm: "nws", tbs: "qdr:w" })
-    }, Math.min(SERPER_TIMEOUT_MS, timeoutMs));
-    if (!result.response.ok) return [];
-    const source = Array.isArray(result.data.news) && result.data.news.length ? result.data.news : (Array.isArray(result.data.organic) ? result.data.organic : []);
+      body: JSON.stringify(body)
+    }, budget);
+    if (!result.response.ok) {
+      console.warn("Digest Serper request failed:", result.response.status, newsMode ? "news" : "web");
+      return [];
+    }
+    const source = newsMode
+      ? (Array.isArray(result.data.news) ? result.data.news : [])
+      : (Array.isArray(result.data.organic) ? result.data.organic : []);
     return source.filter(item => item && (item.title || item.link)).map(item => ({
       title: String(item.title || "").slice(0, 180),
       snippet: String(item.snippet || "").slice(0, 320),
       link: String(item.link || "").slice(0, 240),
       date: String(item.date || "").slice(0, 60)
-    })).filter((item, index, all) => all.findIndex(other => digestKey(other) === digestKey(item)) === index).slice(0, 5);
-  } catch {
+    })).filter((item, index, all) =>
+      all.findIndex(other => digestKey(other) === digestKey(item)) === index
+    ).slice(0, 5);
+  };
+
+  try {
+    const primary = await request(true, timeoutMs);
+    if (primary.length) return primary;
+
+    // News verticals can be empty or unavailable for a query. Fall back to
+    // ordinary web results instead of silently treating that as no news.
+    const remaining = timeoutMs - (Date.now() - startedAt);
+    if (remaining < 150) {
+      console.warn("Digest search fallback skipped: news search used the available time budget.");
+      return [];
+    }
+    const fallback = await request(false, remaining);
+    if (!fallback.length) console.warn("Digest search returned no news or web results for query:", query);
+    return fallback;
+  } catch (error) {
+    console.warn("Digest Serper search failed:", error?.name || "Error", error?.message || "unknown error");
     return [];
   }
 }
