@@ -1,5 +1,3 @@
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 export const RSS_FEEDS = {
   music: [
     { source: "DARKSIDE.ru", url: "https://www.darkside.ru/news/rss/" },
