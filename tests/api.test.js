@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aliceResponse, fitAliceText, isNewsIntent, isSearchIntent, safeHistory } from "../api/index.js";
+import { aliceResponse, fitAliceText, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory } from "../api/index.js";
 
 test("Alice response uses required response envelope", () => {
   const result = aliceResponse("Привет", false, [{ role: "user", text: "тест" }]);
@@ -17,6 +17,14 @@ test("search intent detects Russian and English freshness requests", () => {
   assert.equal(isSearchIntent("Подбери мрачный детективный фильм с высоким рейтингом"), true);
   assert.equal(isSearchIntent("Посоветуй похожие на Gojira группы"), true);
   assert.equal(isSearchIntent("Дай рецепт пасты карбонара"), true);
+});
+
+test("music control intent detects transport and playback commands", () => {
+  assert.equal(isMusicControlIntent("Включи Meshuggah"), true);
+  assert.equal(isMusicControlIntent("Пауза"), true);
+  assert.equal(isMusicControlIntent("Следующий трек"), true);
+  assert.equal(isMusicControlIntent("Что играет сейчас?"), true);
+  assert.equal(isMusicControlIntent("Расскажи про Meshuggah"), false);
 });
 
 test("news intent explicitly detects Russian news requests", () => {
