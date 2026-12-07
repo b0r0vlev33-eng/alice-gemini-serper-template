@@ -283,7 +283,12 @@ export async function handleSpotifyCommand(text) {
       throw new Error("Не удалось включить предыдущий трек.");
     }
 
-    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, "");
+    let rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, "");
+    const playlistSearch = rawRequest.match(/^(?:найди|поищи|подбери)\s+(?:мне\s+)?плейлист(?:\s+(.+))?$/iu);
+    if (playlistSearch) {
+      if (!playlistSearch[1]?.trim()) return "Скажи название плейлиста, который нужно найти.";
+      rawRequest = "плейлист " + playlistSearch[1].trim();
+    }
     if (/похожее на|в стиле/i.test(rawRequest)) {
       const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
       const device = await chooseSpotifyDevice(accessToken, false);
@@ -331,7 +336,7 @@ export async function handleSpotifyCommand(text) {
       return `Включаю плейлист «${playlist.name}».`;
     }
 
-    const kind = /плейлист/i.test(value) ? "playlist" : "artist";
+    const kind = /плейлист/i.test(value) ? "playlist" : /(?:песню|песня|трек|композицию)\\s+/iu.test(value) ? "track" : "artist";
     const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
     const device = await chooseSpotifyDevice(accessToken, false);
