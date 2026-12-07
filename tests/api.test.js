@@ -31,6 +31,7 @@ test("music control intent detects transport and playback commands", () => {
   assert.equal(isMusicControlIntent("Включи что-нибудь похожее на Meshuggah"), true);
   assert.equal(isMusicControlIntent("Поставь громкость на 40 процентов"), true);
   assert.equal(isMusicControlIntent("Расскажи про Meshuggah"), false);
+  assert.equal(isMusicControlIntent("Посоветуй похожие на Gojira группы"), false);
   assert.equal(isMusicControlIntent("Включи свет"), false);
   assert.equal(isMusicControlIntent("Включи новости"), false);
   assert.equal(isMusicControlIntent("Включи радио"), false);
