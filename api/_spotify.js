@@ -1,0 +1,249 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+const SPOTIFY = "https://api.spotify.com/v1";
+const AUTH = "https://accounts.spotify.com";
+const SCOPES = [
+  "user-read-playback-state",
+  "user-modify-playback-state",
+  "user-read-currently-playing",
+  "playlist-read-private",
+  "playlist-read-collaborative"
+].join(" ");
+
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Не настроена переменная ${name} в Vercel.`);
+  return value;
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function stateSignature(state) {
+  return createHmac("sha256", requiredEnv("SPOTIFY_CLIENT_SECRET")).update(state).digest("hex");
+}
+
+export function spotifyLogin(req, res) {
+  const clientId = requiredEnv("SPOTIFY_CLIENT_ID");
+  const redirectUri = requiredEnv("SPOTIFY_REDIRECT_URI");
+  const state = randomBytes(24).toString("hex");
+  const signedState = `${state}.${stateSignature(state)}`;
+  res.setHeader("Set-Cookie", `spotify_oauth_state=${signedState}; HttpOnly; Secure; SameSite=Lax; Path=/api/spotify; Max-Age=600`);
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    scope: SCOPES,
+    redirect_uri: redirectUri,
+    state
+  });
+  res.status(302).setHeader("Location", `${AUTH}/authorize?${params}`);
+  return res.end();
+}
+
+function readCookie(req, name) {
+  const raw = req.headers?.cookie || "";
+  const item = raw.split(";").map(x => x.trim()).find(x => x.startsWith(name + "="));
+  return item ? decodeURIComponent(item.slice(name.length + 1)) : "";
+}
+
+function htmlPage(title, body) {
+  return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:0 18px;line-height:1.55"><h2>${title}</h2>${body}</body></html>`;
+}
+
+export async function spotifyCallback(req, res) {
+  const query = req.query || {};
+  const code = String(query.code || "");
+  const state = String(query.state || "");
+  const cookie = readCookie(req, "spotify_oauth_state");
+  const [cookieState, signature] = cookie.split(".");
+  if (!code || !state || !cookieState || !signature || !safeEqual(state, cookieState) || !safeEqual(signature, stateSignature(cookieState))) {
+    res.setHeader("Set-Cookie", "spotify_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/spotify; Max-Age=0");
+    return res.status(400).send(htmlPage("Не удалось подтвердить вход", "<p>Ссылка авторизации устарела или проверка безопасности не прошла. Запусти подключение заново.</p>"));
+  }
+
+  try {
+    const clientId = requiredEnv("SPOTIFY_CLIENT_ID");
+    const clientSecret = requiredEnv("SPOTIFY_CLIENT_SECRET");
+    const redirectUri = requiredEnv("SPOTIFY_REDIRECT_URI");
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const response = await fetch(`${AUTH}/api/token`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.refresh_token) {
+      console.error("Spotify token exchange failed", response.status, data.error || "no refresh token");
+      return res.status(502).send(htmlPage("Spotify не подключён", "<p>Spotify не выдал токен. Проверь Client ID, Client Secret и точное совпадение Redirect URI в Spotify Dashboard и Vercel. Затем повтори подключение.</p>"));
+    }
+
+    const token = String(data.refresh_token).replace(/[&<>"]/g, "");
+    const body = `<p>Аккаунт Spotify успешно авторизован. Остался один шаг — сохранить токен на сервере.</p><p><b>Скопируй этот токен и добавь его в Vercel → Settings → Environment Variables как <code>SPOTIFY_REFRESH_TOKEN</code> (Production).</b></p><textarea id="token" readonly style="box-sizing:border-box;width:100%;height:100px">${token}</textarea><p><button onclick="navigator.clipboard.writeText(document.getElementById('token').value)">Скопировать токен</button></p><p>Не отправляй токен в чат и никому его не показывай. После добавления переменной нажми Redeploy в Vercel.</p>`;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Set-Cookie", "spotify_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/spotify; Max-Age=0");
+    return res.status(200).send(htmlPage("Spotify подключён почти готово", body));
+  } catch (error) {
+    console.error("Spotify OAuth callback failed", error.message);
+    return res.status(500).send(htmlPage("Ошибка подключения", "<p>Не удалось завершить подключение. Проверь настройки Vercel и попробуй снова.</p>"));
+  }
+}
+
+async function spotifyRequest(path, accessToken, options = {}) {
+  const response = await fetch(`${SPOTIFY}${path}`, {
+    ...options,
+    headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
+  });
+  if (response.status === 204) return { response, data: null };
+  const data = await response.json().catch(() => ({}));
+  return { response, data };
+}
+
+async function getAccessToken() {
+  const clientId = requiredEnv("SPOTIFY_CLIENT_ID");
+  const clientSecret = requiredEnv("SPOTIFY_CLIENT_SECRET");
+  const refreshToken = requiredEnv("SPOTIFY_REFRESH_TOKEN");
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+  const response = await fetch(`${AUTH}/api/token`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    console.error("Spotify refresh failed", response.status, data.error || "unknown");
+    throw new Error("Не получилось обновить доступ Spotify. Проверь SPOTIFY_REFRESH_TOKEN в Vercel и переподключи аккаунт.");
+  }
+  return data.access_token;
+}
+
+function cleanQuery(value) {
+  return value.replace(/^(?:мне\s+)?(?:что-нибудь\s+)?(?:похожее\s+на|в стиле|музыку|плейлист|группу|исполнителя|альбом)\s+/i, "")
+    .replace(/[,.!?]+$/g, "").trim();
+}
+
+function parseVolume(text) {
+  const match = text.match(/(?:громкость|звук)\s*(?:на\s*)?(\d{1,3})\s*%?/i);
+  if (match) return Math.max(0, Math.min(100, Number(match[1])));
+  if (/тише/i.test(text)) return 35;
+  if (/громче/i.test(text)) return 75;
+  return null;
+}
+
+async function findMyPlaylist(accessToken, phrase) {
+  let url = "/me/playlists?limit=50";
+  for (let page = 0; page < 3 && url; page++) {
+    const { response, data } = await spotifyRequest(url, accessToken);
+    if (!response.ok) break;
+    const items = data.items || [];
+    const wanted = phrase.toLocaleLowerCase("ru");
+    const found = items.find(p => p?.name?.toLocaleLowerCase("ru") === wanted)
+      || items.find(p => p?.name?.toLocaleLowerCase("ru").includes(wanted));
+    if (found) return found;
+    url = data.next ? new URL(data.next).pathname + new URL(data.next).search : "";
+  }
+  return null;
+}
+
+async function playSearch(accessToken, query, type) {
+  const params = new URLSearchParams({ q: query, type, limit: "5" });
+  const { response, data } = await spotifyRequest(`/search?${params}`, accessToken);
+  if (!response.ok) throw new Error("Не удалось найти музыку в Spotify.");
+  const key = type === "artist" ? "artists" : type === "playlist" ? "playlists" : "tracks";
+  const item = data[key]?.items?.find(x => x?.uri);
+  if (!item) throw new Error(`В Spotify не нашёл: ${query}.`);
+  const contextUri = type === "track" ? null : item.uri;
+  const body = contextUri ? { context_uri: contextUri } : { uris: [item.uri] };
+  const { response: playResponse } = await spotifyRequest("/me/player/play", accessToken, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  if (!playResponse.ok) {
+    if (playResponse.status === 404 || playResponse.status === 403) throw new Error("Не вижу активное устройство Spotify. Открой Spotify на телефоне или компьютере, нажми воспроизведение один раз и повтори команду Алисе.");
+    throw new Error("Spotify нашёл музыку, но не смог начать воспроизведение. Проверь активное устройство.");
+  }
+  return type === "artist" ? `Включаю ${item.name}.` : type === "playlist" ? `Включаю плейлист «${item.name}».` : `Включаю ${item.name}.`;
+}
+
+export async function handleSpotifyCommand(text) {
+  try {
+    const accessToken = await getAccessToken();
+    const value = String(text || "").trim();
+    if (/^(?:пауза|останови|поставь на паузу)/i.test(value)) {
+      const { response } = await spotifyRequest("/me/player/pause", accessToken, { method: "PUT" });
+      if (response.ok || response.status === 204) return "Пауза.";
+      if (response.status === 404) return "Не вижу активного устройства Spotify. Открой Spotify и начни воспроизведение.";
+      throw new Error("Не удалось поставить воспроизведение на паузу.");
+    }
+    if (/^(?:продолжи|возобнови)/i.test(value)) {
+      const { response } = await spotifyRequest("/me/player/play", accessToken, { method: "PUT" });
+      if (response.ok || response.status === 204) return "Продолжаю воспроизведение.";
+      if (response.status === 404) return "Открой Spotify на нужном устройстве и запусти любой трек, затем повтори команду.";
+      throw new Error("Не удалось продолжить воспроизведение.");
+    }
+    if (/^(?:следующий трек|переключи трек)/i.test(value)) {
+      const { response } = await spotifyRequest("/me/player/next", accessToken, { method: "POST" });
+      if (response.ok || response.status === 204) return "Следующий трек.";
+      if (response.status === 404) return "Нет активного устройства Spotify.";
+      throw new Error("Не удалось переключить трек.");
+    }
+    if (/^предыдущий трек/i.test(value)) {
+      const { response } = await spotifyRequest("/me/player/previous", accessToken, { method: "POST" });
+      if (response.ok || response.status === 204) return "Предыдущий трек.";
+      if (response.status === 404) return "Нет активного устройства Spotify.";
+      throw new Error("Не удалось включить предыдущий трек.");
+    }
+    const volume = parseVolume(value);
+    if (volume !== null) {
+      const { response } = await spotifyRequest(`/me/player/volume?volume_percent=${volume}`, accessToken, { method: "PUT" });
+      if (response.ok || response.status === 204) return `Громкость Spotify — ${volume} процентов.`;
+      if (response.status === 404) return "Не вижу активного устройства Spotify.";
+      throw new Error("Это устройство не поддерживает изменение громкости через Spotify.");
+    }
+    if (/перемешай|включи перемешивание/i.test(value)) {
+      const { response } = await spotifyRequest("/me/player/shuffle?state=true", accessToken, { method: "PUT" });
+      if (response.ok || response.status === 204) return "Перемешивание включено.";
+      throw new Error("Не удалось включить перемешивание.");
+    }
+    if (/что играет сейчас/i.test(value)) {
+      const { response, data } = await spotifyRequest("/me/player/currently-playing", accessToken);
+      const item = data?.item;
+      if (!response.ok || !item) return "Сейчас Spotify ничего не воспроизводит.";
+      return `Сейчас играет ${item.name} — ${(item.artists || []).map(a => a.name).join(", ")}.`;
+    }
+
+    const requested = cleanQuery(value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, ""));
+    if (/^(?:мой плейлист|мои плейлисты|плейлист)$/i.test(requested)) {
+      const { response, data } = await spotifyRequest("/me/playlists?limit=20", accessToken);
+      if (!response.ok) throw new Error("Не удалось получить твои плейлисты Spotify.");
+      const playlist = data.items?.[0];
+      if (!playlist) return "В твоём аккаунте пока не нашёл плейлистов.";
+      const { response: playResponse } = await spotifyRequest("/me/player/play", accessToken, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
+      });
+      if (!playResponse.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
+      return `Включаю твой плейлист «${playlist.name}».`;
+    }
+    if (/^мой плейлист\s+/i.test(requested)) {
+      const playlist = await findMyPlaylist(accessToken, requested.replace(/^мой плейлист\s+/i, ""));
+      if (!playlist) return "Не нашёл такой плейлист в твоей библиотеке Spotify.";
+      const { response } = await spotifyRequest("/me/player/play", accessToken, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
+      });
+      if (!response.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
+      return `Включаю плейлист «${playlist.name}».`;
+    }
+    if (/похожее на|в стиле/i.test(requested)) {
+      const similar = requested.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
+      return await playSearch(accessToken, `${similar} similar artists`, "artist");
+    }
+    const kind = /плейлист/i.test(value) ? "playlist" : "artist";
+    const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
+    if (!query) return "Скажи, какого исполнителя или плейлист включить.";
+    return await playSearch(accessToken, query, kind);
+  } catch (error) {
+    console.error("Spotify command failed", error.message);
+    return error.message || "Не удалось выполнить команду Spotify.";
+  }
+}
