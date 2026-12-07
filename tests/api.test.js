@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aliceResponse, fitAliceText, isSearchIntent, safeHistory } from "../api/index.js";
+import { aliceResponse, fitAliceText, isNewsIntent, isSearchIntent, safeHistory } from "../api/index.js";
 
 test("Alice response uses required response envelope", () => {
   const result = aliceResponse("Привет", false, [{ role: "user", text: "тест" }]);
@@ -14,6 +14,13 @@ test("search intent detects Russian and English freshness requests", () => {
   assert.equal(isSearchIntent("Какая погода сегодня?"), true);
   assert.equal(isSearchIntent("What is the latest news?"), true);
   assert.equal(isSearchIntent("Расскажи сказку"), false);
+});
+
+test("news intent explicitly detects Russian news requests", () => {
+  assert.equal(isNewsIntent("Расскажи последние новости"), true);
+  assert.equal(isNewsIntent("Какие главные события дня?"), true);
+  assert.equal(isNewsIntent("Что нового в мире?"), true);
+  assert.equal(isNewsIntent("Объясни, что такое квантовый компьютер"), false);
 });
 
 test("search intent detects common real-world lookup requests", () => {
