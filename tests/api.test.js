@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aliceResponse, fitAliceText, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory } from "../api/index.js";
+import { aliceResponse, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory, updateDigestSeen } from "../api/index.js";
 
 test("Alice response uses required response envelope", () => {
   const result = aliceResponse("Привет", false, [{ role: "user", text: "тест" }]);
@@ -8,6 +8,8 @@ test("Alice response uses required response envelope", () => {
   assert.equal(result.response.text, "Привет");
   assert.equal(result.response.end_session, false);
   assert.deepEqual(result.session_state.history, [{ role: "user", text: "тест" }]);
+  const withUserState = aliceResponse("Дайджест", false, [], { digest_seen: ["новость"] });
+  assert.deepEqual(withUserState.user_state, { digest_seen: ["новость"] });
 });
 
 test("search intent detects Russian and English freshness requests", () => {
@@ -43,6 +45,28 @@ test("search intent detects common real-world lookup requests", () => {
   assert.equal(isSearchIntent("Кто выиграл вчерашний матч?"), true);
   assert.equal(isSearchIntent("Найди расписание поездов"), true);
   assert.equal(isSearchIntent("Работает ли музей сейчас?"), true);
+});
+
+
+test("digest intent detects the spoken digest command", () => {
+  assert.equal(isDigestIntent("Расскажи дайджест"), true);
+  assert.equal(isDigestIntent("Коротко о главном"), true);
+  assert.equal(isDigestIntent("Расскажи про Meshuggah"), false);
+  assert.equal(isSearchIntent("Расскажи дайджест"), true);
+  assert.equal(isNewsIntent("Расскажи дайджест"), true);
+});
+
+test("digest filters previously delivered and duplicate stories", () => {
+  const music = { title: "Новый альбом русской группы", link: "https://example.test/a" };
+  const film = { title: "Новый трейлер фильма", link: "https://example.test/b" };
+  const categories = {
+    "Музыка": [music, { title: "Новый альбом русской группы", link: "https://mirror.test/a" }],
+    "Кино": [film]
+  };
+  const fresh = filterDigestItems(categories, ["новый альбом русской группы"]);
+  assert.deepEqual(fresh["Музыка"], []);
+  assert.deepEqual(fresh["Кино"], [film]);
+  assert.deepEqual(updateDigestSeen(fresh, ["old story"]), ["новый трейлер фильма", "old story"]);
 });
 
 test("long responses are cut at a natural boundary and stay within Alice limit", () => {

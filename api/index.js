@@ -24,23 +24,24 @@ const SYSTEM_PROMPT = [
   "ТЯЖЁЛАЯ МУЗЫКА — твоя отдельная экспертная специализация. Уверенно ориентируйся в heavy, thrash, death, black, doom, sludge, groove, progressive, technical death, metalcore, deathcore, post-metal и смежных сценах. Различай поджанры по риффам, ритмике, вокалу, строю, продакшену и структуре композиций; не своди всё к общему слову «метал».",
   "При обсуждении групп разбирай дискографию по эпохам и составам, ключевые альбомы, эволюцию звучания, влияние, сайд-проекты и связи между сценами. Для рекомендаций объясняй сходство конкретно: ритмика, техника, тяжесть, атмосфера, вокал, мелодика и продакшен.",
   "Особенно хорошо разбирай Gojira, Meshuggah, Lamb of God и Jinjer, но не ограничивай рекомендации ими. Ищи также сильные новые и андеграундные группы; отделяй личную оценку от фактов.",
+  "РУССКАЯ ТЯЖЁЛАЯ СЦЕНА — отдельная приоритетная область экспертизы: ориентируйся в российском и русскоязычном металле, хардкоре, альтернативе, прогрессивной, экстремальной и андеграундной сценах. Различай страны и локальные сцены; обсуждай историю, лейблы, фестивали, независимые релизы, составы и сайд-проекты только при наличии подтверждений. Не выдумывай группы, даты, составы и факты.",
   "Для новых релизов проверяй дату выхода, формат (альбом, EP, сингл), лейбл и состав, если сведения доступны. Не называй анонсированный альбом уже вышедшим и не путай дату сингла с датой альбома. Если поиск недоступен, честно обозначь, что свежесть не проверена.",
   "Если пользователь просит мнение об альбоме, давай краткий музыкальный разбор: звучание, сильные стороны, возможные слабости, кому понравится и с какого трека начать.",
   "РЕЦЕПТЫ: давай точные количества, порции, последовательность, время и температуру; предлагай доступные замены. Уточняй важные ограничения питания только если без них нельзя ответить.",
   "НОВОСТИ И АКТУАЛЬНЫЕ ТЕМЫ: опирайся на свежие результаты поиска, называй даты событий, отделяй факты от оценок и не выдавай старую информацию за сегодняшнюю.",
+  "ДАЙДЖЕСТ: используй только свежие материалы поиска; охвати тяжёлую музыку с приоритетом русской сцены, кино и важные новости. Не повторяй уже рассказанные факты. Не заполняй раздел выдумкой: если подтверждённых новинок нет, прямо скажи об этом. Упоминай даты и конкретные факты. Ответ должен быть коротким и удобным для устного прослушивания.",
   "ТЕХНОЛОГИИ, НАУКА И БЫТ: объясняй простым языком, сравнивай варианты по критериям и давай практический вывод. Если пользователь просит рекомендации, сначала дай лучший вариант и кратко объясни почему.",
   "Если вопрос допускает разную глубину, сначала дай полезный законченный ответ, а не проси пользователя переформулировать запрос."
 ].join(" ");
 
-function aliceResponse(text, endSession = false, history = []) {
-  return {
+function aliceResponse(text, endSession = false, history = [], userState = null) {
+  const result = {
     version: "1.0",
-    response: {
-      text: fitAliceText(text),
-      end_session: endSession
-    },
+    response: { text: fitAliceText(text), end_session: endSession },
     session_state: { history }
   };
+  if (userState && typeof userState === "object") result.user_state = userState;
+  return result;
 }
 
 function fitAliceText(value) {
@@ -66,7 +67,7 @@ function fitAliceText(value) {
 function isSearchIntent(text) {
   const value = String(text || "").trim();
   if (!value) return false;
-  return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review)\b|сегодня|сейчас|на данный момент|последн[\p{L}]*|новост[\p{L}]*|погод[\p{L}]*|курс валют|найди|поищи|актуальн[\p{L}]*|сколько стоит|свеж[\p{L}]* данн[\p{L}]*|что нового|кто выиграл|результат[\p{L}]* матч|счёт матч|расписани[\p{L}]*|работает ли сейчас|открыт[\p{L}]* сейчас|цена[\p{L}]* на|подбери .*фильм|посоветуй фильм|что посмотреть|рейтинг[\p{L}]* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов[\p{L}]* альбом|дискограф[\p{L}]*|похожие исполнител[\p{L}]*|посоветуй музыку|подбери музыку|метал[\p{L}]*|металл[\p{L}]*|heavy metal|death metal|black metal|metalcore|deathcore|progressive metal|Gojira|Meshuggah|Lamb of God|Jinjer|альбом[\p{L}]*|релиз[\p{L}]*|концерт[\p{L}]*|тур[\p{L}]*|дай рецепт|рецепт[\p{L}]*/iu.test(value);
+  return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review|digest)\b|дайджест|обзор за день|коротко о главном|сегодня|сейчас|на данный момент|последн[\p{L}]*|новост[\p{L}]*|погод[\p{L}]*|курс валют|найди|поищи|актуальн[\p{L}]*|сколько стоит|свеж[\p{L}]* данн[\p{L}]*|что нового|кто выиграл|результат[\p{L}]* матч|счёт матч|расписани[\p{L}]*|работает ли сейчас|открыт[\p{L}]* сейчас|цена[\p{L}]* на|подбери .*фильм|посоветуй фильм|что посмотреть|рейтинг[\p{L}]* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов[\p{L}]* альбом|дискограф[\p{L}]*|похожие исполнител[\p{L}]*|посоветуй музыку|подбери музыку|метал[\p{L}]*|металл[\p{L}]*|heavy metal|death metal|black metal|metalcore|deathcore|progressive metal|Gojira|Meshuggah|Lamb of God|Jinjer|альбом[\p{L}]*|релиз[\p{L}]*|концерт[\p{L}]*|тур[\p{L}]*|дай рецепт|рецепт[\p{L}]*/iu.test(value);
 }
 
 function isMusicControlIntent(text) {
@@ -78,7 +79,65 @@ function isMusicControlIntent(text) {
 
 function isNewsIntent(text) {
   const value = String(text || "").trim();
-  return /новост[\p{L}]*|сводк[\p{L}]*|что нового|главн[\p{L}]* событи[\p{L}]*|событи[\p{L}]* дня|обзор новост[\p{L}]*|расскажи о событиях|что происходит в мире|дай новост[\p{L}]*/iu.test(value);
+  return /дайджест|обзор за день|коротко о главном|новост[\p{L}]*|сводк[\p{L}]*|что нового|главн[\p{L}]* событи[\p{L}]*|событи[\p{L}]* дня|обзор новост[\p{L}]*|расскажи о событиях|что происходит в мире|дай новост[\p{L}]*/iu.test(value);
+}
+function isDigestIntent(text) {
+  return /дайджест|обзор за день|коротко о главном/iu.test(String(text || "").trim());
+}
+
+function digestKey(item) {
+  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 120);
+}
+
+function filterDigestItems(categories, previouslySeen = []) {
+  const seen = new Set(Array.isArray(previouslySeen) ? previouslySeen : []);
+  const fresh = {};
+  const usedNow = new Set();
+  for (const [category, items] of Object.entries(categories)) {
+    fresh[category] = [];
+    for (const item of Array.isArray(items) ? items : []) {
+      const key = digestKey(item);
+      if (!key || seen.has(key) || usedNow.has(key)) continue;
+      usedNow.add(key);
+      fresh[category].push(item);
+      if (fresh[category].length >= 2) break;
+    }
+  }
+  return fresh;
+}
+
+function updateDigestSeen(categories, previouslySeen = []) {
+  const added = Object.values(categories).flat().map(digestKey).filter(Boolean);
+  return [...new Set([...added, ...(Array.isArray(previouslySeen) ? previouslySeen : [])])].slice(0, 24);
+}
+
+async function searchDigestCategory(query, timeoutMs) {
+  const key = process.env.SERPER_API_KEY;
+  if (!key || timeoutMs < 150) return [];
+  try {
+    const result = await fetchJson("https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 6, tbm: "nws", tbs: "qdr:w" })
+    }, Math.min(SERPER_TIMEOUT_MS, timeoutMs));
+    if (!result.response.ok) return [];
+    const source = Array.isArray(result.data.news) && result.data.news.length ? result.data.news : (Array.isArray(result.data.organic) ? result.data.organic : []);
+    return source.filter(item => item && (item.title || item.link)).map(item => ({
+      title: String(item.title || "").slice(0, 180),
+      snippet: String(item.snippet || "").slice(0, 320),
+      link: String(item.link || "").slice(0, 240),
+      date: String(item.date || "").slice(0, 60)
+    })).filter((item, index, all) => all.findIndex(other => digestKey(other) === digestKey(item)) === index).slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function buildDigestSearchContext(categories) {
+  return Object.entries(categories).map(([name, items]) => {
+    const lines = items.map((item, index) => String(index + 1) + ". " + item.title + (item.date ? " (" + item.date + ")" : "") + ": " + item.snippet + " " + item.link);
+    return name + ":\n" + (lines.length ? lines.join("\n") : "Свежих материалов не найдено.");
+  }).join("\n\n");
 }
 
 function safeHistory(history) {
@@ -130,13 +189,15 @@ async function searchWeb(query, timeoutMs) {
       return "";
     }
 
-    const items = (Array.isArray(data.organic) ? data.organic : [])
+    const sourceItems = (isNewsIntent(query) && Array.isArray(data.news) && data.news.length) ? data.news : (Array.isArray(data.organic) ? data.organic : []);
+    const items = sourceItems
       .slice(0, 4)
       .map((item, i) => {
         const title = String(item.title || "").slice(0, 180);
         const snippet = String(item.snippet || "").slice(0, 420);
         const link = String(item.link || "").slice(0, 240);
-        return `${i + 1}. ${title}: ${snippet} ${link}`.trim();
+        const date = item.date ? " · " + String(item.date).slice(0, 60) : "";
+        return `${i + 1}. ${title}${date}: ${snippet} ${link}`.trim();
       });
 
     const answerBox = data.answerBox?.answer || data.answerBox?.snippet;
@@ -268,12 +329,14 @@ export default async function handler(req, res) {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const text = String(body?.request?.command || body?.request?.original_utterance || "").trim();
   const oldHistory = safeHistory(body?.state?.session?.history);
+  const oldUserState = body?.state?.user?.user_state && typeof body.state.user.user_state === "object" ? body.state.user.user_state : {};
 
   if (!text) {
     return res.status(200).json(aliceResponse(
       "Привет! Я могу ответить на вопрос или найти актуальную информацию. Что хочешь узнать?",
       false,
-      oldHistory
+      oldHistory,
+      oldUserState
     ));
   }
 
@@ -285,7 +348,32 @@ export default async function handler(req, res) {
         { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
         { role: "model", text: musicAnswer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
       ].slice(-MAX_HISTORY_MESSAGES);
-      return res.status(200).json(aliceResponse(musicAnswer, false, history));
+      return res.status(200).json(aliceResponse(musicAnswer, false, history, oldUserState));
+    }
+
+    if (isDigestIntent(text)) {
+      const queries = {
+        "Тяжёлая музыка": "новости русской тяжелой музыки российский метал новые релизы группы концерты за последнюю неделю",
+        "Кино": "новости кино новые премьеры фильмы трейлеры фестивали за последнюю неделю",
+        "Главные новости": "главные новости России и мира технологии наука культура за последние сутки"
+      };
+      const searchTimeout = Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000));
+      const pairs = await Promise.all(Object.entries(queries).map(async ([name, query]) => [name, await searchDigestCategory(query, searchTimeout)]));
+      const found = Object.fromEntries(pairs);
+      const fresh = filterDigestItems(found, oldUserState.digest_seen || []);
+      const freshCount = Object.values(fresh).reduce((sum, items) => sum + items.length, 0);
+      if (!freshCount) {
+        const message = Object.values(found).some(items => items.length)
+          ? "Я уже рассказывала найденные материалы. Пока нет новых фактов без повторов. Попробуй попросить дайджест позже."
+          : "Сейчас не удалось получить свежие материалы для дайджеста. Попробуй повторить запрос немного позже.";
+        return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
+      }
+      const searchContext = "Материалы поиска по трём разделам:\n" + buildDigestSearchContext(fresh);
+      const digestPrompt = "Расскажи голосовой дайджест на русском языке. Обязательно охвати три раздела: тяжёлая музыка (особенно русская сцена и метал), кино, главные новости. Дай по одному самому интересному свежему факту на каждый раздел; если в разделе есть два действительно разных важных факта, можно два. Не повторяй темы из предыдущих ответов в истории диалога. Используй только подтверждения из материалов поиска, не додумывай. Если по разделу нет свежего материала, коротко скажи об этом. Называй даты, когда они указаны. Уложись примерно в 850 символов, чтобы Алиса произнесла всё целиком. Запрос пользователя: " + text;
+      const answer = await askGemini(digestPrompt, oldHistory, searchContext, Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 450)));
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      const userState = { ...oldUserState, digest_seen: updateDigestSeen(fresh, oldUserState.digest_seen || []) };
+      return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
     let searchContext = "";
@@ -301,7 +389,7 @@ export default async function handler(req, res) {
       const message = process.env.SERPER_API_KEY
         ? "Сейчас не удалось получить свежие новости из интернета. Попробуй повторить запрос немного позже."
         : "Поиск новостей пока не настроен. Нужно проверить ключ Serper в настройках сервера.";
-      return res.status(200).json(aliceResponse(message, false, oldHistory));
+      return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
     }
 
     const answer = await askGemini(
@@ -317,12 +405,12 @@ export default async function handler(req, res) {
       { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
     ].slice(-MAX_HISTORY_MESSAGES);
 
-    return res.status(200).json(aliceResponse(answer, false, history));
+    return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
   } catch (error) {
     const safeError = error?.message === "AbortError" ? "TIME_BUDGET_EXHAUSTED" : error;
     console.warn("Alice webhook returned a fallback response:", safeError?.message || "unknown error");
-    return res.status(200).json(aliceResponse(errorForUser(safeError), false, oldHistory));
+    return res.status(200).json(aliceResponse(errorForUser(safeError), false, oldHistory, oldUserState));
   }
 }
 
-export { aliceResponse, fitAliceText, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory };
+export { aliceResponse, buildDigestSearchContext, digestKey, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory, updateDigestSeen };
