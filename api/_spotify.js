@@ -1,4 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const spotifyRequestContext = new AsyncLocalStorage();
+
+function spotifyFetch(url, options = {}) {
+  const signal = spotifyRequestContext.getStore()?.signal;
+  return fetch(url, { ...options, ...(signal ? { signal } : {}) });
+}
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -70,7 +78,7 @@ export async function spotifyCallback(req, res) {
     const clientSecret = requiredEnv("SPOTIFY_CLIENT_SECRET");
     const redirectUri = requiredEnv("SPOTIFY_REDIRECT_URI");
     const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
-    const response = await fetch(`${AUTH}/api/token`, {
+    const response = await spotifyFetch(`${AUTH}/api/token`, {
       method: "POST",
       headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
@@ -93,7 +101,7 @@ export async function spotifyCallback(req, res) {
 }
 
 async function spotifyRequest(path, accessToken, options = {}) {
-  const response = await fetch(`${SPOTIFY}${path}`, {
+  const response = await spotifyFetch(`${SPOTIFY}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
   });
@@ -209,6 +217,9 @@ async function playSearch(accessToken, query, type, device) {
 }
 
 export async function handleSpotifyCommand(text) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3600);
+  return spotifyRequestContext.run({ signal: controller.signal }, async () => {
   try {
     const accessToken = await getAccessToken();
     const value = String(text || "").trim();
@@ -353,7 +364,11 @@ export async function handleSpotifyCommand(text) {
     }
     return await playSearch(accessToken, query, kind, device);
   } catch (error) {
-    console.error("Spotify command failed", error.message);
+    console.error("Spotify command failed", error?.name || "Error", error?.message || "unknown");
+    if (error?.name === "AbortError") return "Spotify не успел ответить. Повтори команду через несколько секунд.";
     return error.message || "Не удалось выполнить команду Spotify.";
+  } finally {
+    clearTimeout(timer);
   }
+  });
 }
