@@ -120,12 +120,12 @@ async function getAccessToken() {
 }
 
 function cleanQuery(value) {
-  return value.replace(/^(?:мне\\s+)?(?:что-нибудь\\s+)?(?:похожее\\s+на|в\\s+стиле|музыку|плейлист|группу|группу|исполнителя|альбом|песню|трек)\\s+/i, "")
+  return value.replace(/^(?:мне\s+)?(?:что-нибудь\s+)?(?:похожее\s+на|в\s+стиле|музыку|плейлист|группу|группу|исполнителя|альбом|песню|трек)\s+/i, "")
     .replace(/[,.!?]+$/g, "").trim();
 }
 
 function parseVolume(text) {
-  const match = text.match(/(?:громкость|звук)\\s*(?:на\\s*)?(\\d{1,3})\\s*%?/i);
+  const match = text.match(/(?:громкость|звук)\s*(?:на\s*)?(\d{1,3})\s*%?/i);
   if (match) return { kind: "absolute", value: Math.max(0, Math.min(100, Number(match[1]))) };
   if (/тише/i.test(text)) return { kind: "relative", delta: -15 };
   if (/громче/i.test(text)) return { kind: "relative", delta: 15 };
@@ -263,9 +263,9 @@ export async function handleSpotifyCommand(text) {
       throw new Error("Не удалось включить предыдущий трек.");
     }
 
-    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\\s*/i, "");
+    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, "");
     if (/похожее на|в стиле/i.test(rawRequest)) {
-      const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\\s*/i, "").trim();
+      const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
       const device = await chooseSpotifyDevice(accessToken, false);
       if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
       return await playSearch(accessToken, similar, "artist", device);
@@ -286,8 +286,8 @@ export async function handleSpotifyCommand(text) {
       return `Включаю твой плейлист «${playlist.name}».`;
     }
 
-    if (/^(?:мой плейлист|плейлист)\\s+/i.test(rawRequest)) {
-      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\\s+/i, "").trim();
+    if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
+      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
       const playlist = await findMyPlaylist(accessToken, playlistName);
       if (!playlist) return "Не нашёл такой плейлист в твоей библиотеке Spotify.";
       const device = await chooseSpotifyDevice(accessToken, false);
@@ -300,7 +300,7 @@ export async function handleSpotifyCommand(text) {
     }
 
     const kind = /плейлист/i.test(value) ? "playlist" : "artist";
-    const query = requested.replace(/^(?:плейлист)\\s+/i, "").trim();
+    const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
     const device = await chooseSpotifyDevice(accessToken, false);
     if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
