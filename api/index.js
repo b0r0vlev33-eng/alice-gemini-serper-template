@@ -60,7 +60,7 @@ function isSearchIntent(text) {
   const value = String(text || "").trim();
   if (!value) return false;
 
-  return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours)\b|сегодня|сейчас|на данный момент|последн\w*|новост\w*|погод\w*|курс валют|найди|поищи|актуальн\w*|сколько стоит|свеж\w* данн\w*|что нового|кто выиграл|результат\w* матч|счёт матч|расписани\w*|работает ли сейчас|открыт\w* сейчас|цена\w* на/i.test(value);
+  return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review)\b|сегодня|сейчас|на данный момент|последн\w*|новост\w*|погод\w*|курс валют|найди|поищи|актуальн\w*|сколько стоит|свеж\w* данн\w*|что нового|кто выиграл|результат\w* матч|счёт матч|расписани\w*|работает ли сейчас|открыт\w* сейчас|цена\w* на|подбери фильм|посоветуй фильм|что посмотреть|рейтинг\w* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов\w* альбом|дискограф\w*|похожие исполнител\w*|посоветуй музыку|подбери музыку|дай рецепт|рецепт\w*|как приготовить/i.test(value);
 }
 
 function isNewsIntent(text) {
