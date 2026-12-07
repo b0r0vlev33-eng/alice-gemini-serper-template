@@ -81,6 +81,64 @@ function isNewsIntent(text) {
   const value = String(text || "").trim();
   return /дайджест|обзор за день|коротко о главном|новост[\p{L}]*|сводк[\p{L}]*|что нового|главн[\p{L}]* событи[\p{L}]*|событи[\p{L}]* дня|обзор новост[\p{L}]*|расскажи о событиях|что происходит в мире|дай новост[\p{L}]*/iu.test(value);
 }
+function isDigestIntent(text) {
+  return /дайджест|обзор за день|коротко о главном/iu.test(String(text || "").trim());
+}
+
+function digestKey(item) {
+  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 120);
+}
+
+function filterDigestItems(categories, previouslySeen = []) {
+  const seen = new Set(Array.isArray(previouslySeen) ? previouslySeen : []);
+  const fresh = {};
+  const usedNow = new Set();
+  for (const [category, items] of Object.entries(categories)) {
+    fresh[category] = [];
+    for (const item of Array.isArray(items) ? items : []) {
+      const key = digestKey(item);
+      if (!key || seen.has(key) || usedNow.has(key)) continue;
+      usedNow.add(key);
+      fresh[category].push(item);
+      if (fresh[category].length >= 2) break;
+    }
+  }
+  return fresh;
+}
+
+function updateDigestSeen(categories, previouslySeen = []) {
+  const added = Object.values(categories).flat().map(digestKey).filter(Boolean);
+  return [...new Set([...added, ...(Array.isArray(previouslySeen) ? previouslySeen : [])])].slice(0, 24);
+}
+
+async function searchDigestCategory(query, timeoutMs) {
+  const key = process.env.SERPER_API_KEY;
+  if (!key || timeoutMs < 150) return [];
+  try {
+    const result = await fetchJson("https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 6, tbm: "nws", tbs: "qdr:w" })
+    }, Math.min(SERPER_TIMEOUT_MS, timeoutMs));
+    if (!result.response.ok) return [];
+    const source = Array.isArray(result.data.news) && result.data.news.length ? result.data.news : (Array.isArray(result.data.organic) ? result.data.organic : []);
+    return source.filter(item => item && (item.title || item.link)).map(item => ({
+      title: String(item.title || "").slice(0, 180),
+      snippet: String(item.snippet || "").slice(0, 320),
+      link: String(item.link || "").slice(0, 240),
+      date: String(item.date || "").slice(0, 60)
+    })).filter((item, index, all) => all.findIndex(other => digestKey(other) === digestKey(item)) === index).slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function buildDigestSearchContext(categories) {
+  return Object.entries(categories).map(([name, items]) => {
+    const lines = items.map((item, index) => String(index + 1) + ". " + item.title + (item.date ? " (" + item.date + ")" : "") + ": " + item.snippet + " " + item.link);
+    return name + ":\n" + (lines.length ? lines.join("\n") : "Свежих материалов не найдено.");
+  }).join("\n\n");
+}
 
 function safeHistory(history) {
   if (!Array.isArray(history)) return [];
