@@ -22,8 +22,8 @@ test("RSS parser supports Atom entries and ignores stale or undated items", () =
 });
 
 test("digest uses free RSS feeds for each required topic", () => {
-  assert.ok(RSS_FEEDS.music.some(feed => /darkside\\.ru/i.test(feed.url)));
-  assert.ok(RSS_FEEDS.cinema.some(feed => /kinopoisk\\.ru/i.test(feed.url)));
-  assert.ok(RSS_FEEDS.news.some(feed => /bbci\\.co\\.uk/i.test(feed.url)));
-  assert.ok(RSS_FEEDS.news.some(feed => /lenta\\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.music.some(feed => /darkside\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.cinema.some(feed => /kinopoisk\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.news.some(feed => /bbci\.co\.uk/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.news.some(feed => /lenta\.ru/i.test(feed.url)));
 });
