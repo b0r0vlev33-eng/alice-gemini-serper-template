@@ -213,7 +213,12 @@ export async function handleSpotifyCommand(text) {
       return `Сейчас играет ${item.name} — ${(item.artists || []).map(a => a.name).join(", ")}.`;
     }
 
-    const requested = cleanQuery(value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, ""));
+    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, "");
+    if (/похожее на|в стиле/i.test(rawRequest)) {
+      const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
+      return await playSearch(accessToken, similar, "artist");
+    }
+    const requested = cleanQuery(rawRequest);
     if (/^(?:мой плейлист|мои плейлисты|плейлист)$/i.test(requested)) {
       const { response, data } = await spotifyRequest("/me/playlists?limit=20", accessToken);
       if (!response.ok) throw new Error("Не удалось получить твои плейлисты Spotify.");
@@ -223,20 +228,17 @@ export async function handleSpotifyCommand(text) {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
       if (!playResponse.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
-      return `Включаю твой плейлист «${playlist.name}».`;
+      return \`Включаю твой плейлист «\${playlist.name}».\`;
     }
-    if (/^мой плейлист\s+/i.test(requested)) {
-      const playlist = await findMyPlaylist(accessToken, requested.replace(/^мой плейлист\s+/i, ""));
+    if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
+      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
+      const playlist = await findMyPlaylist(accessToken, playlistName);
       if (!playlist) return "Не нашёл такой плейлист в твоей библиотеке Spotify.";
       const { response } = await spotifyRequest("/me/player/play", accessToken, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
       if (!response.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
-      return `Включаю плейлист «${playlist.name}».`;
-    }
-    if (/похожее на|в стиле/i.test(requested)) {
-      const similar = requested.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
-      return await playSearch(accessToken, `${similar} similar artists`, "artist");
+      return \`Включаю плейлист «\${playlist.name}».\`;
     }
     const kind = /плейлист/i.test(value) ? "playlist" : "artist";
     const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
