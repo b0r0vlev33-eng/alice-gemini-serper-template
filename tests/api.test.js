@@ -9,7 +9,7 @@ test("Alice response uses required response envelope", () => {
   assert.equal(result.response.end_session, false);
   assert.deepEqual(result.session_state.history, [{ role: "user", text: "тест" }]);
   const withUserState = aliceResponse("Дайджест", false, [], { digest_seen: ["новость"] });
-  assert.deepEqual(withUserState.user_state, { digest_seen: ["новость"] });
+  assert.deepEqual(withUserState.user_state_update, { digest_seen: ["новость"] });
 });
 
 test("search intent detects Russian and English freshness requests", () => {
