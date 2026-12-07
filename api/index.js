@@ -1,4 +1,5 @@
 import { handleSpotifyCommand } from "./_spotify.js";
+import { fetchDigestCategory, fetchDigestCategories } from "./_rss.js";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_MESSAGES = 8;
@@ -6,6 +7,7 @@ const MAX_HISTORY_MESSAGE_CHARS = 1200;
 const MAX_ALICE_TEXT = 1024;
 const TOTAL_RESPONSE_BUDGET_MS = 4200;
 const SERPER_TIMEOUT_MS = 900;
+const RSS_TIMEOUT_MS = 1400;
 const GEMINI_TIMEOUT_MS = 2700;
 
 const SYSTEM_PROMPT = [
@@ -72,11 +74,18 @@ function isSearchIntent(text) {
 
 function isMusicControlIntent(text) {
   const value = String(text || "").trim();
-  return /^(включи|запусти|поставь|проиграй|начни|останови|поставь на паузу|пауза|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|громче|тише|сделай потише|сделай погромче|перемешай|включи перемешивание|что играет сейчас|найди плейлист|поищи плейлист|включи (?:мои? )?(?:любимые|понравившиеся|лайкнутые)|поставь (?:мои? )?(?:любимые|понравившиеся|лайкнутые))(?:\s|$|[,.!?])/iu.test(value)
-    || /(?:^|\s)(следующий трек|предыдущий трек|поставь на паузу|возобнови воспроизведение|что играет сейчас)(?:\s|$|[,.!?])/iu.test(value)
-    || /(?:громкость|звук)\s*(?:на\s*)?\d{1,3}\s*%?/iu.test(value);
-}
+  if (!value) return false;
+  if (/^(?:пауза|стоп|поставь на паузу|останови(?: воспроизведение)?|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\s|$|[,.!?])/iu.test(value)) return true;
+  if (/(?:громкость|звук)\s*(?:на\s*)?\d{1,3}\s*%?/iu.test(value)) return true;
+  if (/^(?:найди|поищи)\s+(?:мне\s+)?плейлист(?:\s+.*)?$/iu.test(value)) return true;
+  if (/^(?:мой плейлист|плейлист)\s+.+$/iu.test(value)) return true;
 
+  const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\s+(.+)$/iu);
+  if (!command) return false;
+  const target = command[1].trim();
+  if (/^(?:новост[\p{L}]*|радио|свет|ламп[\p{L}]*|розетк[\p{L}]*|чайник|кофеварку|телевизор|телик|кондиционер|обогреватель|будильник|таймер|погод[\p{L}]*|подкаст[\p{L}]*|аудиокниг[\p{L}]*|фильм[\p{L}]*|кино|сериал[\p{L}]*|видео|клип[\p{L}]*)/iu.test(target)) return false;
+  return true;
+}
 function isNewsIntent(text) {
   const value = String(text || "").trim();
   return /дайджест|обзор за день|коротко о главном|новост[\p{L}]*|сводк[\p{L}]*|что нового|главн[\p{L}]* событи[\p{L}]*|событи[\p{L}]* дня|обзор новост[\p{L}]*|расскажи о событиях|что происходит в мире|дай новост[\p{L}]*/iu.test(value);
@@ -86,7 +95,7 @@ function isDigestIntent(text) {
 }
 
 function digestKey(item) {
-  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
+  return String(item?.key || item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
 }
 
 function filterDigestItems(categories, previouslySeen = []) {
@@ -111,66 +120,9 @@ function updateDigestSeen(categories, previouslySeen = []) {
   return [...new Set([...added, ...(Array.isArray(previouslySeen) ? previouslySeen : [])])].slice(0, 8);
 }
 
-async function searchDigestCategory(query, timeoutMs) {
-  const key = process.env.SERPER_API_KEY;
-  if (!key) {
-    console.warn("Digest search unavailable: SERPER_API_KEY is missing.");
-    return [];
-  }
-  if (timeoutMs < 150) {
-    console.warn("Digest search skipped: insufficient response time budget.");
-    return [];
-  }
-
-  const startedAt = Date.now();
-  const request = async (newsMode, budget) => {
-    const body = { q: query, gl: "ru", hl: "ru", num: 6 };
-    if (newsMode) body.tbm = "nws";
-    const result = await fetchJson("https://google.serper.dev/search", {
-      method: "POST",
-      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    }, budget);
-    if (!result.response.ok) {
-      console.warn("Digest Serper request failed:", result.response.status, newsMode ? "news" : "web");
-      return [];
-    }
-    const source = newsMode
-      ? (Array.isArray(result.data.news) ? result.data.news : [])
-      : (Array.isArray(result.data.organic) ? result.data.organic : []);
-    return source.filter(item => item && (item.title || item.link)).map(item => ({
-      title: String(item.title || "").slice(0, 180),
-      snippet: String(item.snippet || "").slice(0, 320),
-      link: String(item.link || "").slice(0, 240),
-      date: String(item.date || "").slice(0, 60)
-    })).filter((item, index, all) =>
-      all.findIndex(other => digestKey(other) === digestKey(item)) === index
-    ).slice(0, 5);
-  };
-
-  try {
-    const primary = await request(true, timeoutMs);
-    if (primary.length) return primary;
-
-    // News verticals can be empty or unavailable for a query. Fall back to
-    // ordinary web results instead of silently treating that as no news.
-    const remaining = timeoutMs - (Date.now() - startedAt);
-    if (remaining < 150) {
-      console.warn("Digest search fallback skipped: news search used the available time budget.");
-      return [];
-    }
-    const fallback = await request(false, remaining);
-    if (!fallback.length) console.warn("Digest search returned no news or web results for query:", query);
-    return fallback;
-  } catch (error) {
-    console.warn("Digest Serper search failed:", error?.name || "Error", error?.message || "unknown error");
-    return [];
-  }
-}
-
 function buildDigestSearchContext(categories) {
   return Object.entries(categories).map(([name, items]) => {
-    const lines = items.map((item, index) => String(index + 1) + ". " + item.title + (item.date ? " (" + item.date + ")" : "") + ": " + item.snippet + " " + item.link);
+    const lines = items.map((item, index) => String(index + 1) + ". " + item.title + (item.source ? " — источник: " + item.source : "") + (item.date ? " (" + item.date + ")" : "") + ": " + item.snippet + " " + item.link);
     return name + ":\n" + (lines.length ? lines.join("\n") : "Свежих материалов не найдено.");
   }).join("\n\n");
 }
@@ -288,7 +240,6 @@ async function askGemini(text, history, searchContext, timeoutMs) {
         },
         contents,
         generationConfig: {
-          temperature: 0.4,
           maxOutputTokens: 320,
           thinkingConfig: { thinkingLevel: "low" }
         }
@@ -387,14 +338,12 @@ export default async function handler(req, res) {
     }
 
     if (isDigestIntent(text)) {
-      const queries = {
-        "Тяжёлая музыка": "новости русской тяжелой музыки российский метал новые релизы группы концерты за последнюю неделю",
-        "Кино": "новости кино новые премьеры фильмы трейлеры фестивали за последнюю неделю",
-        "Главные новости": "главные новости России и мира технологии наука культура за последние сутки"
-      };
-      const searchTimeout = Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000));
-      const pairs = await Promise.all(Object.entries(queries).map(async ([name, query]) => [name, await searchDigestCategory(query, searchTimeout)]));
-      const found = Object.fromEntries(pairs);
+      const searchTimeout = Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 2600));
+      const found = await fetchDigestCategories({
+        timeoutMs: searchTimeout,
+        maxAgeHours: 168,
+        limit: 8
+      });
       const fresh = filterDigestItems(found, oldUserState.digest_seen || []);
       const freshCount = Object.values(fresh).reduce((sum, items) => sum + items.length, 0);
       if (!freshCount) {
@@ -406,26 +355,31 @@ export default async function handler(req, res) {
       const searchContext = "Материалы поиска по трём разделам:\n" + buildDigestSearchContext(fresh);
       const previousTitles = Array.isArray(oldUserState.digest_seen) ? oldUserState.digest_seen.join("; ") : "";
       const digestPrompt = "Расскажи голосовой дайджест на русском языке. Обязательно охвати три раздела: тяжёлая музыка (особенно русская сцена и метал), кино, главные новости. Дай по одному самому интересному свежему факту на каждый раздел; если в разделе есть два действительно разных важных факта, можно два. Не повторяй темы из предыдущих ответов в истории диалога и избегай сюжетов, похожих на уже рассказанные заголовки. Уже рассказанные заголовки: " + previousTitles + ". Используй только подтверждения из материалов поиска, не додумывай. Если по разделу нет свежего материала, коротко скажи об этом. Называй даты, когда они указаны. Уложись примерно в 850 символов, чтобы Алиса произнесла всё целиком. Запрос пользователя: " + text;
-      const answer = await askGemini(digestPrompt, oldHistory, searchContext, Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 450)));
+      const answer = await askGemini(digestPrompt, oldHistory, searchContext, Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 300)));
       const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
       const userState = { ...oldUserState, digest_seen: updateDigestSeen(fresh, oldUserState.digest_seen || []) };
       return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
     let searchContext = "";
-    if (isSearchIntent(text) && process.env.SERPER_API_KEY) {
+    if (isNewsIntent(text)) {
+      const news = await fetchDigestCategory("news", {
+        timeoutMs: Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 2600)),
+        maxAgeHours: 72,
+        limit: 7
+      });
+      if (!news.length) {
+        return res.status(200).json(aliceResponse(
+          "Сейчас не удалось получить свежие публикации из открытых новостных лент. Попробуй повторить запрос позже.",
+          false, oldHistory, oldUserState
+        ));
+      }
+      searchContext = buildDigestSearchContext({ "Новости из открытых лент": news });
+    } else if (isSearchIntent(text) && process.env.SERPER_API_KEY) {
       searchContext = await searchWeb(
         text,
         Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000))
       );
-    }
-
-    // News requests must never silently degrade into a generic, non-current answer.
-    if (isNewsIntent(text) && !searchContext) {
-      const message = process.env.SERPER_API_KEY
-        ? "Сейчас не удалось получить свежие новости из интернета. Попробуй повторить запрос немного позже."
-        : "Поиск новостей пока не настроен. Нужно проверить ключ Serper в настройках сервера.";
-      return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
     }
 
     const answer = await askGemini(
