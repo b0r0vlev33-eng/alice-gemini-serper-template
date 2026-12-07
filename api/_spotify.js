@@ -120,16 +120,38 @@ async function getAccessToken() {
 }
 
 function cleanQuery(value) {
-  return value.replace(/^(?:мне\s+)?(?:что-нибудь\s+)?(?:похожее\s+на|в стиле|музыку|плейлист|группу|исполнителя|альбом)\s+/i, "")
+  return value.replace(/^(?:мне\\s+)?(?:что-нибудь\\s+)?(?:похожее\\s+на|в\\s+стиле|музыку|плейлист|группу|группу|исполнителя|альбом|песню|трек)\\s+/i, "")
     .replace(/[,.!?]+$/g, "").trim();
 }
 
 function parseVolume(text) {
-  const match = text.match(/(?:громкость|звук)\s*(?:на\s*)?(\d{1,3})\s*%?/i);
-  if (match) return Math.max(0, Math.min(100, Number(match[1])));
-  if (/тише/i.test(text)) return 35;
-  if (/громче/i.test(text)) return 75;
+  const match = text.match(/(?:громкость|звук)\\s*(?:на\\s*)?(\\d{1,3})\\s*%?/i);
+  if (match) return { kind: "absolute", value: Math.max(0, Math.min(100, Number(match[1]))) };
+  if (/тише/i.test(text)) return { kind: "relative", delta: -15 };
+  if (/громче/i.test(text)) return { kind: "relative", delta: 15 };
   return null;
+}
+
+async function getSpotifyDevices(accessToken) {
+  const { response, data } = await spotifyRequest("/me/player/devices", accessToken);
+  if (!response.ok) {
+    if (response.status === 403) throw new Error("Spotify запретил доступ к устройствам. Проверь Premium и разрешения приложения Spotify.");
+    throw new Error("Не удалось получить список устройств Spotify.");
+  }
+  return Array.isArray(data?.devices) ? data.devices : [];
+}
+
+async function chooseSpotifyDevice(accessToken, requireActive = false) {
+  const devices = await getSpotifyDevices(accessToken);
+  const usable = devices.filter(device => device?.id && !device.is_restricted);
+  const active = usable.find(device => device.is_active);
+  if (active) return active;
+  if (requireActive) return null;
+  return usable[0] || null;
+}
+
+function deviceQuery(device) {
+  return device?.id ? `?device_id=${encodeURIComponent(device.id)}` : "";
 }
 
 async function findMyPlaylist(accessToken, phrase) {
@@ -147,21 +169,21 @@ async function findMyPlaylist(accessToken, phrase) {
   return null;
 }
 
-async function playSearch(accessToken, query, type) {
+async function playSearch(accessToken, query, type, device) {
   const params = new URLSearchParams({ q: query, type, limit: "5" });
   const { response, data } = await spotifyRequest(`/search?${params}`, accessToken);
   if (!response.ok) throw new Error("Не удалось найти музыку в Spotify.");
   const key = type === "artist" ? "artists" : type === "playlist" ? "playlists" : "tracks";
   const item = data[key]?.items?.find(x => x?.uri);
   if (!item) throw new Error(`В Spotify не нашёл: ${query}.`);
-  const contextUri = type === "track" ? null : item.uri;
-  const body = contextUri ? { context_uri: contextUri } : { uris: [item.uri] };
-  const { response: playResponse } = await spotifyRequest("/me/player/play", accessToken, {
+  const body = type === "track" ? { uris: [item.uri] } : { context_uri: item.uri };
+  const { response: playResponse } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
   if (!playResponse.ok) {
-    if (playResponse.status === 404 || playResponse.status === 403) throw new Error("Не вижу активное устройство Spotify. Открой Spotify на телефоне или компьютере, нажми воспроизведение один раз и повтори команду Алисе.");
-    throw new Error("Spotify нашёл музыку, но не смог начать воспроизведение. Проверь активное устройство.");
+    if (playResponse.status === 404) throw new Error("Spotify не смог запустить воспроизведение на выбранном устройстве. Открой Spotify на телефоне или компьютере и повтори команду.");
+    if (playResponse.status === 403) throw new Error("Spotify отклонил запуск. Убедись, что Premium активен и устройство доступно для управления.");
+    throw new Error("Spotify нашёл музыку, но не смог начать воспроизведение.");
   }
   return type === "artist" ? `Включаю ${item.name}.` : type === "playlist" ? `Включаю плейлист «${item.name}».` : `Включаю ${item.name}.`;
 }
@@ -170,80 +192,119 @@ export async function handleSpotifyCommand(text) {
   try {
     const accessToken = await getAccessToken();
     const value = String(text || "").trim();
-    if (/^(?:пауза|останови|поставь на паузу)/i.test(value)) {
-      const { response } = await spotifyRequest("/me/player/pause", accessToken, { method: "PUT" });
-      if (response.ok || response.status === 204) return "Пауза.";
-      if (response.status === 404) return "Не вижу активного устройства Spotify. Открой Spotify и начни воспроизведение.";
-      throw new Error("Не удалось поставить воспроизведение на паузу.");
-    }
-    if (/^(?:продолжи|возобнови)/i.test(value)) {
-      const { response } = await spotifyRequest("/me/player/play", accessToken, { method: "PUT" });
-      if (response.ok || response.status === 204) return "Продолжаю воспроизведение.";
-      if (response.status === 404) return "Открой Spotify на нужном устройстве и запусти любой трек, затем повтори команду.";
-      throw new Error("Не удалось продолжить воспроизведение.");
-    }
-    if (/^(?:следующий трек|переключи трек)/i.test(value)) {
-      const { response } = await spotifyRequest("/me/player/next", accessToken, { method: "POST" });
-      if (response.ok || response.status === 204) return "Следующий трек.";
-      if (response.status === 404) return "Нет активного устройства Spotify.";
-      throw new Error("Не удалось переключить трек.");
-    }
-    if (/^предыдущий трек/i.test(value)) {
-      const { response } = await spotifyRequest("/me/player/previous", accessToken, { method: "POST" });
-      if (response.ok || response.status === 204) return "Предыдущий трек.";
-      if (response.status === 404) return "Нет активного устройства Spotify.";
-      throw new Error("Не удалось включить предыдущий трек.");
-    }
-    const volume = parseVolume(value);
-    if (volume !== null) {
-      const { response } = await spotifyRequest(`/me/player/volume?volume_percent=${volume}`, accessToken, { method: "PUT" });
-      if (response.ok || response.status === 204) return `Громкость Spotify — ${volume} процентов.`;
-      if (response.status === 404) return "Не вижу активного устройства Spotify.";
-      throw new Error("Это устройство не поддерживает изменение громкости через Spotify.");
-    }
-    if (/перемешай|включи перемешивание/i.test(value)) {
-      const { response } = await spotifyRequest("/me/player/shuffle?state=true", accessToken, { method: "PUT" });
-      if (response.ok || response.status === 204) return "Перемешивание включено.";
-      throw new Error("Не удалось включить перемешивание.");
-    }
-    if (/что играет сейчас/i.test(value)) {
+
+    if (/^что играет сейчас/i.test(value)) {
       const { response, data } = await spotifyRequest("/me/player/currently-playing", accessToken);
       const item = data?.item;
       if (!response.ok || !item) return "Сейчас Spotify ничего не воспроизводит.";
       return `Сейчас играет ${item.name} — ${(item.artists || []).map(a => a.name).join(", ")}.`;
     }
 
-    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\s*/i, "");
-    if (/похожее на|в стиле/i.test(rawRequest)) {
-      const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
-      return await playSearch(accessToken, similar, "artist");
+    const volumeRequest = parseVolume(value);
+    if (volumeRequest) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Не вижу активного устройства Spotify. Сначала запусти Spotify на телефоне или компьютере.";
+      if (!device.supports_volume) {
+        return "Это устройство не позволяет менять громкость через Spotify. Громкость самой колонки BORK меняй обычной командой Алисе: «громкость 30 процентов».";
+      }
+      const current = Number.isFinite(device.volume_percent) ? device.volume_percent : 50;
+      const volume = volumeRequest.kind === "absolute"
+        ? volumeRequest.value
+        : Math.max(0, Math.min(100, current + volumeRequest.delta));
+      const { response } = await spotifyRequest(`/me/player/volume?volume_percent=${volume}&device_id=${encodeURIComponent(device.id)}`, accessToken, { method: "PUT" });
+      if (response.ok) return `Громкость Spotify на устройстве «${device.name}» — ${volume} процентов.`;
+      if (response.status === 404) return "Активное устройство Spotify отключилось. Открой Spotify и повтори команду.";
+      if (response.status === 403) return "Spotify не разрешает менять громкость на этом устройстве.";
+      throw new Error("Не удалось изменить громкость Spotify.");
     }
+
+    if (/^перемешай|^включи перемешивание/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Не вижу активного устройства Spotify. Сначала запусти Spotify.";
+      const { response } = await spotifyRequest(`/me/player/shuffle?state=true${deviceQuery(device)}`, accessToken, { method: "PUT" });
+      if (response.ok) return "Перемешивание включено.";
+      throw new Error("Не удалось включить перемешивание.");
+    }
+
+    if (/^(?:пауза|останови|поставь на паузу)/i.test(value)
+      || /поставь на паузу/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Не вижу активного устройства Spotify. Открой Spotify и начни воспроизведение.";
+      const { response } = await spotifyRequest(`/me/player/pause${deviceQuery(device)}`, accessToken, { method: "PUT" });
+      if (response.ok) return "Пауза.";
+      if (response.status === 404) return "Не вижу активного устройства Spotify.";
+      throw new Error("Не удалось поставить воспроизведение на паузу.");
+    }
+
+    if (/^(?:продолжи|возобнови)/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Не вижу активного устройства Spotify. Открой Spotify и запусти любой трек.";
+      const { response } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, { method: "PUT" });
+      if (response.ok) return "Продолжаю воспроизведение.";
+      if (response.status === 404) return "Открой Spotify на нужном устройстве и запусти любой трек.";
+      throw new Error("Не удалось продолжить воспроизведение.");
+    }
+
+    if (/^(?:следующий трек|переключи трек)/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Нет активного устройства Spotify.";
+      const { response } = await spotifyRequest(`/me/player/next${deviceQuery(device)}`, accessToken, { method: "POST" });
+      if (response.ok) return "Следующий трек.";
+      if (response.status === 404) return "Нет активного устройства Spotify.";
+      throw new Error("Не удалось переключить трек.");
+    }
+
+    if (/^предыдущий трек/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, true);
+      if (!device) return "Нет активного устройства Spotify.";
+      const { response } = await spotifyRequest(`/me/player/previous${deviceQuery(device)}`, accessToken, { method: "POST" });
+      if (response.ok) return "Предыдущий трек.";
+      if (response.status === 404) return "Нет активного устройства Spotify.";
+      throw new Error("Не удалось включить предыдущий трек.");
+    }
+
+    const rawRequest = value.replace(/^(?:включи|запусти|поставь|проиграй|начни)\\s*/i, "");
+    if (/похожее на|в стиле/i.test(rawRequest)) {
+      const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\\s*/i, "").trim();
+      const device = await chooseSpotifyDevice(accessToken, false);
+      if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
+      return await playSearch(accessToken, similar, "artist", device);
+    }
+
     const requested = cleanQuery(rawRequest);
     if (/^(?:мой плейлист|мои плейлисты|плейлист)$/i.test(requested)) {
       const { response, data } = await spotifyRequest("/me/playlists?limit=20", accessToken);
       if (!response.ok) throw new Error("Не удалось получить твои плейлисты Spotify.");
       const playlist = data.items?.[0];
       if (!playlist) return "В твоём аккаунте пока не нашёл плейлистов.";
-      const { response: playResponse } = await spotifyRequest("/me/player/play", accessToken, {
+      const device = await chooseSpotifyDevice(accessToken, false);
+      if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
+      const { response: playResponse } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
-      if (!playResponse.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
+      if (!playResponse.ok) throw new Error("Spotify не смог запустить плейлист на выбранном устройстве.");
       return `Включаю твой плейлист «${playlist.name}».`;
     }
-    if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
-      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
+
+    if (/^(?:мой плейлист|плейлист)\\s+/i.test(rawRequest)) {
+      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\\s+/i, "").trim();
       const playlist = await findMyPlaylist(accessToken, playlistName);
       if (!playlist) return "Не нашёл такой плейлист в твоей библиотеке Spotify.";
-      const { response } = await spotifyRequest("/me/player/play", accessToken, {
+      const device = await chooseSpotifyDevice(accessToken, false);
+      if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
+      const { response } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
-      if (!response.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
+      if (!response.ok) throw new Error("Spotify не смог запустить плейлист на выбранном устройстве.");
       return `Включаю плейлист «${playlist.name}».`;
     }
+
     const kind = /плейлист/i.test(value) ? "playlist" : "artist";
-    const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
+    const query = requested.replace(/^(?:плейлист)\\s+/i, "").trim();
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
-    return await playSearch(accessToken, query, kind);
+    const device = await chooseSpotifyDevice(accessToken, false);
+    if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
+    return await playSearch(accessToken, query, kind, device);
   } catch (error) {
     console.error("Spotify command failed", error.message);
     return error.message || "Не удалось выполнить команду Spotify.";
