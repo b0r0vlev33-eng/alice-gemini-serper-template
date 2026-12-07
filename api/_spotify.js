@@ -7,7 +7,8 @@ const SCOPES = [
   "user-modify-playback-state",
   "user-read-currently-playing",
   "playlist-read-private",
-  "playlist-read-collaborative"
+  "playlist-read-collaborative",
+  "user-library-read"
 ].join(" ");
 
 function requiredEnv(name) {
@@ -169,6 +170,25 @@ async function findMyPlaylist(accessToken, phrase) {
   return null;
 }
 
+async function playLikedSongs(accessToken, device) {
+  const { response, data } = await spotifyRequest("/me/tracks?limit=50", accessToken);
+  if (!response.ok) {
+    if (response.status === 403) throw new Error("Spotify не дал доступ к любимым трекам. Нужно заново подключить Spotify с разрешением на библиотеку.");
+    throw new Error("Не удалось получить любимые треки Spotify.");
+  }
+  const uris = (Array.isArray(data?.items) ? data.items : []).map(entry => entry?.track?.uri).filter(Boolean);
+  if (!uris.length) return "В разделе «Любимые треки» пока ничего нет.";
+  const { response: playResponse } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uris: uris.slice(0, 50) })
+  });
+  if (!playResponse.ok) {
+    if (playResponse.status === 404) throw new Error("Spotify не смог запустить любимые треки. Открой Spotify на телефоне или компьютере и повтори команду.");
+    if (playResponse.status === 403) throw new Error("Spotify отклонил запуск. Проверь Premium и доступность устройства.");
+    throw new Error("Не удалось запустить любимые треки Spotify.");
+  }
+  return `Включаю твои любимые треки. В очереди ${Math.min(uris.length, 50)} песен.`;
+}
+
 async function playSearch(accessToken, query, type, device) {
   const params = new URLSearchParams({ q: query, type, limit: "5" });
   const { response, data } = await spotifyRequest(`/search?${params}`, accessToken);
@@ -271,6 +291,12 @@ export async function handleSpotifyCommand(text) {
       return await playSearch(accessToken, similar, "artist", device);
     }
 
+    if (/^(?:мои?\s+)?(?:любимые|понравившиеся|лайкнутые)\s+(?:песни|треки)|^(?:мои?\s+)?любимые$/iu.test(rawRequest)) {
+      const device = await chooseSpotifyDevice(accessToken, false);
+      if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
+      return await playLikedSongs(accessToken, device);
+    }
+
     const requested = cleanQuery(rawRequest);
     if (/^(?:мой плейлист|мои плейлисты|плейлист)$/i.test(requested)) {
       const { response, data } = await spotifyRequest("/me/playlists?limit=20", accessToken);
@@ -288,14 +314,20 @@ export async function handleSpotifyCommand(text) {
 
     if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
       const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
-      const playlist = await findMyPlaylist(accessToken, playlistName);
-      if (!playlist) return "Не нашёл такой плейлист в твоей библиотеке Spotify.";
+      let playlist = await findMyPlaylist(accessToken, playlistName);
+      if (!playlist) {
+        const params = new URLSearchParams({ q: playlistName, type: "playlist", limit: "5" });
+        const { response, data } = await spotifyRequest(`/search?${params}`, accessToken);
+        if (!response.ok) throw new Error("Не удалось выполнить поиск плейлистов Spotify.");
+        playlist = data.playlists?.items?.find(item => item?.uri) || null;
+      }
+      if (!playlist) return `В Spotify не нашёл плейлист «${playlistName}» ни в твоей библиотеке, ни в общем поиске.`;
       const device = await chooseSpotifyDevice(accessToken, false);
       if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
       const { response } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
-      if (!response.ok) throw new Error("Spotify не смог запустить плейлист на выбранном устройстве.");
+      if (!response.ok) throw new Error("Spotify нашёл плейлист, но не смог запустить его на выбранном устройстве.");
       return `Включаю плейлист «${playlist.name}».`;
     }
 
@@ -304,6 +336,16 @@ export async function handleSpotifyCommand(text) {
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
     const device = await chooseSpotifyDevice(accessToken, false);
     if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
+    if (kind === "playlist") {
+      const personal = await findMyPlaylist(accessToken, query);
+      if (personal) {
+        const { response } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: personal.uri })
+        });
+        if (!response.ok) throw new Error("Spotify нашёл плейлист, но не смог запустить его.");
+        return `Включаю твой плейлист «${personal.name}».`;
+      }
+    }
     return await playSearch(accessToken, query, kind, device);
   } catch (error) {
     console.error("Spotify command failed", error.message);
