@@ -14,6 +14,9 @@ test("search intent detects Russian and English freshness requests", () => {
   assert.equal(isSearchIntent("Какая погода сегодня?"), true);
   assert.equal(isSearchIntent("What is the latest news?"), true);
   assert.equal(isSearchIntent("Расскажи сказку"), false);
+  assert.equal(isSearchIntent("Подбери мрачный детективный фильм с высоким рейтингом"), true);
+  assert.equal(isSearchIntent("Посоветуй похожие на Gojira группы"), true);
+  assert.equal(isSearchIntent("Дай рецепт пасты карбонара"), true);
 });
 
 test("news intent explicitly detects Russian news requests", () => {
