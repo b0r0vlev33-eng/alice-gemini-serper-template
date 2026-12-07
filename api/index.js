@@ -77,7 +77,7 @@ function isMusicControlIntent(text) {
   if (!value) return false;
   const transport = /^(?:пауза|стоп|поставь на паузу|останови(?: воспроизведение)?|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\s|$|[,.!?])/iu.test(value);
   const volume = /(?:громкость|звук)\s*(?:на\s*)?\d{1,3}\s*%?/iu.test(value);
-  const explicitMusic = /плейлист|любим(?:ые|ых)|понравивши(?:еся|хся)|лайкнут(?:ые|ых)|песн[\p{L}]*|трек[\p{L}]*|альбом[\p{L}]*|исполнител[\p{L}]*|музык[\p{L}]*|spotify|метал[\p{L}]*|металл[\p{L}]*|групп[\p{L}]*|gojira|meshuggah|lamb of god|jinjer/iu.test(value);
+  const explicitMusic = /плейлист|любим(?:ые|ых)|понравивши(?:еся|хся)|лайкнут(?:ые|ых)|песн[\p{L}]*|трек[\p{L}]*|альбом[\p{L}]*|исполнител[\p{L}]*|музык[\p{L}]*|spotify|метал[\p{L}]*|металл[\p{L}]*|групп[\p{L}]*/iu.test(value);
   if (transport || volume || explicitMusic) return true;
   const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\s+(.+)$/iu);
   if (!command) return false;
