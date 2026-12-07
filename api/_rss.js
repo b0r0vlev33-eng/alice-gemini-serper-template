@@ -1,6 +1,6 @@
 export const RSS_FEEDS = {
   music: [
-    { source: "DARKSIDE.ru", url: "https://www.darkside.ru/news/rss/" },
+    { source: "DARKSIDE.ru", url: "http://www.darkside.ru/news/rss/" },
     { source: "Google Новости · русская тяжёлая сцена", url: "https://news.google.com/rss/search?q=%28%D0%BC%D0%B5%D1%82%D0%B0%D0%BB+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB%D0%BB%29+%28%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F+OR+%D1%80%D0%BE%D1%81%D1%81%D0%B8%D0%B9%D1%81%D0%BA%D0%B8%D0%B9+OR+%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%29+when%3A7d&hl=ru&gl=RU&ceid=RU%3Aru" }
   ],
   cinema: [
