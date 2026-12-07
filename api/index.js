@@ -55,6 +55,11 @@ function isSearchIntent(text) {
   return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours)\b|сегодня|сейчас|на данный момент|последн\w*|новост\w*|погод\w*|курс валют|найди|поищи|актуальн\w*|сколько стоит|свеж\w* данн\w*|что нового|кто выиграл|результат\w* матч|счёт матч|расписани\w*|работает ли сейчас|открыт\w* сейчас|цена\w* на/i.test(value);
 }
 
+function isNewsIntent(text) {
+  const value = String(text || "").trim();
+  return /новост\w*|сводк\w*|что нового|главн\w* событи\w*|событи\w* дня|обзор новост\w*|расскажи о событиях|что происходит в мире|дай новост\w*/i.test(value);
+}
+
 function safeHistory(history) {
   if (!Array.isArray(history)) return [];
   return history
@@ -254,6 +259,14 @@ export default async function handler(req, res) {
       );
     }
 
+    // News requests must never silently degrade into a generic, non-current answer.
+    if (isNewsIntent(text) && !searchContext) {
+      const message = process.env.SERPER_API_KEY
+        ? "Сейчас не удалось получить свежие новости из интернета. Попробуй повторить запрос немного позже."
+        : "Поиск новостей пока не настроен. Нужно проверить ключ Serper в настройках сервера.";
+      return res.status(200).json(aliceResponse(message, false, oldHistory));
+    }
+
     const answer = await askGemini(
       text,
       oldHistory,
@@ -275,4 +288,4 @@ export default async function handler(req, res) {
   }
 }
 
-export { aliceResponse, fitAliceText, isSearchIntent, safeHistory };
+export { aliceResponse, fitAliceText, isNewsIntent, isSearchIntent, safeHistory };
