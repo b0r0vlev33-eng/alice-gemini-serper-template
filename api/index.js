@@ -329,12 +329,14 @@ export default async function handler(req, res) {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const text = String(body?.request?.command || body?.request?.original_utterance || "").trim();
   const oldHistory = safeHistory(body?.state?.session?.history);
+  const oldUserState = body?.state?.user?.user_state && typeof body.state.user.user_state === "object" ? body.state.user.user_state : {};
 
   if (!text) {
     return res.status(200).json(aliceResponse(
       "Привет! Я могу ответить на вопрос или найти актуальную информацию. Что хочешь узнать?",
       false,
-      oldHistory
+      oldHistory,
+      oldUserState
     ));
   }
 
@@ -346,7 +348,32 @@ export default async function handler(req, res) {
         { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
         { role: "model", text: musicAnswer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
       ].slice(-MAX_HISTORY_MESSAGES);
-      return res.status(200).json(aliceResponse(musicAnswer, false, history));
+      return res.status(200).json(aliceResponse(musicAnswer, false, history, oldUserState));
+    }
+
+    if (isDigestIntent(text)) {
+      const queries = {
+        "Тяжёлая музыка": "новости русской тяжелой музыки российский метал новые релизы группы концерты за последнюю неделю",
+        "Кино": "новости кино новые премьеры фильмы трейлеры фестивали за последнюю неделю",
+        "Главные новости": "главные новости России и мира технологии наука культура за последние сутки"
+      };
+      const searchTimeout = Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000));
+      const pairs = await Promise.all(Object.entries(queries).map(async ([name, query]) => [name, await searchDigestCategory(query, searchTimeout)]));
+      const found = Object.fromEntries(pairs);
+      const fresh = filterDigestItems(found, oldUserState.digest_seen || []);
+      const freshCount = Object.values(fresh).reduce((sum, items) => sum + items.length, 0);
+      if (!freshCount) {
+        const message = Object.values(found).some(items => items.length)
+          ? "Я уже рассказывала найденные материалы. Пока нет новых фактов без повторов. Попробуй попросить дайджест позже."
+          : "Сейчас не удалось получить свежие материалы для дайджеста. Попробуй повторить запрос немного позже.";
+        return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
+      }
+      const searchContext = "Материалы поиска по трём разделам:\n" + buildDigestSearchContext(fresh);
+      const digestPrompt = "Расскажи голосовой дайджест на русском языке. Обязательно охвати три раздела: тяжёлая музыка (особенно русская сцена и метал), кино, главные новости. Дай по одному самому интересному свежему факту на каждый раздел; если в разделе есть два действительно разных важных факта, можно два. Не повторяй темы из предыдущих ответов в истории диалога. Используй только подтверждения из материалов поиска, не додумывай. Если по разделу нет свежего материала, коротко скажи об этом. Называй даты, когда они указаны. Уложись примерно в 850 символов, чтобы Алиса произнесла всё целиком. Запрос пользователя: " + text;
+      const answer = await askGemini(digestPrompt, oldHistory, searchContext, Math.max(0, Math.min(GEMINI_TIMEOUT_MS, remainingMs() - 450)));
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      const userState = { ...oldUserState, digest_seen: updateDigestSeen(fresh, oldUserState.digest_seen || []) };
+      return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
     let searchContext = "";
@@ -362,7 +389,7 @@ export default async function handler(req, res) {
       const message = process.env.SERPER_API_KEY
         ? "Сейчас не удалось получить свежие новости из интернета. Попробуй повторить запрос немного позже."
         : "Поиск новостей пока не настроен. Нужно проверить ключ Serper в настройках сервера.";
-      return res.status(200).json(aliceResponse(message, false, oldHistory));
+      return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
     }
 
     const answer = await askGemini(
@@ -378,12 +405,12 @@ export default async function handler(req, res) {
       { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
     ].slice(-MAX_HISTORY_MESSAGES);
 
-    return res.status(200).json(aliceResponse(answer, false, history));
+    return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
   } catch (error) {
     const safeError = error?.message === "AbortError" ? "TIME_BUDGET_EXHAUSTED" : error;
     console.warn("Alice webhook returned a fallback response:", safeError?.message || "unknown error");
-    return res.status(200).json(aliceResponse(errorForUser(safeError), false, oldHistory));
+    return res.status(200).json(aliceResponse(errorForUser(safeError), false, oldHistory, oldUserState));
   }
 }
 
-export { aliceResponse, fitAliceText, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory };
+export { aliceResponse, buildDigestSearchContext, digestKey, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory, updateDigestSeen };
