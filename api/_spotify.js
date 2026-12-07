@@ -127,8 +127,8 @@ function cleanQuery(value) {
 function parseVolume(text) {
   const match = text.match(/(?:громкость|звук)\s*(?:на\s*)?(\d{1,3})\s*%?/i);
   if (match) return { kind: "absolute", value: Math.max(0, Math.min(100, Number(match[1]))) };
-  if (/тише/i.test(text)) return { kind: "relative", delta: -15 };
-  if (/громче/i.test(text)) return { kind: "relative", delta: 15 };
+  if (/тише/i.test(text)) return { kind: "relative", delta: -5 };
+  if (/громче/i.test(text)) return { kind: "relative", delta: 5 };
   return null;
 }
 
