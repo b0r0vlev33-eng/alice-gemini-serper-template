@@ -228,7 +228,7 @@ export async function handleSpotifyCommand(text) {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
       if (!playResponse.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
-      return \`Включаю твой плейлист «\${playlist.name}».\`;
+      return `Включаю твой плейлист «${playlist.name}».`;
     }
     if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
       const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
@@ -238,7 +238,7 @@ export async function handleSpotifyCommand(text) {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context_uri: playlist.uri })
       });
       if (!response.ok) throw new Error("Открой Spotify на устройстве и повтори команду.");
-      return \`Включаю плейлист «\${playlist.name}».\`;
+      return `Включаю плейлист «${playlist.name}».`;
     }
     const kind = /плейлист/i.test(value) ? "playlist" : "artist";
     const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
