@@ -291,7 +291,7 @@ export async function handleSpotifyCommand(text) {
       return await playSearch(accessToken, similar, "artist", device);
     }
 
-    if (/^(?:мои?\\s+)?(?:любимые|понравившиеся|лайкнутые)\\s+(?:песни|треки)|^(?:мои?\\s+)?любимые$/iu.test(rawRequest)) {
+    if (/^(?:мои?\s+)?(?:любимые|понравившиеся|лайкнутые)\s+(?:песни|треки)|^(?:мои?\s+)?любимые$/iu.test(rawRequest)) {
       const device = await chooseSpotifyDevice(accessToken, false);
       if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
       return await playLikedSongs(accessToken, device);
@@ -312,8 +312,8 @@ export async function handleSpotifyCommand(text) {
       return `Включаю твой плейлист «${playlist.name}».`;
     }
 
-    if (/^(?:мой плейлист|плейлист)\\s+/i.test(rawRequest)) {
-      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\\s+/i, "").trim();
+    if (/^(?:мой плейлист|плейлист)\s+/i.test(rawRequest)) {
+      const playlistName = rawRequest.replace(/^(?:мой плейлист|плейлист)\s+/i, "").trim();
       let playlist = await findMyPlaylist(accessToken, playlistName);
       if (!playlist) {
         const params = new URLSearchParams({ q: playlistName, type: "playlist", limit: "5" });
@@ -332,7 +332,7 @@ export async function handleSpotifyCommand(text) {
     }
 
     const kind = /плейлист/i.test(value) ? "playlist" : "artist";
-    const query = requested.replace(/^(?:плейлист)\\s+/i, "").trim();
+    const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
     const device = await chooseSpotifyDevice(accessToken, false);
     if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
