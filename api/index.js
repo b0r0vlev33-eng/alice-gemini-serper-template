@@ -75,14 +75,14 @@ function isSearchIntent(text) {
 function isMusicControlIntent(text) {
   const value = String(text || "").trim();
   if (!value) return false;
-  const transport = /^(?:пауза|поставь на паузу|останови воспроизведение|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\\s|$|[,.!?])/iu.test(value);
-  const volume = /(?:громкость|звук)\\s*(?:на\\s*)?\\d{1,3}\\s*%?/iu.test(value);
-  const explicitMusic = /плейлист|любим(?:ые|ых)|понравивши(?:еся|хся)|лайкнут(?:ые|ых)|песн[\\p{L}]*|трек[\\p{L}]*|альбом[\\p{L}]*|исполнител[\\p{L}]*|музык[\\p{L}]*|spotify|метал[\\p{L}]*|металл[\\p{L}]*|групп[\\p{L}]*|gojira|meshuggah|lamb of god|jinjer/iu.test(value);
+  const transport = /^(?:пауза|поставь на паузу|останови воспроизведение|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\s|$|[,.!?])/iu.test(value);
+  const volume = /(?:громкость|звук)\s*(?:на\s*)?\d{1,3}\s*%?/iu.test(value);
+  const explicitMusic = /плейлист|любим(?:ые|ых)|понравивши(?:еся|хся)|лайкнут(?:ые|ых)|песн[\p{L}]*|трек[\p{L}]*|альбом[\p{L}]*|исполнител[\p{L}]*|музык[\p{L}]*|spotify|метал[\p{L}]*|металл[\p{L}]*|групп[\p{L}]*|gojira|meshuggah|lamb of god|jinjer/iu.test(value);
   if (transport || volume || explicitMusic) return true;
-  const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\\s+(.+)$/iu);
+  const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\s+(.+)$/iu);
   if (!command) return false;
   const target = command[1].trim();
-  if (/^(?:новост[\\p{L}]*|радио|свет|ламп[\\p{L}]*|розетк[\\p{L}]*|чайник|кофеварку|телевизор|телик|кондиционер|обогреватель|будильник|таймер|погод[\\p{L}]*|подкаст[\\p{L}]*|аудиокниг[\\p{L}]*)/iu.test(target)) return false;
+  if (/^(?:новост[\p{L}]*|радио|свет|ламп[\p{L}]*|розетк[\p{L}]*|чайник|кофеварку|телевизор|телик|кондиционер|обогреватель|будильник|таймер|погод[\p{L}]*|подкаст[\p{L}]*|аудиокниг[\p{L}]*)/iu.test(target)) return false;
   return true;
 }
 
@@ -95,7 +95,7 @@ function isDigestIntent(text) {
 }
 
 function digestKey(item) {
-  return String(item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
+  return String(item?.key || item?.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 100);
 }
 
 function filterDigestItems(categories, previouslySeen = []) {
