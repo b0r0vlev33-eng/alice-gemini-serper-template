@@ -205,13 +205,17 @@ async function playSearch(accessToken, query, type, device) {
   const item = data[key]?.items?.find(x => x?.uri);
   if (!item) throw new Error(`В Spotify не нашёл: ${query}.`);
   const body = type === "track" ? { uris: [item.uri] } : { context_uri: item.uri };
-  const { response: playResponse } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
+  const { response: playResponse, data: playData } = await spotifyRequest(`/me/player/play${deviceQuery(device)}`, accessToken, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
   if (!playResponse.ok) {
+    const apiMessage = String(playData?.error?.message || playData?.error || "unknown").slice(0, 120);
+    console.warn("Spotify playback request rejected:", playResponse.status, apiMessage);
+    if (playResponse.status === 401) throw new Error("Spotify потерял авторизацию. Переподключи аккаунт Spotify.");
     if (playResponse.status === 404) throw new Error("Spotify не смог запустить воспроизведение на выбранном устройстве. Открой Spotify на телефоне или компьютере и повтори команду.");
-    if (playResponse.status === 403) throw new Error("Spotify отклонил запуск. Убедись, что Premium активен и устройство доступно для управления.");
-    throw new Error("Spotify нашёл музыку, но не смог начать воспроизведение.");
+    if (playResponse.status === 403) throw new Error("Spotify отклонил запуск. Проверь Premium, активное устройство и разрешения приложения.");
+    if (playResponse.status === 429) throw new Error("Spotify временно ограничил запросы. Подожди немного и повтори команду.");
+    throw new Error(`Spotify нашёл музыку, но не смог начать воспроизведение (ошибка ${playResponse.status}).`);
   }
   return type === "artist" ? `Включаю ${item.name}.` : type === "playlist" ? `Включаю плейлист «${item.name}».` : `Включаю ${item.name}.`;
 }
