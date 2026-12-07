@@ -16,6 +16,13 @@ test("search intent detects Russian and English freshness requests", () => {
   assert.equal(isSearchIntent("Расскажи сказку"), false);
 });
 
+test("search intent detects common real-world lookup requests", () => {
+  assert.equal(isSearchIntent("Сколько стоит iPhone сейчас?"), true);
+  assert.equal(isSearchIntent("Кто выиграл вчерашний матч?"), true);
+  assert.equal(isSearchIntent("Найди расписание поездов"), true);
+  assert.equal(isSearchIntent("Работает ли музей сейчас?"), true);
+});
+
 test("long responses are cut at a natural boundary and stay within Alice limit", () => {
   const value = fitAliceText(("Это короткое предложение. ").repeat(100));
   assert.ok(value.length <= 1024);
