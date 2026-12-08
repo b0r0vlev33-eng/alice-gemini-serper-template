@@ -53,27 +53,10 @@ function buildDigest(items) {
 }
 
 export async function runWeeklyMetalDigest(env = {}) {
-  if (req.method !== "GET" && req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ ok: false, error: "Method not allowed" });
-  }
-
-  const expectedSecret = process.env.CRON_SECRET;
-  if (!expectedSecret) {
-    return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
-  }
-  const authorization = req.headers?.authorization || "";
-  if (authorization !== \`Bearer \${expectedSecret}\`) {
-    return res.status(401).json({ ok: false, error: "Unauthorized" });
-  }
-
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const botToken = env.TELEGRAM_BOT_TOKEN;
+  const chatId = env.TELEGRAM_CHAT_ID;
   if (!botToken || !chatId) {
-    return { status: 503, body: {
-      ok: false,
-      error: "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID"
-    } };
+    return { status: 503, body: { ok: false, error: "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID" } };
   }
 
   try {
@@ -84,7 +67,7 @@ export async function runWeeklyMetalDigest(env = {}) {
     });
     const message = buildDigest(items);
     const telegram = await fetchJson(
-      \`https://api.telegram.org/bot\${botToken}/sendMessage\`,
+      "https://api.telegram.org/bot" + botToken + "/sendMessage",
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
