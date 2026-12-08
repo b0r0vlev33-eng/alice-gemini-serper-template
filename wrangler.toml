@@ -1,0 +1,17 @@
+name = "personal-assistant"
+main = "src/worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "personal-assistant-db"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[triggers]
+# UTC schedules; finalize after checking the current Vercel schedules.
+crons = ["0 4 * * *", "0 16 * * 5"]
