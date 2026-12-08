@@ -36,7 +36,7 @@ function getMoscowDate() {
 
 export function isNewReleaseUpdate(item) {
   const text = (String(item?.title || "") + " " + String(item?.snippet || "")).toLocaleLowerCase("ru");
-  const releaseTerms = /\\b(?:new\\s+(?:album|record|ep|single|track)|latest\\s+(?:album|single|ep)|debut\\s+album|album\\s+(?:out|released|release)|out\\s+now|new\\s+music|release\\s+date|announced?\\s+(?:a\\s+)?new\\s+(?:album|record|single)|streaming\\s+now|premiere(?:d)?\\s+(?:a\\s+)?new\\s+(?:track|single))\\b|нов(?:ый|ого|ом)\\s+(?:альбом|сингл|трек|релиз)|нов(?:ый|ого)\\s+мини-альбом|выш(?:ел|ла|ли|ел\\s+в\\s+свет)|выпустил(?:а|и)?\\s+(?:новый\\s+)?(?:альбом|сингл|трек)|представил(?:а|и)?\\s+(?:новый\\s+)?(?:альбом|сингл|трек)|дата\\s+выхода|релиз(?:\\s+альбома)?/iu;
+  const releaseTerms = /\b(?:new\s+(?:album|record|ep|single|track)|latest\s+(?:album|single|ep)|debut\s+album|album\s+(?:out|released|release)|out\s+now|new\s+music|release\s+date|announced?\s+(?:a\s+)?new\s+(?:album|record|single)|streaming\s+now|premiere(?:d)?\s+(?:a\s+)?new\s+(?:track|single))\b|нов(?:ый|ого|ом)\s+(?:альбом|сингл|трек|релиз)|нов(?:ый|ого)\s+мини-альбом|выш(?:ел|ла|ли|ел\s+в\s+свет)|выпустил(?:а|и)?\s+(?:новый\s+)?(?:альбом|сингл|трек)|представил(?:а|и)?\s+(?:новый\s+)?(?:альбом|сингл|трек)|дата\s+выхода|релиз(?:\s+альбома)?/iu;
   return releaseTerms.test(text);
 }
 
