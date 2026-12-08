@@ -223,6 +223,28 @@ async function playSearch(accessToken, query, type, device) {
   return type === "artist" ? `Включаю ${item.name}.` : type === "playlist" ? `Включаю плейлист «${item.name}».` : `Включаю ${item.name}.`;
 }
 
+
+async function getMusicProfile(accessToken) {
+  const paths = [
+    "/me/top/artists?time_range=medium_term&limit=20",
+    "/me/top/tracks?time_range=medium_term&limit=20",
+    "/me/player/recently-played?limit=20",
+    "/me/tracks?limit=20"
+  ];
+  const results = await Promise.all(paths.map(async path => {
+    const { response, data } = await spotifyRequest(path, accessToken);
+    if (!response.ok) return [];
+    return Array.isArray(data?.items) ? data.items : [];
+  }));
+  const artists = results[0], tracks = results[1];
+  const recent = results[2].map(x => x.track).filter(Boolean);
+  const saved = results[3].map(x => x.track).filter(Boolean);
+  const counts = new Map();
+  for (const artist of artists) for (const genre of artist.genres || []) counts.set(genre, (counts.get(genre) || 0) + 1);
+  const genres = [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
+  return { artists, tracks, recent, saved, genres };
+}
+
 export async function handleSpotifyCommand(text) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3600);
