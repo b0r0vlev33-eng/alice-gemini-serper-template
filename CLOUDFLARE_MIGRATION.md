@@ -68,7 +68,7 @@ Add these as GitHub Actions repository secrets (Settings → Secrets and variabl
 
 The workflow uploads only non-empty values, prints secret names only, and does not register a Telegram webhook. Do not copy production Telegram credentials into the test Worker.
 
-The test Worker uses `APP_TIME_ZONE=Europe/Moscow` and has no Cron Triggers. Production Vercel variables and the production Worker remain untouched.
+The test Worker has no Cron Triggers. Date formatting in the current handlers is fixed to `Europe/Moscow`. Production Vercel variables and the production Worker remain untouched.
 
 Never commit secret values, put them in issue comments, or send them in chat. The viewing-history and recommendation catalogue are already included in repository source; they are not Vercel Blob objects.
 
