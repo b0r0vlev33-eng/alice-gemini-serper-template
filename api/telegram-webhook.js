@@ -13,9 +13,10 @@ function isRelevantMetalNews(item) {
     if (new URL(String(item.link || "")).hostname.endsWith("darkside.ru")) return true;
   } catch {}
 
-  const metalContext = /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
-  const musicContext = /альбом|релиз|концерт|тур\b|фестивал|сингл|песн|трек|клип|музык|групп|вокал|гитар|барабан|басист|музыкант|исполнител/iu.test(text);
-  return metalContext && musicContext;
+  // Explicit genre names or well-known heavy bands are strong enough signals.
+  // Do not require a second Russian-only "music" keyword: English RSS headlines
+  // commonly say "new album", "tour" or simply use the band's name.
+  return /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer|iron maiden|judas priest|slayer|megadeth|anthrax|pantera|tool|opeth|sepultura|nightwish|rammstein|ghost|behemoth|amon amarth|arch enemy|parkway drive|bring me the horizon|system of a down|korn|deftones|dream theater|mastodon|sabaton|within temptation)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
 }
 
 function escapeHtml(value) {
@@ -36,7 +37,7 @@ function buildTodayMessage(items) {
   const today = new Intl.DateTimeFormat("ru-RU", {
     timeZone: TIME_ZONE, day: "numeric", month: "long", year: "numeric"
   }).format(new Date());
-  const heading = `<b>Музыкальные новости за сегодня</b> · ${escapeHtml(today)}\nТолько публикации, датированные сегодняшним днём по московскому времени.\n\n`;
+  const heading = `<b>Музыкальные новости за сегодня</b> · ${escapeHtml(today)}\\nТолько публикации, датированные сегодняшним днём по московскому времени.\\n\\n`;
   if (!items.length) {
     return heading + "В доступных RSS-источниках пока нет подтверждённых музыкальных публикаций за сегодня. Попробуй позже.";
   }
@@ -44,13 +45,13 @@ function buildTodayMessage(items) {
     const title = escapeHtml(item.title || "Без заголовка");
     const snippet = escapeHtml(String(item.snippet || "").slice(0, 260));
     const source = escapeHtml(item.source || "Источник");
-    const link = /^https:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
+    const link = /^https:\\/\\//i.test(String(item.link || "")) ? String(item.link) : "";
     const time = new Intl.DateTimeFormat("ru-RU", {
       timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit"
     }).format(new Date(item.date));
-    return `${index + 1}. <b>${title}</b> · ${time}\n${source}\n${snippet}\n${link ? `<a href="${escapeHtml(link)}">Источник</a>` : ""}`;
+    return `${index + 1}. <b>${title}</b> · ${time}\\n${source}\\n${snippet}\\n${link ? `<a href="${escapeHtml(link)}">Источник</a>` : ""}`;
   });
-  return (heading + blocks.join("\n\n")).slice(0, 3900);
+  return (heading + blocks.join("\\n\\n")).slice(0, 3900);
 }
 
 async function sendTelegram(botToken, chatId, text) {
@@ -103,14 +104,14 @@ export default async function handler(req, res) {
   if (!botToken) return res.status(503).json({ ok: false });
 
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
-  if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
+  if (/^\\/(?:start|help)(?:\\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Привет! Я музыкальный новостной бот.</b>\n\nНапиши «Новости сегодня» или /news — пришлю публикации о тяжёлой музыке за текущий день со ссылками.\n\nЕженедельный обзор новых релизов продолжит приходить по пятницам.");
+      "<b>Привет! Я музыкальный новостной бот.</b>\\n\\nНапиши «Новости сегодня» или /news — пришлю публикации о тяжёлой музыке за текущий день со ссылками.\\n\\nЕженедельный обзор новых релизов продолжит приходить по пятницам.");
     return res.status(200).json({ ok: true });
   }
 
-  if (/^\/news(?:\s|$)/i.test(normalized) ||
-      /^(?:новости сегодня|новости за сегодня|музыкальные новости сегодня|что нового в музыке сегодня|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) {
+  if (/^\\/news(?:\\s|$)/i.test(normalized) ||
+      /^(?:новости сегодня|новости за сегодня|музыкальные новости сегодня|что нового в музыке сегодня|дай новости музыки)(?:[.!?\\s]|$)/i.test(normalized)) {
     try {
       const feedItems = await fetchDigestCategory("music", {
         timeoutMs: RSS_TIMEOUT_MS,
