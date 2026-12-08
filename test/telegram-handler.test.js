@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleTelegramWebhook } from "../src/telegram-handler.js";
 import { handleSpotifyCommand } from "../src/spotify-handler.js";
+import { handleAliceRequest } from "../src/alice-handler.js";
+import worker from "../src/worker.js";
 
 test("Telegram webhook rejects non-POST requests", async () => {
   const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
@@ -42,4 +44,32 @@ test("Spotify command reports missing Cloudflare credentials without crashing", 
   const result = await handleSpotifyCommand("мой музыкальный профиль", "123", {});
   assert.match(result, /SPOTIFY_CLIENT_ID/);
   assert.match(result, /Cloudflare Worker/);
+});
+
+
+test("Alice webhook GET route is available without activating integrations", async () => {
+  const response = await handleAliceRequest(new Request("https://example.com/api", { method: "GET" }), {});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.service, "alice-gemini-serper");
+});
+
+test("Alice webhook handles an empty POST without external credentials", async () => {
+  const response = await handleAliceRequest(new Request("https://example.com/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request: { command: "" } })
+  }), {});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.response.end_session, false);
+  assert.match(payload.response.text, /Привет/);
+});
+
+test("Worker mounts Alice and Telegram endpoints independently", async () => {
+  const alice = await worker.fetch(new Request("https://example.com/api", { method: "GET" }), {});
+  assert.equal(alice.status, 200);
+  const telegram = await worker.fetch(new Request("https://example.com/api/telegram-webhook", { method: "POST" }), {});
+  assert.equal(telegram.status, 401);
 });
