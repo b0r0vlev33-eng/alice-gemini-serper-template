@@ -1,3 +1,23 @@
+export const TELEGRAM_BOT_COMMANDS = [
+  { command: "start", description: "Запустить бота" },
+  { command: "help", description: "Справка и список команд" },
+  { command: "news", description: "Новости дня: мир, Россия, Ростов" },
+  { command: "music_today", description: "Новости тяжёлой музыки" },
+  { command: "cinema_today", description: "Новости кино и премьеры" },
+  { command: "rock_rostov", description: "Рок-афиша Ростова-на-Дону" },
+  { command: "top10", description: "Топ-10 новостей дня" },
+  { command: "rostov", description: "Новости Ростова-на-Дону" },
+  { command: "digest", description: "Общий ежедневный дайджест" },
+  { command: "recommend", description: "Персональные рекомендации" },
+  { command: "film", description: "Подобрать фильм" },
+  { command: "series", description: "Подобрать сериал" },
+  { command: "spotify_connect", description: "Подключить Spotify" },
+  { command: "music_profile", description: "Мой музыкальный профиль" },
+  { command: "music_recommend", description: "Персональная музыка" },
+  { command: "similar", description: "Найти похожую музыку" },
+  { command: "genre", description: "Подборка по жанру" }
+];
+
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -43,7 +63,24 @@ export async function handleTelegramSetup(request, env = {}) {
       console.error("Telegram webhook registration failed:", data?.description || response.status);
       return Response.json({ ok: false, error: "Telegram webhook registration failed" }, { status: 502 });
     }
-    return Response.json({ ok: true, webhook: "registered", url: webhookUrl });
+    let commands = "failed";
+    try {
+      const menuResponse = await fetch("https://api.telegram.org/bot" + botToken + "/setMyCommands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commands: TELEGRAM_BOT_COMMANDS }),
+        signal: controller.signal
+      });
+      const menuData = await menuResponse.json().catch(() => ({}));
+      if (menuResponse.ok && menuData?.ok === true) {
+        commands = "registered";
+      } else {
+        console.warn("Telegram command menu registration failed:", menuData?.description || menuResponse.status);
+      }
+    } catch (error) {
+      console.warn("Telegram command menu registration failed:", error?.name || "unknown");
+    }
+    return Response.json({ ok: true, webhook: "registered", commands, url: webhookUrl });
   } catch (error) {
     console.error("Telegram webhook registration failed:", error?.name || "unknown");
     return Response.json({ ok: false, error: "Telegram webhook registration failed" }, { status: 502 });
