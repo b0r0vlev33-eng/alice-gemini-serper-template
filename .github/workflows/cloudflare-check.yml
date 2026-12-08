@@ -33,7 +33,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Apply pending remote D1 migrations
-        run: npx --yes wrangler@4 d1 migrations apply personal-assistant-db --remote --yes
+        run: npx --yes wrangler@4 d1 migrations apply personal-assistant-db --remote --force
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
