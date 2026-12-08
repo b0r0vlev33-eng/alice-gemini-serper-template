@@ -301,17 +301,34 @@ function uniqueTracks(items) {
   const ids=new Set();
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
+function recommendationTrackKey(track) {
+  const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  return normalize(track?.name) + "|" + normalize(track?.artists?.[0]?.name);
+}
 async function loadMusicRecommendationState(chatId) {
-  if (!chatId) return { recentTrackIds: [] };
+  const initialTrackKeys = [
+    "крылья|stigmata",
+    "смерти нет|tracktor bowling",
+    "батискаф|нуки",
+    "god is a weapon|falling in reverse",
+    "left for good|bad omens",
+    "paradise|i prevail",
+    "sleeptalk|dayseeker",
+    "take me back to eden|sleep token"
+  ];
+  if (!chatId) return { recentTrackIds: [], recentTrackKeys: initialTrackKeys };
   const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
   try {
     const blob = await get(pathname, { access: "private", useCache: false });
-    if (!blob) return { recentTrackIds: [] };
+    if (!blob) return { recentTrackIds: [], recentTrackKeys: initialTrackKeys };
     const parsed = JSON.parse(await new Response(blob.stream).text());
-    return { recentTrackIds: Array.isArray(parsed.recentTrackIds) ? parsed.recentTrackIds.map(String) : [] };
+    return {
+      recentTrackIds: Array.isArray(parsed.recentTrackIds) ? parsed.recentTrackIds.map(String) : [],
+      recentTrackKeys: Array.isArray(parsed.recentTrackKeys) ? parsed.recentTrackKeys.map(String) : initialTrackKeys
+    };
   } catch (error) {
     console.warn("Music recommendation history unavailable:", error?.name || "Error");
-    return { recentTrackIds: [] };
+    return { recentTrackIds: [], recentTrackKeys: initialTrackKeys };
   }
 }
 async function saveMusicRecommendationState(chatId, state) {
@@ -436,6 +453,7 @@ async function personalizedMusic(accessToken, chatId) {
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId);
   const previouslySuggested = new Set(state.recentTrackIds);
+  const previouslySuggestedKeys = new Set(state.recentTrackKeys || []);
   const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
   const libraryGenres = (p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
@@ -477,7 +495,7 @@ async function personalizedMusic(accessToken, chatId) {
   const usedArtistNames = new Set();
   const picks = [];
   for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
-    if (excluded.has(track.id) || previouslySuggested.has(track.id)) continue;
+    if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
     if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
@@ -488,7 +506,8 @@ async function personalizedMusic(accessToken, chatId) {
 
   if (picks.length) {
     const nextIds = [...state.recentTrackIds, ...picks.map(track => String(track.id))].slice(-2000);
-    await saveMusicRecommendationState(chatId, { recentTrackIds: nextIds, updatedAt: new Date().toISOString() });
+    const nextKeys = [...(state.recentTrackKeys || []), ...picks.map(recommendationTrackKey)].slice(-2000);
+    await saveMusicRecommendationState(chatId, { recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() });
   }
   if (!picks.length) {
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
