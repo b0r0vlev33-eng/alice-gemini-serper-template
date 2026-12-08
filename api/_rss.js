@@ -14,7 +14,7 @@ export const RSS_FEEDS = {
     { source: "Google Новости · кино", url: "https://news.google.com/rss/search?q=%28%D0%BA%D0%B8%D0%BD%D0%BE+OR+%D1%84%D0%B8%D0%BB%D1%8C%D0%BC+OR+%D1%81%D0%B5%D1%80%D0%B8%D0%B0%D0%BB%29+%28%D0%BF%D1%80%D0%B5%D0%BC%D1%8C%D0%B5%D1%80%D0%B0+OR+%D1%82%D1%80%D0%B5%D0%B9%D0%BB%D0%B5%D1%80+OR+%D0%BD%D0%BE%D0%B2%D0%B8%D0%BD%D0%BA%D0%B0+OR+%D1%80%D0%B5%D0%BB%D0%B8%D0%B7%29+when%3A7d&hl=ru&gl=RU&ceid=RU%3Aru" }
   ],
   rock: [
-    { source: "61Ростов · рок-афиша", url: "https://news.google.com/rss/search?q=site%3A61rostov.ru%2Fafisha+%28%D1%80%D0%BE%D0%BA+OR+rock+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB+OR+%D0%BF%D0%B0%D0%BD%D0%BA%29+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2&when%3A30d&hl=ru&gl=RU&ceid=RU%3Aru" },
+    { source: "61Ростов · рок-афиша", url: "https://news.google.com/rss/search?q=site%3A61rostov.ru%2Fafisha+%28%D1%80%D0%BE%D0%BA+OR+rock+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB+OR+%D0%BF%D0%B0%D0%BD%D0%BA%29+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A30d&hl=ru&gl=RU&ceid=RU%3Aru" },
     { source: "Google Новости · рок-концерты Ростова", url: "https://news.google.com/rss/search?q=%28%D1%80%D0%BE%D0%BA+OR+rock+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB+OR+%D0%BF%D0%B0%D0%BD%D0%BA%29+%D0%BA%D0%BE%D0%BD%D1%86%D0%B5%D1%80%D1%82+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2-%D0%BD%D0%B0-%D0%94%D0%BE%D0%BD%D1%83+when%3A30d&hl=ru&gl=RU&ceid=RU:ru" }
   ],
   world: [
