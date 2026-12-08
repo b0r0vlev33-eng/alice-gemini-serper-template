@@ -305,11 +305,13 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
 
   const remaining = uniqueCatalogue.filter(item => !recent.has(recommendationKey(item)));
   if (!items.length) return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
-  const nextRecent = [...state.recentIds, ...items.map(recommendationKey)].slice(-2000);
-  await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() }, db);
+  // Do not consume recommendations until Telegram confirms delivery.
+  // Keep the full history: truncating it would eventually allow old repeats.
+  const nextRecent = [...new Set([...state.recentIds, ...items.map(recommendationKey)])];
   const nextRecentSet = new Set(nextRecent);
   return {
     items,
+    nextRecentIds: nextRecent,
     unseenCount: uniqueCatalogue.length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item))).length
   };
@@ -319,9 +321,11 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   const result = await getRecommendations(kind, chatId, db, env);
   const items = result.items;
   if (!items.length) {
-    return env.TMDB_API_KEY
-      ? "Все найденные непросмотренные варианты уже предложены. Каталог TMDB будет обновляться автоматически по мере появления новых подходящих фильмов и сериалов."
-      : "Все непросмотренные варианты текущего каталога уже предложены. Чтобы расширить каталог, нужно подключить бесплатный API-ключ TMDB.";
+    return {
+      text: env.TMDB_API_KEY
+        ? "Все найденные непросмотренные варианты уже предложены. Каталог TMDB будет обновляться автоматически по мере появления новых подходящих фильмов и сериалов."
+        : "Все непросмотренные варианты текущего каталога уже предложены. Чтобы расширить каталог, нужно подключить бесплатный API-ключ TMDB."
+    };
   }
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   const header = "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
@@ -345,7 +349,13 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   const attribution = items.some(item => item.ratingSource === "TMDB")
     ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
     : "";
-  return header + rendered + attribution;
+  return {
+    text: header + rendered + attribution,
+    afterSend: () => saveRecommendationState(chatId, {
+      recentIds: result.nextRecentIds,
+      updatedAt: new Date().toISOString()
+    }, db)
+  };
 }
 
 function stripHtml(value) {
@@ -563,7 +573,14 @@ async function handler(req, res, env = {}) {
   }
   try {
     const reply = await handleCommand(command, chatId, text, env);
-    const sent = await sendTelegram(botToken, chatId, reply);
+    const sent = await sendTelegram(botToken, chatId, typeof reply === "string" ? reply : reply.text);
+    if (sent && typeof reply?.afterSend === "function") {
+      try {
+        await reply.afterSend();
+      } catch (error) {
+        console.error("Recommendation history save failed after delivery:", error?.name || "Error");
+      }
+    }
     return res.status(200).json({ ok: sent });
   } catch (error) {
     console.error("Telegram digest failed:", command, error?.name || "unknown");
