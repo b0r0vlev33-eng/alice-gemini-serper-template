@@ -2,140 +2,141 @@ import { createHash } from "node:crypto";
 import { fetchDigestCategory } from "./_rss.js";
 
 const TIME_ZONE = "Europe/Moscow";
-const RSS_TIMEOUT_MS = 5200;
+const RSS_TIMEOUT_MS = 4200;
 const TELEGRAM_TIMEOUT_MS = 3500;
-const MAX_ITEMS = 8;
+const MAX_ITEMS = 10;
 
 function isRelevantMetalNews(item) {
   const text = (String(item.title || "") + " " + String(item.snippet || "")).toLocaleLowerCase("ru");
-  // DARKSIDE is a specialist heavy-music publication; accept its feed directly.
-  try {
-    if (new URL(String(item.link || "")).hostname.endsWith("darkside.ru")) return true;
-  } catch {}
-
-  // Explicit genre names or well-known heavy bands are strong enough signals.
-  // Do not require a second Russian-only "music" keyword: English RSS headlines
-  // commonly say "new album", "tour" or simply use the band's name.
+  try { if (new URL(String(item.link || "")).hostname.endsWith("darkside.ru")) return true; } catch {}
   return /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer|iron maiden|judas priest|slayer|megadeth|anthrax|pantera|tool|opeth|sepultura|nightwish|rammstein|ghost|behemoth|amon amarth|arch enemy|parkway drive|bring me the horizon|system of a down|korn|deftones|dream theater|mastodon|sabaton|within temptation)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
 }
 
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"]/g, char => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
-  })[char]);
+  return String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
 }
-
 function localDateKey(value = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(value);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
   const fields = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return `${fields.year}-${fields.month}-${fields.day}`;
+  return fields.year + "-" + fields.month + "-" + fields.day;
 }
-
-function buildTodayMessage(items) {
-  const today = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: TIME_ZONE, day: "numeric", month: "long", year: "numeric"
-  }).format(new Date());
-  const heading = `<b>Музыкальные новости за сегодня</b> · ${escapeHtml(today)}\nТолько публикации, датированные сегодняшним днём по московскому времени.\n\n`;
-  if (!items.length) {
-    return heading + "В доступных RSS-источниках пока нет подтверждённых музыкальных публикаций за сегодня. Попробуй позже.";
-  }
-  const blocks = items.slice(0, MAX_ITEMS).map((item, index) => {
+function todayLabel() {
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(new Date());
+}
+function onlyToday(items) {
+  const key = localDateKey();
+  return items.filter(item => item.date && localDateKey(new Date(item.date)) === key).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+function renderItems(items, limit = MAX_ITEMS) {
+  if (!items.length) return "За сегодня в подключённых открытых источниках пока нет подтверждённых публикаций.";
+  return items.slice(0, limit).map((item, index) => {
     const title = escapeHtml(item.title || "Без заголовка");
-    const snippet = escapeHtml(String(item.snippet || "").slice(0, 260));
+    const snippet = escapeHtml(String(item.snippet || "").slice(0, 210));
     const source = escapeHtml(item.source || "Источник");
-    const link = /^https:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
-    const time = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit"
-    }).format(new Date(item.date));
-    return `${index + 1}. <b>${title}</b> · ${time}\n${source}\n${snippet}\n${link ? `<a href="${escapeHtml(link)}">Источник</a>` : ""}`;
-  });
-  return (heading + blocks.join("\n\n")).slice(0, 3900);
+    const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
+    const time = item.date ? new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(item.date)) : "";
+    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time : "") + "\n" + source + "\n" + snippet + "\n" + (link ? '<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
+  }).join("\n\n");
 }
-
-async function sendTelegram(botToken, chatId, text) {
+function section(title, items, limit = MAX_ITEMS) {
+  return "<b>" + title + "</b>\n" + renderItems(items, limit);
+}
+async function sendTelegram(botToken, chatId, message) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
   try {
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chatId, text, parse_mode: "HTML",
-        disable_web_page_preview: true
-      }),
+    const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML", disable_web_page_preview: true }),
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || data?.ok !== true) {
-      console.error("Telegram reply failed:", data?.description || response.status);
-      return false;
-    }
+    if (!response.ok || data?.ok !== true) { console.error("Telegram reply failed:", data?.description || response.status); return false; }
     return true;
-  } finally {
-    clearTimeout(timer);
+  } finally { clearTimeout(timer); }
+}
+async function loadToday(category, limit = 80) {
+  const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 48, maxFutureHours: 2, limit });
+  return onlyToday(items);
+}
+async function handleCommand(command) {
+  if (command === "music") {
+    const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
+    return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
   }
+  if (command === "cinema") {
+    const items = await loadToday("cinema", 100);
+    return section("Кино · новости, премьеры и трейлеры · " + todayLabel(), items, 10) +
+      '\n\n<b>Каталог VoKino.pro</b>\n<a href="https://web.vokino.pro">Открыть VoKino</a> · каталог сервиса требует входа. Пока нет подтверждённого публичного RSS/API каталога, поэтому новости кино не выдаются за новые поступления на VoKino.';
+  }
+  if (command === "rock") {
+    const items = await fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 50 });
+    return "<b>Рок-афиша Ростова-на-Дону</b>\nАнонсы, опубликованные за последние 30 дней; даты концертов могут быть в будущем.\n\n" +
+      (items.length ? renderItems(items, 10) : "Пока не удалось найти подтверждённые анонсы в подключённых открытых источниках.") +
+      '\n\n<a href="https://61rostov.ru/afisha/koncerty/rok">Открыть полную рок-афишу 61Ростов</a>';
+  }
+  if (command === "rostov") {
+    return section("Топ новостей Ростова-на-Дону · " + todayLabel(), await loadToday("rostov", 100), 10);
+  }
+  if (command === "top") {
+    const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
+    const combined = results.flat().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    const seen = new Set();
+    const unique = combined.filter(item => {
+      const key = String(item.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+    return section("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
+  }
+  if (command === "all") {
+    const results = await Promise.all([handleCommand("music"), handleCommand("cinema"), handleCommand("rock"), handleCommand("top")]);
+    return results.join("\n\n").slice(0, 3900);
+  }
+  return "";
 }
 
 export default async function handler(req, res) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ ok: false });
-  }
-
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ ok: false }); }
   const cronSecret = process.env.CRON_SECRET;
   const expectedSecret = cronSecret ? createHash("sha256").update(cronSecret).digest("hex") : "";
-  const receivedSecret = req.headers["x-telegram-bot-api-secret-token"];
-  if (!expectedSecret || receivedSecret !== expectedSecret) {
-    return res.status(401).json({ ok: false });
-  }
+  if (!expectedSecret || req.headers["x-telegram-bot-api-secret-token"] !== expectedSecret) return res.status(401).json({ ok: false });
 
   const update = req.body && typeof req.body === "object" ? req.body : {};
   const message = update.message;
   const chatId = message?.chat?.id;
   const chatType = message?.chat?.type;
   const text = String(message?.text || "").trim();
-  if (!chatId || chatType !== "private" || !text) {
-    return res.status(200).json({ ok: true, ignored: true });
-  }
-
+  if (!chatId || chatType !== "private" || !text) return res.status(200).json({ ok: true, ignored: true });
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) return res.status(503).json({ ok: false });
 
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Привет! Я музыкальный новостной бот.</b>\n\nНапиши «Новости сегодня» или /news — пришлю публикации о тяжёлой музыке за текущий день со ссылками.\n\nЕженедельный обзор новых релизов продолжит приходить по пятницам.");
+      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
     return res.status(200).json({ ok: true });
   }
 
-  if (/^\/news(?:\s|$)/i.test(normalized) ||
-      /^(?:новости сегодня|новости за сегодня|музыкальные новости сегодня|что нового в музыке сегодня|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) {
-    try {
-      const feedItems = await fetchDigestCategory("music", {
-        timeoutMs: RSS_TIMEOUT_MS,
-        maxAgeHours: 36,
-        maxFutureHours: 2,
-        limit: 100
-      });
-      const todayKey = localDateKey();
-      const todaysItems = feedItems
-        .filter(item => item.date && localDateKey(new Date(item.date)) === todayKey && isRelevantMetalNews(item))
-        .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-      const sent = await sendTelegram(botToken, chatId, buildTodayMessage(todaysItems));
-      return res.status(200).json({ ok: sent });
-    } catch (error) {
-      console.error("Telegram on-demand news failed:", error?.name || "unknown");
-      await sendTelegram(botToken, chatId,
-        "Не удалось получить музыкальные новости прямо сейчас. Попробуй повторить запрос немного позже.");
-      return res.status(200).json({ ok: true });
-    }
+  let command = "";
+  if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
+  else if (/^(?:кино сегодня|новости кино|новинки кино|кино)(?:[.!?\s]|$)/i.test(normalized)) command = "cinema";
+  else if (/^(?:рок афиша ростов|рок концерты ростов|афиша рок концертов|концерты ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rock";
+  else if (/^(?:новости ростова|ростов сегодня|ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rostov";
+  else if (/^(?:топ 10|топ10|главные новости|новости дня|топ)(?:[.!?\s]|$)/i.test(normalized)) command = "top";
+  else if (/^(?:всё|все новости|полный дайджест|дайджест)(?:[.!?\s]|$)/i.test(normalized)) command = "all";
+
+  if (!command) {
+    await sendTelegram(botToken, chatId, "Не распознал команду. Напиши «Кино сегодня», «Рок афиша Ростов», «Топ 10», «Новости Ростова», «Музыка сегодня» или «Всё».");
+    return res.status(200).json({ ok: true, unsupported: true });
   }
-
-  await sendTelegram(botToken, chatId,
-    "Я пока понимаю команды «Новости сегодня» и /news. Напиши одну из них, чтобы получить свежие музыкальные новости за текущий день.");
-  return res.status(200).json({ ok: true });
+  try {
+    const reply = await handleCommand(command);
+    const sent = await sendTelegram(botToken, chatId, reply);
+    return res.status(200).json({ ok: sent });
+  } catch (error) {
+    console.error("Telegram digest failed:", command, error?.name || "unknown");
+    await sendTelegram(botToken, chatId, "Не удалось собрать этот раздел прямо сейчас. Попробуй повторить запрос немного позже.");
+    return res.status(200).json({ ok: true });
+  }
 }
-
-export { buildTodayMessage, localDateKey };
