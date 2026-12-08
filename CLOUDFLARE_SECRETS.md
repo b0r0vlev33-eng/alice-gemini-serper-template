@@ -19,6 +19,7 @@ Required:
 Optional:
 - `SERPER_API_KEY` — enables web search for Alice
 - `LASTFM_API_KEY` — adds Last.fm genre metadata
+- `TMDB_API_KEY` — enables the large dynamic catalogue of unseen films and series
 
 Do not put secret values in source files, GitHub commits, or chat messages.
 
