@@ -302,7 +302,7 @@ function uniqueTracks(items) {
 }
 function normalizeGenre(value) {
   return String(value || "").toLocaleLowerCase("en").replace(/[_-]+/g, " ")
-    .replace(/[^\\p{L}\\p{N} ]/gu, " ").replace(/\\s+/g, " ").trim();
+    .replace(/[^a-z0-9а-яё ]/gi, " ").replace(/\s+/g, " ").trim();
 }
 function addGenreVotes(target, values, source) {
   const seen = new Set();
