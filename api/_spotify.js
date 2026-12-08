@@ -245,6 +245,68 @@ async function getMusicProfile(accessToken) {
   return { artists, tracks, recent, saved, genres };
 }
 
+
+function escapeTelegram(value) {
+  return String(value || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+function renderMusicProfile(profile) {
+  const artists = profile.artists.slice(0,8).map((a,i)=>(i+1)+". "+escapeTelegram(a.name)).join("\n") || "Пока нет списка исполнителей.";
+  const tracks = profile.tracks.slice(0,8).map((t,i)=>(i+1)+". "+escapeTelegram(t.name)+" — "+escapeTelegram((t.artists||[]).map(a=>a.name).join(", "))).join("\n") || "Пока нет списка треков.";
+  const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Жанры не предоставлены Spotify.";
+  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>Топ треков</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
+}
+async function searchSpotifyTracks(accessToken, query, limit=20) {
+  const params = new URLSearchParams({q:query,type:"track",limit:String(limit),market:"from_token"});
+  const {response,data}=await spotifyRequest("/search?"+params,accessToken);
+  if(!response.ok) throw new Error("Не удалось выполнить поиск в каталоге Spotify.");
+  return (data.tracks?.items||[]).filter(x=>x?.id);
+}
+function uniqueTracks(items) {
+  const ids=new Set();
+  return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
+}
+function renderTrackList(title, tracks, note="") {
+  if(!tracks.length)return "Не удалось найти подходящие треки в Spotify.";
+  return "<b>"+escapeTelegram(title)+"</b>\n"+escapeTelegram(note)+"\n\n"+tracks.slice(0,8).map((t,i)=>{
+    const artists=(t.artists||[]).map(a=>a.name).join(", ");
+    const url=t.external_urls?.spotify||"https://open.spotify.com/track/"+t.id;
+    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\n<a href="'+url+'">Открыть в Spotify</a>';
+  }).join("\n\n");
+}
+async function personalizedMusic(accessToken) {
+  const p=await getMusicProfile(accessToken);
+  const queries=p.genres.slice(0,3).map(g=>'genre:"'+g+'"');
+  if(!queries.length&&p.artists[0])queries.push('artist:"'+p.artists[0].name+'"');
+  if(!queries.length)return "Пока недостаточно данных Spotify для персональной подборки. Послушай музыку и попробуй позже.";
+  const batches=await Promise.all(queries.map(q=>searchSpotifyTracks(accessToken,q,20).catch(()=>[])));
+  const excluded=new Set([...p.tracks,...p.recent].map(t=>t.id));
+  const picks=uniqueTracks(batches.flat()).filter(t=>!excluded.has(t.id)).slice(0,8);
+  return renderTrackList("Персональная подборка по твоему профилю",picks,"Подборка по твоим топ-исполнителям и жанрам Spotify.");
+}
+async function similarMusic(accessToken, query) {
+  const q=String(query||"").trim();
+  if(!q)return "Укажи исполнителя или трек: «Похожее на Gojira».";
+  const ap=new URLSearchParams({q,type:"artist",limit:"5"});
+  const tp=new URLSearchParams({q,type:"track",limit:"5"});
+  const [a,t]=await Promise.all([spotifyRequest("/search?"+ap,accessToken),spotifyRequest("/search?"+tp,accessToken)]);
+  const artist=a.data?.artists?.items?.[0], track=t.data?.tracks?.items?.[0], seed=artist||track?.artists?.[0];
+  const genres=seed?.genres||[];
+  const queries=genres.slice(0,3).map(g=>'genre:"'+g+'"');
+  if(!queries.length&&seed?.name)queries.push('artist:"'+seed.name+'"');
+  if(!queries.length)return "Не нашёл ориентир в Spotify. Уточни название.";
+  const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
+  const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
+  const picks=uniqueTracks(batches.flat()).filter(x=>(x.artists||[]).every(y=>!names.has(y.name.toLowerCase()))).slice(0,8);
+  return renderTrackList("Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify; не официальный Similar Artists алгоритм.");
+}
+async function genreMusic(accessToken, query) {
+  const q=String(query||"").trim();
+  if(!q)return "Укажи жанр или настроение: «Жанр progressive metal».";
+  let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',20).catch(()=>[]);
+  if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,20);
+  return renderTrackList("Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.");
+}
+
 export async function handleSpotifyCommand(text) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3600);
