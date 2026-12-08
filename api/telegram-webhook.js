@@ -90,7 +90,7 @@ function getRecommendations(kind = "all") {
 
 function renderRecommendations(kind = "all") {
   const items = getRecommendations(kind);
-  if (!items.length) return "В текущем каталоге закончились неп просмотренные варианты. Добавь свежий экспорт оценок или попроси расширить каталог.";
+  if (!items.length) return "В текущем каталоге закончились непросмотренные варианты. Добавь свежий экспорт оценок или попроси расширить каталог.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length + " просмотренных позиций исключено.\n\n" +
     items.map((item, index) =>
