@@ -78,6 +78,33 @@ async function answerTelegramCallback(botToken, callbackQueryId, message) {
     console.warn("Telegram callback acknowledgement failed:", error?.name || "Error");
   }
 }
+async function rememberTelegramAudio(chatId, audio) {
+  const pathname = "music-trends/telegram-audio-chat-" + String(chatId) + ".json";
+  let items = [];
+  try {
+    const blob = await get(pathname, { access: "private", useCache: false });
+    if (blob) {
+      const parsed = JSON.parse(await new Response(blob.stream).text());
+      items = Array.isArray(parsed.items) ? parsed.items : [];
+    }
+  } catch (error) {
+    console.warn("Telegram audio cache unavailable:", error?.name || "Error");
+  }
+  const fileId = String(audio.file_id || "");
+  if (!fileId) return 0;
+  const entry = {
+    fileId,
+    title: String(audio.title || audio.file_name || "").slice(0, 180),
+    performer: String(audio.performer || "").slice(0, 120),
+    fileName: String(audio.file_name || "").slice(0, 180),
+    updatedAt: new Date().toISOString()
+  };
+  items = [entry, ...items.filter(item => item.fileId !== fileId)].slice(0, 100);
+  await put(pathname, JSON.stringify({ items, updatedAt: new Date().toISOString() }), {
+    access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json"
+  });
+  return items.length;
+}
 async function recordMusicFeedback(chatId, trackId, vote) {
   const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
   let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
@@ -345,8 +372,24 @@ export default async function handler(req, res) {
   const message = update.message;
   const chatId = message?.chat?.id;
   const chatType = message?.chat?.type;
+  if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
+  const incomingAudio = message.audio || (
+    message.document && String(message.document.mime_type || "").startsWith("audio/")
+      ? message.document : null
+  );
+  if (incomingAudio) {
+    try {
+      const count = await rememberTelegramAudio(chatId, incomingAudio);
+      await sendTelegram(botToken, chatId, "Сохранил аудиозапись для музыкального радара. Если этот трек попадёт в будущую подборку, попробую приложить его прямо к сообщению.");
+      return res.status(200).json({ ok: true, audioSaved: true, cached: count });
+    } catch (error) {
+      console.error("Telegram audio caching failed:", error?.name || "Error");
+      await sendTelegram(botToken, chatId, "Не удалось сохранить аудиозапись для будущих подборок.");
+      return res.status(200).json({ ok: true, audioSaved: false });
+    }
+  }
   const text = String(message?.text || "").trim();
-  if (!chatId || chatType !== "private" || !text) return res.status(200).json({ ok: true, ignored: true });
+  if (!text) return res.status(200).json({ ok: true, ignored: true });
 
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
