@@ -34,6 +34,12 @@ function getMoscowDate() {
   }).format(new Date());
 }
 
+export function isNewReleaseUpdate(item) {
+  const text = (String(item?.title || "") + " " + String(item?.snippet || "")).toLocaleLowerCase("ru");
+  const releaseTerms = /\\b(?:new\\s+(?:album|record|ep|single|track)|latest\\s+(?:album|single|ep)|debut\\s+album|album\\s+(?:out|released|release)|out\\s+now|new\\s+music|release\\s+date|announced?\\s+(?:a\\s+)?new\\s+(?:album|record|single)|streaming\\s+now|premiere(?:d)?\\s+(?:a\\s+)?new\\s+(?:track|single))\\b|нов(?:ый|ого|ом)\\s+(?:альбом|сингл|трек|релиз)|нов(?:ый|ого)\\s+мини-альбом|выш(?:ел|ла|ли|ел\\s+в\\s+свет)|выпустил(?:а|и)?\\s+(?:новый\\s+)?(?:альбом|сингл|трек)|представил(?:а|и)?\\s+(?:новый\\s+)?(?:альбом|сингл|трек)|дата\\s+выхода|релиз(?:\\s+альбома)?/iu;
+  return releaseTerms.test(text);
+}
+
 function buildDigest(items) {
   const heading = `<b>METAL RELEASE RADAR</b> · ${escapeHtml(getMoscowDate())}\nСвежие публикации о тяжёлой музыке за последние 7 дней. Анонсы и обзоры не означают, что альбом уже вышел.\n`;
   if (!items.length) {
@@ -77,11 +83,12 @@ async function handler(req, res, env = {}) {
   }
 
   try {
-    const items = await fetchDigestCategory("music", {
+    const publications = await fetchDigestCategory("music", {
       timeoutMs: RSS_TIMEOUT_MS,
       maxAgeHours: 168,
-      limit: MAX_RESULTS
+      limit: 30
     });
+    const items = publications.filter(isNewReleaseUpdate).slice(0, MAX_RESULTS);
     const message = buildDigest(items);
     const telegram = await fetchJson(
       `https://api.telegram.org/bot${botToken}/sendMessage`,
@@ -103,7 +110,7 @@ async function handler(req, res, env = {}) {
       return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
     }
 
-    return res.status(200).json({ ok: true, sent: true, items: items.length, source: "free-rss" });
+    return res.status(200).json({ ok: true, sent: true, items: items.length, publicationsChecked: publications.length, source: "free-rss" });
   } catch (error) {
     console.error("Weekly metal digest failed:", error?.name || "unknown");
     return res.status(500).json({ ok: false, error: "Digest generation failed" });
