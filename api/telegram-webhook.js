@@ -121,7 +121,7 @@ async function getRecommendations(kind = "all", chatId) {
   if (kind === "film") items = pick("film", 5);
   else if (kind === "series") items = pick("series", 5);
   else items = [...pick("film", 4), ...pick("series", 1)];
-  if (!items.length) return { items: [], unseenCount: unseen.length };
+  if (!items.length) return { items: [], unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
   const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))];
   await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() });
   return { items, unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
@@ -130,7 +130,7 @@ async function getRecommendations(kind = "all", chatId) {
 async function renderRecommendations(kind = "all", chatId) {
   const result = await getRecommendations(kind, chatId);
   const items = result.items;
-  if (!items.length) return "Все непросмотренные варианты из текущего каталога уже были предложены. Чтобы получить новые без повторов, нужно расширить каталог.";
+  if (!items.length) return result.unseenCount ? "Все непросмотренные варианты этого раздела уже были предложены. Чтобы получить новые без повторов, нужно расширить каталог." : "В каталоге не осталось непросмотренных вариантов. Добавь новые фильмы и сериалы в каталог.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
     "В каталоге найдено непросмотренных вариантов: " + result.unseenCount + ".\n\n" +
