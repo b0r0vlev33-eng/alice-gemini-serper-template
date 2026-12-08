@@ -270,6 +270,53 @@ export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), 
   const body = [...blocks, ...articleBlocks].join("\n\n");
   return (heading + intro + (body ? "\n\n" + body : "\n\nЗа вчера не нашлось достаточно подтверждённых публикаций. Чарты проверены по последнему доступному срезу." )).slice(0, 3900);
 }
+async function loadTelegramAudioMatches(chatId, tracks) {
+  try {
+    const blob = await get("music-trends/telegram-audio-chat-" + String(chatId) + ".json", {
+      access: "private", useCache: false
+    });
+    if (!blob) return [];
+    const parsed = JSON.parse(await new Response(blob.stream).text());
+    const cached = Array.isArray(parsed.items) ? parsed.items : [];
+    const matches = [];
+    for (const track of tracks) {
+      const title = normalize(track.title);
+      const artist = normalize(track.artists.map(a => a.name).join(" "));
+      const match = cached.find(item => {
+        const cachedTitle = normalize(item.title || item.fileName);
+        const cachedArtist = normalize(item.performer || "");
+        const titleMatches = title && cachedTitle && (title === cachedTitle || title.includes(cachedTitle) || cachedTitle.includes(title));
+        const artistMatches = !cachedArtist || !artist || artist.includes(cachedArtist) || cachedArtist.includes(artist);
+        return titleMatches && artistMatches && item.fileId;
+      });
+      if (match) matches.push({ track, fileId: match.fileId });
+      if (matches.length >= 3) break;
+    }
+    return matches;
+  } catch (error) {
+    console.warn("Telegram audio lookup failed:", error?.name || "Error");
+    return [];
+  }
+}
+async function sendTelegramAudio(botToken, chatId, audioMatch) {
+  const caption = (audioMatch.track.artists.map(a => a.name).join(", ") + " — " + audioMatch.track.title).slice(0, 900);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendAudio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, audio: audioMatch.fileId, caption }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.ok !== true) {
+      console.warn("Telegram cached audio delivery failed:", data?.description || response.status);
+      return false;
+    }
+    return true;
+  } finally { clearTimeout(timer); }
+}
 async function sendTelegram(botToken, chatId, message) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
@@ -313,20 +360,43 @@ export default async function handler(req, res) {
       const current = unique.get(key);
       if (!current || (track.position || 999) < (current.position || 999)) unique.set(key, track);
     }
-    const tracks = [...unique.values()].slice(0, 60).map(track => ({
+    const tracks = [...unique.values()].slice(0, 100).map(track => ({
       ...track, kind: "track", movement: movementLabel(track, previous)
     }));
+    const sourceGroups = [yandexRussia, youtubeRussia, yandexWorld, youtubeGlobal, deezer]
+      .map(group => group.map(track => tracks.find(item =>
+        normalize(item.title) === normalize(track.title) &&
+        normalize(item.artists.map(a => a.name).join(" ")) === normalize(track.artists.map(a => a.name).join(" "))
+      )).filter(Boolean));
+    const selected = [];
+    const selectedKeys = new Set();
+    for (let round = 0; round < 4 && selected.length < MAX_TRACKS; round++) {
+      for (const group of sourceGroups) {
+        const candidate = group[round];
+        if (!candidate) continue;
+        const key = normalize(candidate.title) + "|" + normalize(candidate.artists.map(a => a.name).join(" "));
+        if (!selectedKeys.has(key)) {
+          selectedKeys.add(key);
+          selected.push(candidate);
+        }
+        if (selected.length >= MAX_TRACKS) break;
+      }
+    }
     const yesterdayArticles = articles.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
       .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
-    const selected = tracks.slice(0, MAX_TRACKS);
     await saveSnapshot(moscowDateKey(new Date()), chartTracks);
     const note = "Срез чартов при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
     const message = buildDailyTrendDigest([...selected, ...yesterdayArticles], dateKey, note);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
+    const audioMatches = await loadTelegramAudioMatches(chatId, selected);
+    let audioSent = 0;
+    for (const match of audioMatches) {
+      if (await sendTelegramAudio(botToken, chatId, match)) audioSent += 1;
+    }
     return res.status(200).json({
-      ok: true, sent: true, date: dateKey,
+      ok: true, sent: true, audioSent, date: dateKey,
       yandexRussia: yandexRussia.length, yandexWorld: yandexWorld.length,
       deezer: deezer.length, articles: yesterdayArticles.length, tracks: selected.length
     });
