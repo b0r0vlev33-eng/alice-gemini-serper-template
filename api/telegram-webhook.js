@@ -67,6 +67,56 @@ async function loadToday(category, limit = 80) {
   const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 48, maxFutureHours: 2, limit });
   return onlyToday(items);
 }
+function stripHtml(value) {
+  return String(value || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ").trim();
+}
+
+async function fetchRostovRockAgenda() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2800);
+  try {
+    const response = await fetch("https://61rostov.ru/afisha/rok", {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; AliceDigest/1.0)" },
+      signal: controller.signal
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const cards = [...html.matchAll(/<article class="city-event">([\s\S]*?)<\/article>/gi)];
+    return cards.map(match => {
+      const block = match[1];
+      const heading = block.match(/<h3>\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h3>/i);
+      if (!heading) return null;
+      const paragraphs = [...block.matchAll(/<p>([\s\S]*?)<\/p>/gi)].map(x => stripHtml(x[1]));
+      const price = block.match(/<div class="city-event-badges"><b>([\s\S]*?)<\/b>/i);
+      return {
+        title: stripHtml(heading[2]),
+        dateText: paragraphs[0] || "Дата уточняется",
+        venue: paragraphs[1] || "Площадка уточняется",
+        price: price ? stripHtml(price[1]) : "",
+        link: new URL(heading[1], "https://61rostov.ru").toString()
+      };
+    }).filter(Boolean);
+  } catch (error) {
+    console.warn("61Rostov rock agenda unavailable:", error?.name || "Error");
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderRockAgenda(items) {
+  if (!items.length) return "Не удалось получить актуальные концерты с сайта 61Ростов. Попробуй позже или открой афишу напрямую.";
+  return items.slice(0, 10).map((item, index) =>
+    (index + 1) + ". <b>" + escapeHtml(item.title) + "</b>\n" +
+    escapeHtml(item.dateText) + " · " + escapeHtml(item.venue) +
+    (item.price ? "\n" + escapeHtml(item.price) : "") +
+    '\n<a href="' + escapeHtml(item.link) + '">Карточка концерта</a>'
+  ).join("\n\n");
+}
+
 async function handleCommand(command) {
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
@@ -78,10 +128,10 @@ async function handleCommand(command) {
       '\n\n<b>Каталог VoKino.pro</b>\n<a href="https://web.vokino.pro">Открыть VoKino</a> · каталог сервиса требует входа. Пока нет подтверждённого публичного RSS/API каталога, поэтому новости кино не выдаются за новые поступления на VoKino.';
   }
   if (command === "rock") {
-    const items = (await fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 80 })).filter(isRelevantRockEvent);
-    return "<b>Рок-афиша Ростова-на-Дону</b>\nАнонсы, опубликованные за последние 30 дней; даты концертов могут быть в будущем.\n\n" +
-      (items.length ? renderItems(items, 10) : "Пока не удалось найти подтверждённые анонсы в подключённых открытых источниках.") +
-      '\n\n<a href="https://61rostov.ru/afisha/koncerty/rok">Открыть полную рок-афишу 61Ростов</a>';
+    const items = await fetchRostovRockAgenda();
+    return "<b>Рок-афиша Ростова-на-Дону</b>\nАктуальные события из отдельного раздела афиши 61Ростов.\n\n" +
+      renderRockAgenda(items) +
+      '\n\n<a href="https://61rostov.ru/afisha/rok">Открыть полную рок-афишу 61Ростов</a>';
   }
   if (command === "rostov") {
     return section("Топ новостей Ростова-на-Дону · " + todayLabel(), await loadToday("rostov", 100), 10);
