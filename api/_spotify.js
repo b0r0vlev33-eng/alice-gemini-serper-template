@@ -300,17 +300,92 @@ function uniqueTracks(items) {
   const ids=new Set();
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
+function normalizeGenre(value) {
+  return String(value || "").toLocaleLowerCase("en").replace(/[_-]+/g, " ")
+    .replace(/[^\\p{L}\\p{N} ]/gu, " ").replace(/\\s+/g, " ").trim();
+}
+function addGenreVotes(target, values, source) {
+  const seen = new Set();
+  for (const raw of values || []) {
+    const name = String(typeof raw === "string" ? raw : raw?.name || "").trim();
+    const key = normalizeGenre(name);
+    if (!key || key.length < 3 || /^(seen live|favorites?|favourites?|female vocalists|male vocalists|beautiful|awesome|spotify|my favorite|all time)$/.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    const item = target.get(key) || { name, sources: new Set() };
+    item.sources.add(source);
+    target.set(key, item);
+  }
+}
+async function fetchGenreJson(url) {
+  try {
+    const response = await spotifyFetch(url, { headers: { "User-Agent": "PersonalMusicBot/1.0 (genre metadata)" } });
+    return response.ok ? await response.json().catch(() => null) : null;
+  } catch { return null; }
+}
+async function getMusicBrainzGenres(artistName) {
+  if (!artistName) return [];
+  try {
+    const q = new URLSearchParams({ query: 'artist:"' + artistName + '"', limit: "5", fmt: "json" });
+    const search = await fetchGenreJson("https://musicbrainz.org/ws/2/artist/?" + q);
+    const exact = (search?.artists || []).find(item => String(item.name || "").toLocaleLowerCase("ru") === artistName.toLocaleLowerCase("ru"));
+    if (!exact?.id) return [];
+    const detail = await fetchGenreJson("https://musicbrainz.org/ws/2/artist/" + encodeURIComponent(exact.id) + "?inc=genres+tags&fmt=json");
+    return [
+      ...(detail?.genres || []).map(item => item.name),
+      ...(detail?.tags || []).filter(item => Number(item.count || 0) >= 2).map(item => item.name)
+    ];
+  } catch { return []; }
+}
+async function getDeezerGenres(artistName) {
+  if (!artistName) return [];
+  try {
+    const q = new URLSearchParams({ q: artistName });
+    const search = await fetchGenreJson("https://api.deezer.com/search/artist?" + q);
+    const exact = (search?.data || []).find(item => String(item.name || "").toLocaleLowerCase("ru") === artistName.toLocaleLowerCase("ru"));
+    if (!exact?.id) return [];
+    const detail = await fetchGenreJson("https://api.deezer.com/artist/" + encodeURIComponent(exact.id));
+    return detail?.genre?.name ? [detail.genre.name] : [];
+  } catch { return []; }
+}
+async function getLastFmGenres(artistName) {
+  const apiKey = process.env.LASTFM_API_KEY;
+  if (!apiKey || !artistName) return [];
+  try {
+    const q = new URLSearchParams({ method: "artist.getTopTags", artist: artistName, api_key: apiKey, format: "json", autocorrect: "1" });
+    const data = await fetchGenreJson("https://ws.audioscrobbler.com/2.0/?" + q);
+    return (data?.toptags?.tag || []).filter(item => Number(item.count || 0) >= 10).slice(0, 10).map(item => item.name);
+  } catch { return []; }
+}
+async function getVerifiedArtistGenres(accessToken, artist) {
+  const [spotify, musicbrainz, deezer, lastfm] = await Promise.all([
+    artist?.id ? spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
+      .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : []).catch(() => []) : [],
+    getMusicBrainzGenres(artist?.name || ""),
+    getDeezerGenres(artist?.name || ""),
+    getLastFmGenres(artist?.name || "")
+  ]);
+  const votes = new Map();
+  const sources = [];
+  for (const [source, values] of [["Spotify", spotify], ["MusicBrainz", musicbrainz], ["Deezer", deezer], ["Last.fm", lastfm]]) {
+    if (values.length) {
+      sources.push(source);
+      addGenreVotes(votes, values, source);
+    }
+  }
+  const genres = [...votes.values()]
+    .map(item => ({ name: item.name, count: item.sources.size, sources: [...item.sources] }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, 4);
+  return { genres, sources, sourceCount: sources.length };
+}
 async function enrichTrackMetadata(accessToken, tracks) {
   const cache = new Map();
   return Promise.all(tracks.slice(0, 8).map(async track => {
     const artist = track.artists?.[0];
-    if (!artist?.id) return { ...track, genres: [] };
-    if (!cache.has(artist.id)) {
-      cache.set(artist.id, spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
-        .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : [])
-        .catch(() => []));
-    }
-    return { ...track, genres: await cache.get(artist.id) };
+    if (!artist?.name) return { ...track, genreInfo: { genres: [], sources: [], sourceCount: 0 } };
+    const key = artist.id || artist.name.toLocaleLowerCase("ru");
+    if (!cache.has(key)) cache.set(key, getVerifiedArtistGenres(accessToken, artist));
+    return { ...track, genreInfo: await cache.get(key) };
   }));
 }
 async function renderTrackList(accessToken, title, tracks, note="") {
@@ -322,8 +397,10 @@ async function renderTrackList(accessToken, title, tracks, note="") {
     const album=t.album?.name || "Альбом не указан";
     const albumUrl=t.album?.external_urls?.spotify;
     const year=String(t.album?.release_date||"").slice(0,4) || "год не указан";
-    const genres=t.genres?.length ? t.genres.slice(0,4).join(", ") : "жанр не указан в Spotify";
-    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\nАльбом: '+escapeTelegram(album)+'\nЖанр: '+escapeTelegram(genres)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+trackUrl+'">Открыть трек</a>'+(albumUrl?' · <a href="'+albumUrl+'">Открыть альбом</a>':'');
+    const genreInfo = t.genreInfo || { genres: [], sources: [], sourceCount: 0 };
+    const genres = genreInfo.genres.length ? genreInfo.genres.map(g => g.name + " (" + g.count + ")").join(", ") : "не удалось подтвердить по каталогам";
+    const sourceLine = genreInfo.sources.length ? "Сверка: " + genreInfo.sources.join(", ") : "Сверка: данные о жанре не найдены";
+    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\nАльбом: '+escapeTelegram(album)+'\nЖанры: '+escapeTelegram(genres)+'\n'+escapeTelegram(sourceLine)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+trackUrl+'">Открыть трек</a>'+(albumUrl?' · <a href="'+albumUrl+'">Открыть альбом</a>':'');
   }).join("\n\n");
 }
 async function personalizedMusic(accessToken) {
