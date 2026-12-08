@@ -286,3 +286,106 @@ test("Film history excludes the same title and year without hiding a different r
   assert.equal(isWatchedDynamic({ title: "The Ninth Gate", originalTitle: "The Ninth Gate", year: "2025" }, watched), false);
   assert.equal(isWatchedDynamic({ title: "Другое название", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
 });
+
+
+test("Spotify recommendations retain feedback buttons and commit history only after delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  const makeDb = () => {
+    const rows = new Map();
+    return {
+      rows,
+      prepare() {
+        let key = "";
+        let value = "";
+        return {
+          bind(...args) { key = args[0]; value = args[1]; return this; },
+          async first() {
+            const stored = rows.get(key);
+            return stored ? { key, value: stored, content_type: "application/json" } : null;
+          },
+          async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+        };
+      }
+    };
+  };
+
+  for (const deliveryOk of [false, true]) {
+    const db = makeDb();
+    let telegramPayload;
+    globalThis.fetch = async (input, options = {}) => {
+      const url = new URL(String(input));
+      if (url.hostname === "accounts.spotify.com") return Response.json({ access_token: "mock-access-token" });
+      if (url.hostname === "api.telegram.org") {
+        telegramPayload = JSON.parse(options.body || "{}");
+        return Response.json(deliveryOk
+          ? { ok: true, result: { message_id: 1 } }
+          : { ok: false, description: "mock delivery failure" });
+      }
+      if (url.hostname === "api.spotify.com") {
+        if (url.pathname === "/v1/me/top/artists") {
+          return Response.json({ items: [{ id: "artistgojira", name: "Gojira", genres: ["progressive metal"] }] });
+        }
+        if (url.pathname === "/v1/me/top/tracks" || url.pathname === "/v1/me/player/recently-played") {
+          return Response.json({ items: [] });
+        }
+        if (url.pathname === "/v1/me/tracks" || url.pathname === "/v1/me/albums") {
+          return Response.json({ items: [], next: null });
+        }
+        if (/^\/v1\/artists\//.test(url.pathname)) return Response.json({ genres: [] });
+        if (url.pathname === "/v1/search") {
+          const query = url.searchParams.get("q") || "";
+          const artistMatch = query.match(/^artist:"(.+)"$/);
+          if (!artistMatch) return Response.json({ tracks: { items: [] } });
+          const artistName = artistMatch[1];
+          const slug = artistName.toLowerCase().replace(/[^a-z0-9]/g, "");
+          const artistId = "artist" + slug;
+          return Response.json({
+            tracks: { items: [{
+              id: "track" + slug,
+              uri: "spotify:track:track" + slug,
+              name: artistName + " test track",
+              artists: [{ id: artistId, name: artistName }],
+              album: { name: "Test album", release_date: "2026-01-01" },
+              external_urls: { spotify: "https://open.spotify.com/track/track" + slug }
+            }] }
+          });
+        }
+      }
+      return Response.json({ artists: [], data: [] });
+    };
+
+    try {
+      const secret = "spotify-delivery-test-secret";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+      const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+        body: JSON.stringify({
+          message: { chat: { id: 321, type: "private" }, text: "персональные рекомендации" }
+        })
+      }), {
+        CRON_SECRET: secret,
+        TELEGRAM_BOT_TOKEN: "test-token",
+        SPOTIFY_CLIENT_ID: "test-client",
+        SPOTIFY_CLIENT_SECRET: "test-secret",
+        SPOTIFY_REFRESH_TOKEN: "test-refresh",
+        DB: db
+      });
+
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).ok, deliveryOk);
+      assert.equal(telegramPayload.reply_markup.inline_keyboard.length, 8);
+      const saved = db.rows.get("music-recommendations/chat-321.json");
+      if (deliveryOk) {
+        assert.ok(saved);
+        assert.ok(JSON.parse(saved).recentTrackIds.length > 0);
+        assert.ok(Object.keys(JSON.parse(saved).trackMeta).length > 0);
+      } else {
+        assert.equal(saved, undefined);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+});
