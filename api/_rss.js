@@ -1,7 +1,7 @@
 export const RSS_FEEDS = {
   music: [
     { source: "DARKSIDE.ru", url: "http://www.darkside.ru/news/rss/" },
-    { source: "Google Новости · русская тяжёлая сцена", url: "https://news.google.com/rss/search?q=%28%D0%BC%D0%B5%D1%82%D0%B0%D0%BB+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB%D0%BB%29+%28%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F+OR+%D1%80%D0%BE%D1%81%D1%81%D0%B8%D0%B9%D1%81%D0%BA%D0%B8%D0%B9+OR+%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B0%D1%8F%29+when%3A7d&hl=ru&gl=RU&ceid=RU%3Aru" }
+    { source: "Google Новости · русская тяжёлая сцена", url: "https://news.google.com/rss/search?q=%28%22heavy+metal%22+OR+%22death+metal%22+OR+%22black+metal%22+OR+metalcore+OR+thrash+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB-%D0%B3%D1%80%D1%83%D0%BF%D0%BF%D0%B0+OR+%22%D1%82%D1%8F%D0%B6%D1%91%D0%BB%D0%B0%D1%8F+%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%22%29+%28album+OR+release+OR+concert+OR+tour+OR+%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC+OR+%D1%80%D0%B5%D0%BB%D0%B8%D0%B7+OR+%D0%BA%D0%BE%D0%BD%D1%86%D0%B5%D1%80%D1%82+OR+%D0%B3%D1%80%D1%83%D0%BF%D0%BF%D0%B0%29+when%3A7d&hl=ru&gl=RU&ceid=RU%3Aru" }
   ],
   cinema: [
     { source: "Кинопоиск", url: "https://www.kinopoisk.ru/news.rss" },
