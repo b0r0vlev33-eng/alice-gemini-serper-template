@@ -45,7 +45,7 @@ function dateLabel(key) {
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 function normalize(value) {
-  return String(value || "").toLocaleLowerCase("ru").replace(/\\.(mp3|m4a|aac|ogg|flac|wav)$/i, "").replace(/ё/g,"е")
+  return String(value || "").toLocaleLowerCase("ru").replace(/\.(mp3|m4a|aac|ogg|flac|wav)$/i, "").replace(/ё/g,"е")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
 async function fetchJson(url, options = {}, timeoutMs = 3500) {
