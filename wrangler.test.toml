@@ -1,0 +1,13 @@
+name = "personal-assistant-migration-test"
+main = "src/worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "personal-assistant-db"
+database_id = "95e0096a-2a88-40b3-9221-6388c4669f9d"
+migrations_dir = "migrations"
