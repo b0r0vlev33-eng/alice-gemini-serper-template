@@ -1,4 +1,9 @@
 export const RSS_FEEDS = {
+  music_trends: [
+    { source: "Google Новости · metal trends", url: "https://news.google.com/rss/search?q=%28metalcore+OR+%22progressive+metal%22+OR+%22groove+metal%22+OR+deathcore+OR+%22nu+metal%22+OR+%22post-hardcore%22+OR+%22alternative+metal%22+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB%D0%BA%D0%BE%D1%80%29+%28trending+OR+viral+OR+charts+OR+popular+OR+YouTube+OR+%22Yandex+Music%22+OR+%22%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81+%D0%9C%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%22%29+when%3A2d&hl=ru&gl=RU&ceid=RU%3Aru" },
+    { source: "Google Новости · YouTube music trends", url: "https://news.google.com/rss/search?q=YouTube+%28metalcore+OR+%22progressive+metal%22+OR+deathcore+OR+%22groove+metal%22%29+%28trending+OR+viral+OR+views+OR+charts%29+when%3A2d&hl=en&gl=US&ceid=US%3Aen" },
+    { source: "Google Новости · Яндекс Музыка", url: "https://news.google.com/rss/search?q=%22%D0%AF%D0%BD%D0%B4%D0%B5%D0%BA%D1%81+%D0%9C%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%22+%28%D1%87%D0%B0%D1%80%D1%82+OR+%D1%82%D1%80%D0%B5%D0%BD%D0%B4+OR+%D0%BF%D0%BE%D0%BF%D1%83%D0%BB%D1%8F%D1%80%D0%BD%D1%8B%D0%B5+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB%29+when%3A2d&hl=ru&gl=RU&ceid=RU%3Aru" }
+  ],
   music: [
     { source: "DARKSIDE.ru", url: "http://www.darkside.ru/news/rss/" },
     { source: "Google Новости · тяжёлая музыка", url: "https://news.google.com/rss/search?q=%28%22heavy+metal%22+OR+%22death+metal%22+OR+%22black+metal%22+OR+metalcore+OR+thrash+OR+%D0%BC%D0%B5%D1%82%D0%B0%D0%BB-%D0%B3%D1%80%D1%83%D0%BF%D0%BF%D0%B0+OR+%22%D1%82%D1%8F%D0%B6%D1%91%D0%BB%D0%B0%D1%8F+%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%22%29+%28album+OR+release+OR+concert+OR+tour+OR+%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC+OR+%D1%80%D0%B5%D0%BB%D0%B8%D0%B7+OR+%D0%BA%D0%BE%D0%BD%D1%86%D0%B5%D1%80%D1%82+OR+%D0%B3%D1%80%D1%83%D0%BF%D0%BF%D0%B0%29+when%3A7d&hl=ru&gl=RU&ceid=RU%3Aru" }
