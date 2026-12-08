@@ -49,3 +49,23 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy isolated test Worker
+        shell: bash
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 deploy --config wrangler.test.toml 2>&1 | tee /tmp/wrangler-deploy.log
+          WORKER_URL="$(grep -Eo 'https://[[:alnum:].-]+\\.workers\\.dev' /tmp/wrangler-deploy.log | tail -n 1)"
+          if [ -z "$WORKER_URL" ]; then
+            echo "Could not determine the test Worker URL from Wrangler output."
+            exit 1
+          fi
+          echo "WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+          echo "Test Worker URL: $WORKER_URL"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Test Worker health endpoint and D1 binding
+        run: |
+          curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error "$WORKER_URL/health"
