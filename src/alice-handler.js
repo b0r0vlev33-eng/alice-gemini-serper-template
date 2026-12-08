@@ -1,5 +1,5 @@
-import { handleSpotifyCommand } from "../src/spotify-handler.js";
-import { fetchDigestCategory, fetchDigestCategories } from "./_rss.js";
+import { handleSpotifyCommand } from "./spotify-handler.js";
+import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_MESSAGES = 8;
