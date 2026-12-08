@@ -47,10 +47,14 @@ const statements = [...byPath.values()].map(item => {
     "content_type = excluded.content_type, updated_at = excluded.updated_at;";
 });
 
-if (statements.length) {
-  await writeFile("blob-import.sql", statements.join("\n") + "\n", "utf8");
+const chunkSize = 25;
+if (!statements.length) {
+  await writeFile("blob-import-000.sql", "SELECT 1;\\n", "utf8");
 } else {
-  await writeFile("blob-import.sql", "SELECT 1;\n", "utf8");
+  for (let offset = 0; offset < statements.length; offset += chunkSize) {
+    const index = String(Math.floor(offset / chunkSize)).padStart(3, "0");
+    await writeFile("blob-import-" + index + ".sql", statements.slice(offset, offset + chunkSize).join("\\n") + "\\n", "utf8");
+  }
 }
 
 console.log("Prepared " + byPath.size + " private state objects from approved prefixes.");
