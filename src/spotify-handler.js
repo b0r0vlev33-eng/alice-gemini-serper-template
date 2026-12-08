@@ -500,7 +500,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
     }
     if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
-      return await personalizedMusic(accessToken, chatId);
+      return await personalizedMusic(accessToken, chatId, env.DB, env);
     }
     const lowerValue = value.toLocaleLowerCase("ru");
     const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
