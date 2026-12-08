@@ -364,16 +364,17 @@ async function personalizedMusic(accessToken) {
     } catch { return []; }
   }));
 
-  const artistCounts = new Map();
+  // A recommendation can contain several credited artists. Reserve every
+  // credited artist, not only the first one, so collaborations cannot cause
+  // the same artist to appear again later in the list.
+  const usedArtistNames = new Set();
   const picks = [];
   for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
     if (excluded.has(track.id)) continue;
-    const trackArtists = (track.artists || []).map(a => String(a.name || ""));
-    if (trackArtists.some(name => familiarArtists.has(name.toLocaleLowerCase("ru")))) continue;
-    const primary = trackArtists[0] || "";
-    const key = primary.toLocaleLowerCase("ru");
-    if (!key || (artistCounts.get(key) || 0) >= 1) continue;
-    artistCounts.set(key, 1);
+    const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
+    const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
+    if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
+    for (const name of artistKeys) usedArtistNames.add(name);
     picks.push(track);
     if (picks.length >= 8) break;
   }
