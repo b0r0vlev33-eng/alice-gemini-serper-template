@@ -139,7 +139,7 @@ async function fetchYandexChart(region) {
     chartRegion: region
   }));
 }
-async function fetchYouTubeChart(country = "") {
+async function fetchYouTubeChart(country = "", extraArtists = []) {
   const pageCountry = country ? "/" + country.toLowerCase() : "/global";
   const pageUrl = "https://charts.youtube.com/charts/TopSongs" + pageCountry + "/weekly";
   const chartId = "weekly:0:0" + (country ? ":" + country.toUpperCase() : "");
@@ -168,7 +168,7 @@ async function fetchYouTubeChart(country = "") {
     const topSongs = content.trackTypes?.[0]?.trackViews || [];
     for (const [index, item] of topSongs.entries()) {
       const artists = (item.artists || []).filter(a => a?.name).map(a => ({ name: String(a.name) }));
-      if (!artists.length || !artists.some(a => KNOWN_METAL_ARTISTS.has(normalize(a.name)))) continue;
+      if (!artists.length || !artists.some(a => artistAllowlist.has(normalize(a.name)))) continue;
       const videoId = String(item.encryptedVideoId || item.id || "");
       output.push({
         kind: "track", title: String(item.title || item.name || ""),
@@ -351,6 +351,12 @@ export default async function handler(req, res) {
       fetchYandexChart("russia"), fetchYandexChart("world"),
       fetchDeezerMetalChart(),
       fetchDigestCategory("music_trends", { timeoutMs: 2600, maxAgeHours: 48, maxFutureHours: 2, limit: 80 })
+    ]);
+    const yandexMetalArtists = [...yandexRussia, ...yandexWorld]
+      .flatMap(track => track.artists.map(artist => artist.name));
+    const [youtubeRussia, youtubeGlobal] = await Promise.all([
+      fetchYouTubeChart("RU", yandexMetalArtists),
+      fetchYouTubeChart("", yandexMetalArtists)
     ]);
     const previous = await loadPreviousSnapshot(dateKey);
     const chartTracks = [...yandexRussia, ...yandexWorld, ...youtubeRussia, ...youtubeGlobal, ...deezer];
