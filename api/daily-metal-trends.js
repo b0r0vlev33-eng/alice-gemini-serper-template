@@ -140,7 +140,7 @@ async function fetchYandexChart(region) {
   }));
 }
 async function fetchYouTubeChart(country = "") {
-  const pageCountry = country ? "/" + country.toLowerCase() : "";
+  const pageCountry = country ? "/" + country.toLowerCase() : "/global";
   const pageUrl = "https://charts.youtube.com/charts/TopSongs" + pageCountry + "/weekly";
   const chartId = "weekly:0:0" + (country ? ":" + country.toUpperCase() : "");
   const url = "https://charts.youtube.com/youtubei/v1/browse?alt=json&key=AIzaSyCzEW7JUJdSql0-2V4tHUb6laYm4iAE_dM";
@@ -216,10 +216,10 @@ async function fetchDeezerMetalChart() {
   }
 }
 async function loadPreviousSnapshot(dateKey) {
-  const [year, month, day] = dateKey.split("-");
-  const previous = new Date(Date.UTC(Number(year), Number(month)-1, Number(day), 12) - 86400000).toISOString().slice(0,10);
+  // The previous run stores its snapshot under the current Moscow date.
+  // At 07:00 the following day, that key is yesterday's report date.
   try {
-    const blob = await get("music-trends/snapshots/" + previous + ".json", { access: "private", useCache: false });
+    const blob = await get("music-trends/snapshots/" + dateKey + ".json", { access: "private", useCache: false });
     return blob ? JSON.parse(await new Response(blob.stream).text()) : {};
   } catch { return {}; }
 }
