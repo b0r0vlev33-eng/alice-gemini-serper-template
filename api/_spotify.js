@@ -348,10 +348,15 @@ export async function handleSpotifyCommand(text) {
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken);
     }
-    const similarMatch = value.match(/^(?:похожее на\s*|похоже на\s*|музыка похожая на\s*|найди похожее на\s*|похожее на\s*|похоже на\s*|музыка похожая на\s*|найди похожее на\s*|в стиле\s**)(.+)$/i) || (value.toLowerCase().startsWith("/similar ") ? [value, value.slice(9).trim()] : null);
-    if (similarMatch) return await similarMusic(accessToken, similarMatch[1]);
-    const genreMatch = value.match(/^(?:жанр\s*|подборка по жанру\s*|музыка для настроения\s*|настроение\s*)(.+)$/i) || (value.toLowerCase().startsWith("/genre ") ? [value, value.slice(7).trim()] : null);
-    if (genreMatch) return await genreMusic(accessToken, genreMatch[1]);
+    const lowerValue = value.toLocaleLowerCase("ru");
+    const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
+    const similarPrefix = similarPrefixes.find(prefix => lowerValue.startsWith(prefix));
+    const similarMatch = similarPrefix ? value.slice(similarPrefix.length).trim() : (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
+    if (similarMatch) return await similarMusic(accessToken, similarMatch);
+    const genrePrefixes = ["подборка по жанру", "музыка для настроения", "настроение", "жанр"];
+    const genrePrefix = genrePrefixes.find(prefix => lowerValue.startsWith(prefix));
+    const genreMatch = genrePrefix ? value.slice(genrePrefix.length).trim() : (lowerValue.startsWith("/genre ") ? value.slice(7).trim() : "");
+    if (genreMatch) return await genreMusic(accessToken, genreMatch);
 
     if (/^что играет сейчас/i.test(value)) {
       const { response, data } = await spotifyRequest("/me/player/currently-playing", accessToken);
