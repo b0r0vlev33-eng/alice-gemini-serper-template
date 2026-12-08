@@ -278,37 +278,61 @@ function renderTrackList(title, tracks, note="") {
   }).join("\n\n");
 }
 async function personalizedMusic(accessToken) {
-  const p=await getMusicProfile(accessToken);
-  // Genre metadata is often empty for newer Spotify Web API apps.
-  // Use broad plain-text catalog searches inferred from the user's top artists instead.
-  const inferredQueries = ["metalcore", "modern metal", "alternative metal", "post-hardcore", "deathcore"];
-  const genreQueries = p.genres.slice(0,3).map(g => 'genre:"' + g + '"');
-  const queries = [...genreQueries, ...inferredQueries].slice(0,6);
-  if (!queries.length && p.artists[0]) queries.push(p.artists[0].name);
-  const batches = await Promise.all(queries.map(async q => {
-    try {
-      const strict = await searchSpotifyTracks(accessToken, q.startsWith('genre:') ? q : q, 20);
-      if (strict.length) return strict;
-      return q.startsWith('genre:') ? await searchSpotifyTracks(accessToken, q.slice(7, -1), 20) : [];
-    } catch (error) {
-      if (q.startsWith('genre:')) {
-        try { return await searchSpotifyTracks(accessToken, q.slice(7, -1), 20); } catch {}
-      }
-      return [];
-    }
-  }));
-  const excluded = new Set([...p.tracks, ...p.recent].map(t => t.id));
+  const p = await getMusicProfile(accessToken);
   const familiarArtists = new Set(p.artists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
-  let picks = uniqueTracks(batches.flat()).filter(t =>
-    !excluded.has(t.id) &&
-    !(t.artists || []).some(a => familiarArtists.has(String(a.name || "").toLocaleLowerCase("ru")))
-  ).slice(0,8);
-  if (!picks.length) {
-    const fallbackQueries = p.artists.slice(0,5).map(a => a.name).filter(Boolean);
-    const fallback = await Promise.all(fallbackQueries.map(q => searchSpotifyTracks(accessToken,q,10).catch(()=>[])));
-    picks = uniqueTracks(fallback.flat()).filter(t => !excluded.has(t.id)).slice(0,8);
+  const excluded = new Set([...p.tracks, ...p.recent].map(t => t.id));
+
+  // Expand the user's actual top artists into adjacent scenes instead of searching
+  // broad genre terms that tend to return the same popular local artist repeatedly.
+  const neighbors = {
+    "[amatory]": ["Stigmata", "Jane Air", "Слот", "Tracktor Bowling", "Нуки"],
+    "black veil brides": ["Motionless In White", "Falling In Reverse", "Ice Nine Kills", "Asking Alexandria"],
+    "bring me the horizon": ["Bad Omens", "I Prevail", "Dayseeker", "Sleep Token"],
+    "the plot in you": ["Thousand Below", "Caskets", "Holding Absence", "Dayseeker"],
+    "gradience": ["Currents", "Polaris", "ERRA", "Invent Animate"],
+    "trivium": ["Killswitch Engage", "Lamb of God", "Sylosis", "Machine Head"],
+    "carnifex": ["Shadow of Intent", "Whitechapel", "Fit For An Autopsy", "Lorna Shore"],
+    "architects": ["While She Sleeps", "Northlane", "Silent Planet", "Spiritbox"]
+  };
+  const candidates = [];
+  for (const artist of p.artists) {
+    const key = String(artist.name || "").toLocaleLowerCase("ru");
+    for (const name of neighbors[key] || []) {
+      if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
+    }
   }
-  return renderTrackList("Персональная подборка по твоему профилю",picks,"Подборка по стилям твоих топ-исполнителей; уже прослушанные треки исключены.");
+  const defaults = ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
+  for (const name of defaults) {
+    if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
+  }
+
+  const batches = await Promise.all(candidates.slice(0, 12).map(async name => {
+    try {
+      let found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 10);
+      if (!found.length) found = await searchSpotifyTracks(accessToken, name, 10);
+      return found;
+    } catch { return []; }
+  }));
+
+  const artistCounts = new Map();
+  const picks = [];
+  for (const track of uniqueTracks(batches.flat())) {
+    if (excluded.has(track.id)) continue;
+    const trackArtists = (track.artists || []).map(a => String(a.name || ""));
+    if (trackArtists.some(name => familiarArtists.has(name.toLocaleLowerCase("ru")))) continue;
+    const primary = trackArtists[0] || "";
+    const key = primary.toLocaleLowerCase("ru");
+    if (!key || (artistCounts.get(key) || 0) >= 1) continue;
+    artistCounts.set(key, 1);
+    picks.push(track);
+    if (picks.length >= 8) break;
+  }
+
+  return renderTrackList(
+    "Персональная подборка по твоему профилю",
+    picks,
+    "Новые исполнители из близких музыкальных направлений; прослушанные треки и твои топ-исполнители исключены."
+  );
 }
 async function similarMusic(accessToken, query) {
   const q=String(query||"").trim();
