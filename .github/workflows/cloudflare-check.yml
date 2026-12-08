@@ -67,6 +67,11 @@ jobs:
           status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST -H "Content-Type: application/json" -d '{}' https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook)
           test "$status" = "401"
 
+      - name: Verify Telegram setup endpoint is protected
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)
+          test "$status" = "401"
+
       - name: Verify Alice webhook route
         run: |
           status=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
