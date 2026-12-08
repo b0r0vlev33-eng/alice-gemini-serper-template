@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { fetchDigestCategory } from "./_rss.js";
+import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "./_viewing-data.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 4200;
@@ -67,6 +68,39 @@ async function loadToday(category, limit = 80) {
   const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 48, maxFutureHours: 2, limit });
   return onlyToday(items);
 }
+function normalizeTitle(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+}
+
+function getRecommendations(kind = "all") {
+  const watchedIds = new Set(VIEWING_HISTORY.map(item => item.imdbId).filter(Boolean));
+  const watchedTitles = new Set(VIEWING_HISTORY.flatMap(item =>
+    [normalizeTitle(item.title), normalizeTitle(item.originalTitle)]
+  ).filter(Boolean));
+  const unseen = RECOMMENDATION_CATALOG.filter(item =>
+    !watchedIds.has(item.id) &&
+    !watchedTitles.has(normalizeTitle(item.title)) &&
+    !watchedTitles.has(normalizeTitle(item.originalTitle))
+  );
+  if (kind === "film") return unseen.filter(item => item.type === "film").slice(0, 5);
+  if (kind === "series") return unseen.filter(item => item.type === "series").slice(0, 5);
+  return [...unseen.filter(item => item.type === "film").slice(0, 4), ...unseen.filter(item => item.type === "series").slice(0, 1)];
+}
+
+function renderRecommendations(kind = "all") {
+  const items = getRecommendations(kind);
+  if (!items.length) return "В текущем каталоге закончились неп просмотренные варианты. Добавь свежий экспорт оценок или попроси расширить каталог.";
+  const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
+  return "<b>" + heading + "</b>\\n" + VIEWING_HISTORY.length + " просмотренных позиций исключено.\\n\\n" +
+    items.map((item, index) =>
+      (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\\n" +
+      "<i>" + escapeHtml(item.originalTitle) + "</i>\\n" +
+      escapeHtml(item.description) + "\\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+      '\\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>'
+    ).join("\\n\\n");
+}
+
 function stripHtml(value) {
   return String(value || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
@@ -118,6 +152,9 @@ function renderRockAgenda(items) {
 }
 
 async function handleCommand(command) {
+  if (command === "recommend") return renderRecommendations("all");
+  if (command === "film") return renderRecommendations("film");
+  if (command === "series") return renderRecommendations("series");
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
     return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
@@ -185,7 +222,7 @@ export default async function handler(req, res) {
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
+      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
     return res.status(200).json({ ok: true });
   }
 
@@ -196,9 +233,12 @@ export default async function handler(req, res) {
   else if (/^(?:новости ростова|ростов сегодня|ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rostov";
   else if (/^(?:топ 10|топ10|главные новости|новости дня|топ)(?:[.!?\s]|$)/i.test(normalized)) command = "top";
   else if (/^(?:всё|все новости|полный дайджест|дайджест)(?:[.!?\s]|$)/i.test(normalized)) command = "all";
+  else if (/^(?:что посмотреть|посоветуй фильм и сериал|рекомендации|рекомендации на вечер)(?:[.!?\\s]|$)/i.test(normalized)) command = "recommend";
+  else if (/^(?:фильм на вечер|посоветуй фильм|подбери фильм|фильм)(?:[.!?\\s]|$)/i.test(normalized)) command = "film";
+  else if (/^(?:посоветуй сериал|подбери сериал|сериал)(?:[.!?\\s]|$)/i.test(normalized)) command = "series";
 
   if (!command) {
-    await sendTelegram(botToken, chatId, "Не распознал команду. Напиши «Кино сегодня», «Рок афиша Ростов», «Топ 10», «Новости Ростова», «Музыка сегодня» или «Всё».");
+    await sendTelegram(botToken, chatId, "Не распознал команду. Напиши «Кино сегодня», «Рок афиша Ростов», «Топ 10», «Новости Ростова», «Музыка сегодня», «Что посмотреть?» или «Всё».");
     return res.status(200).json({ ok: true, unsupported: true });
   }
   try {
