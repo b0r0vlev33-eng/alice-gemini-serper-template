@@ -269,12 +269,30 @@ function uniqueTracks(items) {
   const ids=new Set();
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
-function renderTrackList(title, tracks, note="") {
+async function enrichTrackMetadata(accessToken, tracks) {
+  const cache = new Map();
+  return Promise.all(tracks.slice(0, 8).map(async track => {
+    const artist = track.artists?.[0];
+    if (!artist?.id) return { ...track, genres: [] };
+    if (!cache.has(artist.id)) {
+      cache.set(artist.id, spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
+        .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : [])
+        .catch(() => []));
+    }
+    return { ...track, genres: await cache.get(artist.id) };
+  }));
+}
+async function renderTrackList(accessToken, title, tracks, note="") {
   if(!tracks.length)return "Не удалось найти подходящие треки в Spotify.";
-  return "<b>"+escapeTelegram(title)+"</b>\n"+escapeTelegram(note)+"\n\n"+tracks.slice(0,8).map((t,i)=>{
+  const enriched = await enrichTrackMetadata(accessToken, tracks);
+  return "<b>"+escapeTelegram(title)+"</b>\n"+escapeTelegram(note)+"\n\n"+enriched.map((t,i)=>{
     const artists=(t.artists||[]).map(a=>a.name).join(", ");
-    const url=t.external_urls?.spotify||"https://open.spotify.com/track/"+t.id;
-    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\n<a href="'+url+'">Открыть в Spotify</a>';
+    const trackUrl=t.external_urls?.spotify||"https://open.spotify.com/track/"+t.id;
+    const album=t.album?.name || "Альбом не указан";
+    const albumUrl=t.album?.external_urls?.spotify;
+    const year=String(t.album?.release_date||"").slice(0,4) || "год не указан";
+    const genres=t.genres?.length ? t.genres.slice(0,4).join(", ") : "жанр не указан в Spotify";
+    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\nАльбом: '+escapeTelegram(album)+'\nЖанр: '+escapeTelegram(genres)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+trackUrl+'">Открыть трек</a>'+(albumUrl?' · <a href="'+albumUrl+'">Открыть альбом</a>':'');
   }).join("\n\n");
 }
 async function personalizedMusic(accessToken) {
@@ -308,9 +326,8 @@ async function personalizedMusic(accessToken) {
 
   const batches = await Promise.all(candidates.slice(0, 12).map(async name => {
     try {
-      let found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 10);
-      if (!found.length) found = await searchSpotifyTracks(accessToken, name, 10);
-      return found;
+      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 10);
+      return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     } catch { return []; }
   }));
 
@@ -329,9 +346,10 @@ async function personalizedMusic(accessToken) {
   }
 
   return renderTrackList(
+    accessToken,
     "Персональная подборка по твоему профилю",
     picks,
-    "Новые исполнители из близких музыкальных направлений; прослушанные треки и твои топ-исполнители исключены."
+    "Новые исполнители из metalcore, groove metal, progressive metal, nu metal, post-hardcore и deathcore; один трек на исполнителя, прослушанное и твои топ-исполнители исключены."
   );
 }
 async function similarMusic(accessToken, query) {
@@ -348,14 +366,14 @@ async function similarMusic(accessToken, query) {
   const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
   const picks=uniqueTracks(batches.flat()).filter(x=>(x.artists||[]).every(y=>!names.has(y.name.toLowerCase()))).slice(0,8);
-  return renderTrackList("Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify; не официальный Similar Artists алгоритм.");
+  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify; не официальный Similar Artists алгоритм.");
 }
 async function genreMusic(accessToken, query) {
   const q=String(query||"").trim();
   if(!q)return "Укажи жанр или настроение: «Жанр progressive metal».";
   let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',20).catch(()=>[]);
   if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,20);
-  return renderTrackList("Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.");
+  return renderTrackList(accessToken, "Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.");
 }
 
 export async function handleSpotifyCommand(text) {
