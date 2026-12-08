@@ -3,6 +3,7 @@ import { handleTelegramWebhook } from "./telegram-handler.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
+import { handleAliceRequest } from "./alice-handler.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -14,6 +15,10 @@ import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api" || url.pathname === "/api/alice") {
+      return handleAliceRequest(request, env);
+    }
 
     if (url.pathname === "/api/daily-metal-trends") {
       return handleDailyMetalTrends(request, env);
