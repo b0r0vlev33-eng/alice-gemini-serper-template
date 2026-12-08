@@ -22,21 +22,21 @@ test("daily music radar suppresses tracks offered within the last 30 days", () =
   assert.deepEqual(result.map(item => item.title), ["Silvera", "Stranded"]);
 });
 
-test("daily music radar allows tracks again after the 30-day suppression window", () => {
+test("daily music radar keeps previously offered tracks suppressed", () => {
   const now = Date.parse("2026-12-08T07:00:00+03:00");
   const offered = [{
     key: "stranded|gojira",
     offeredAt: "2026-10-01T04:00:00.000Z"
   }];
   const result = filterPreviouslyOfferedTracks([track("Stranded")], offered, now);
-  assert.equal(result.length, 1);
+  assert.equal(result.length, 0);
 });
 
-test("daily music radar ignores malformed and expired offer-history entries", () => {
+test("daily music radar ignores malformed offer-history entries", () => {
   const now = Date.parse("2026-12-08T07:00:00+03:00");
   const offered = [
     { key: "stranded|gojira", offeredAt: "not-a-date" },
-    { key: "silvera|gojira", offeredAt: "2026-10-01T04:00:00.000Z" }
+    { key: "silvera|gojira", offeredAt: "not-a-date" }
   ];
   const result = filterPreviouslyOfferedTracks([track("Stranded"), track("Silvera")], offered, now);
   assert.equal(result.length, 2);
