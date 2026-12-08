@@ -1,9 +1,11 @@
+import { deleteObject, getJson, putJson } from "./d1-store.js";
+
 /**
  * Cloudflare Worker entry point.
  *
- * This scaffold deliberately does not register Telegram webhooks or replace
- * the production Alice endpoint. Those cutovers happen only after the
- * corresponding handlers and data migration have been tested.
+ * Production integrations remain disabled until their handlers and secrets
+ * have been migrated and verified. The isolated test Worker exposes a
+ * temporary D1 read/write probe only when MIGRATION_TEST_MODE is enabled.
  */
 export default {
   async fetch(request, env) {
@@ -39,6 +41,31 @@ export default {
           },
           { status: 503 },
         );
+      }
+    }
+
+    if (url.pathname === "/_internal/storage-check") {
+      if (env.MIGRATION_TEST_MODE !== "true") {
+        return Response.json({ ok: false, error: "Not found" }, { status: 404 });
+      }
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      }
+
+      const key = "__migration_probe__/" + crypto.randomUUID();
+      const payload = { probe: true, createdAt: new Date().toISOString() };
+      try {
+        await putJson(env.DB, key, payload);
+        const stored = await getJson(env.DB, key);
+        const verified = stored?.probe === true && stored?.createdAt === payload.createdAt;
+        if (!verified) throw new Error("D1 storage round-trip verification failed");
+        return Response.json({ ok: true, storage: "read_write", database: "connected" });
+      } catch (error) {
+        console.error("D1 storage probe failed", error);
+        return Response.json({ ok: false, error: "D1 storage probe failed" }, { status: 503 });
+      } finally {
+        try { await deleteObject(env.DB, key); }
+        catch (error) { console.error("D1 storage probe cleanup failed", error); }
       }
     }
 
