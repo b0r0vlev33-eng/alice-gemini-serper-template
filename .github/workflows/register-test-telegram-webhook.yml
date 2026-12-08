@@ -1,0 +1,31 @@
+name: Register isolated Telegram test bot webhook
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register-test-webhook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate test-only credentials
+        env:
+          TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          test -n "$TEST_TELEGRAM_BOT_TOKEN" || { echo "Missing TEST_TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$TEST_CRON_SECRET" || { echo "Missing TEST_CRON_SECRET"; exit 1; }
+
+      - name: Register webhook for the isolated test bot only
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup"
+          echo
+          echo "Only the isolated test bot webhook was configured. Production bot was not touched."
