@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { get, put } from "@vercel/blob";
 import { fetchDigestCategory } from "./_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "./_viewing-data.js";
 
@@ -73,34 +74,87 @@ function normalizeTitle(value) {
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-function getRecommendations(kind = "all") {
-  const watchedIds = new Set(VIEWING_HISTORY.map(item => item.imdbId).filter(Boolean));
+async function loadRecommendationState(chatId) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  const blob = await get(pathname, { access: "private" });
+  if (!blob) return { recentIds: ["712745", "5121669"] };
+  const raw = await new Response(blob.stream).text();
+  const parsed = JSON.parse(raw);
+  return { recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String).slice(-25) : [] };
+}
+
+async function saveRecommendationState(chatId, state) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  await put(pathname, JSON.stringify(state), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json"
+  });
+}
+
+function getUnseenRecommendations() {
+  const watchedImdbIds = new Set(VIEWING_HISTORY.map(item => item.imdbId).filter(Boolean));
+  const watchedKinopoiskIds = new Set(VIEWING_HISTORY.map(item => String(item.kinopoiskId || "")).filter(Boolean));
   const watchedTitles = new Set(VIEWING_HISTORY.flatMap(item =>
     [normalizeTitle(item.title), normalizeTitle(item.originalTitle)]
   ).filter(Boolean));
-  const unseen = RECOMMENDATION_CATALOG.filter(item =>
-    !watchedIds.has(item.id) &&
+  return RECOMMENDATION_CATALOG.filter(item =>
+    (!item.id || !watchedImdbIds.has(item.id)) &&
+    !watchedKinopoiskIds.has(String(item.kinopoiskId)) &&
     !watchedTitles.has(normalizeTitle(item.title)) &&
     !watchedTitles.has(normalizeTitle(item.originalTitle))
   );
-  if (kind === "film") return unseen.filter(item => item.type === "film").slice(0, 5);
-  if (kind === "series") return unseen.filter(item => item.type === "series").slice(0, 5);
-  return [...unseen.filter(item => item.type === "film").slice(0, 4), ...unseen.filter(item => item.type === "series").slice(0, 1)];
 }
 
-function renderRecommendations(kind = "all") {
-  const items = getRecommendations(kind);
-  if (!items.length) return "В текущем каталоге закончились непросмотренные варианты. Добавь свежий экспорт оценок или попроси расширить каталог.";
+async function getRecommendations(kind = "all", chatId) {
+  const unseen = getUnseenRecommendations();
+  const state = await loadRecommendationState(chatId);
+  const recent = new Set(state.recentIds);
+  const pick = (type, count) => {
+    const pool = unseen.filter(item => item.type === type);
+    const fresh = pool.filter(item => !recent.has(String(item.kinopoiskId)));
+    const chosen = fresh.slice(0, count);
+    if (chosen.length < count) {
+      const fallback = pool
+        .filter(item => !chosen.includes(item))
+        .sort((a, b) => {
+          const ai = state.recentIds.indexOf(String(a.kinopoiskId));
+          const bi = state.recentIds.indexOf(String(b.kinopoiskId));
+          return (ai < 0 ? -1 : ai) - (bi < 0 ? -1 : bi);
+        });
+      chosen.push(...fallback.slice(0, count - chosen.length));
+    }
+    return chosen;
+  };
+  let items;
+  if (kind === "film") items = pick("film", 5);
+  else if (kind === "series") items = pick("series", 5);
+  else items = [...pick("film", 4), ...pick("series", 1)];
+  if (!items.length) return { items: [], unseenCount: unseen.length };
+  const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))].slice(-25);
+  await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() });
+  return { items, unseenCount: unseen.length };
+}
+
+async function renderRecommendations(kind = "all", chatId) {
+  const result = await getRecommendations(kind, chatId);
+  const items = result.items;
+  if (!items.length) return "В каталоге пока не осталось непросмотренных вариантов. Обнови экспорт оценок или попроси расширить подборку.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
-  return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length + " просмотренных позиций исключено.\n\n" +
-    items.map((item, index) =>
-      (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
-      "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
-      escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-      '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>'
-    ).join("\n\n");
+  return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
+    "В каталоге найдено непросмотренных вариантов: " + result.unseenCount + ".\n\n" +
+    items.map((item, index) => {
+      const kpSection = item.type === "series" ? "series" : "film";
+      const kpLink = "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/";
+      const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
+      return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+        "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
+        "⭐ Кинопоиск: <b>" + Number(item.kpRating).toFixed(1) + "</b>\n" +
+        escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+        '\n<a href="' + kpLink + '">Карточка на Кинопоиске</a>' + imdbLink;
+    }).join("\n\n");
 }
-
 function stripHtml(value) {
   return String(value || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
@@ -151,10 +205,10 @@ function renderRockAgenda(items) {
   ).join("\n\n");
 }
 
-async function handleCommand(command) {
-  if (command === "recommend") return renderRecommendations("all");
-  if (command === "film") return renderRecommendations("film");
-  if (command === "series") return renderRecommendations("series");
+async function handleCommand(command, chatId) {
+  if (command === "recommend") return renderRecommendations("all", chatId);
+  if (command === "film") return renderRecommendations("film", chatId);
+  if (command === "series") return renderRecommendations("series", chatId);
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
     return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
@@ -242,7 +296,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, unsupported: true });
   }
   try {
-    const reply = await handleCommand(command);
+    const reply = await handleCommand(command, chatId);
     const sent = await sendTelegram(botToken, chatId, reply);
     return res.status(200).json({ ok: sent });
   } catch (error) {
