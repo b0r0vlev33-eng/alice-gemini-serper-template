@@ -1,0 +1,124 @@
+# Project backlog — recovered from the Vercel-block incident
+
+This is the consolidated record of the feature list agreed on 8 December 2026 when the Vercel project was blocked. It is kept alongside the migration so the hosting work does not erase the original product goals.
+
+## A. Daily music radar
+
+**Agreed behaviour**
+- Run every day at **07:00 Moscow time** and report the previous day's snapshot.
+- Monitor Yandex Music charts (Russia and world), YouTube charts/trending, Deezer global chart, and music publications.
+- Surface popular and fast-rising tracks in the user's heavy-music range, not generic chart filler.
+- Show artist + track prominently, with compact supporting context.
+- Track chart positions and changes between runs; identify new entries and rising tracks.
+- If a recommended track matches an audio file the user previously sent to the Telegram bot, attach that audio to the recommendation.
+- Do not repeat already proposed tracks; when the current genre pool is exhausted, expand to adjacent styles or the familiar-artist mode.
+
+**Implementation status**
+- [x] Daily radar handler and chart/RSS source adapters ported to the isolated Worker.
+- [x] Yandex Music Russia/world, YouTube chart, Deezer, and music-publication collection are represented in code.
+- [x] Chart snapshots and Telegram audio file_id matching are represented in code.
+- [x] Daily schedule is configured in Worker code for 07:00 Moscow time (04:00 UTC).
+- [ ] Configure isolated Worker secrets and verify live source responses/delivery.
+- [ ] Validate that daily snapshots, previous-day date selection, trend deltas, and duplicate suppression behave correctly with real responses.
+
+## B. Friday heavy-music release digest
+
+- [x] Weekly Friday digest handler ported.
+- [ ] Verify that it reports genuinely new heavy-music releases, not only general music-news articles.
+- [ ] Validate Friday schedule and Telegram delivery with isolated test credentials.
+- [ ] Preserve the existing Friday mailing/digest behaviour when production is migrated.
+
+## C. News on demand
+
+**Agreed behaviour**
+- /news and the natural-language phrase «Новости сегодня» return news published on the current Moscow calendar day.
+- Keep descriptions short and include direct source links.
+- Cover world, Russia, and Rostov-on-Don.
+
+**Implementation status**
+- [x] RSS feeds and Moscow-day filtering exist.
+- [x] /news now routes to a combined current-day news digest (world/Russia/Rostov), rather than incorrectly routing to music news.
+- [ ] Validate feed freshness and source quality against live data.
+
+## D. Telegram bot and command menu
+
+**Agreed command set**
+- /start, /help
+- /music_today
+- /cinema_today
+- /rock_rostov
+- /top10
+- /rostov
+- /digest
+- /recommend
+- /film
+- /series
+- /spotify_connect
+- /music_profile
+- /music_recommend
+- /similar
+- /genre
+
+Additional music discovery modes:
+- /expand — expand search into adjacent styles (including alternative metal, post-metal, melodic death metal and related genres).
+- /familiar — include new tracks by familiar artists.
+- «Расширь поиск» / «Расширь жанры» should activate the expanded mode.
+- Avoid repeating tracks already offered.
+
+**Implementation status**
+- [x] Telegram incoming-message handler and the listed command routing are ported.
+- [x] /expand and /familiar phrase/command handling is present in the Spotify command flow.
+- [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
+- [x] /help now lists the slash commands and their purpose.
+- [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
+- [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot.
+- [ ] Restore the production Telegram dialogue/webhook only after the migration is approved; do not overwrite the live bot during testing.
+
+## E. Film and series recommendations
+
+- [x] Existing viewing history and static recommendation catalogue are in the repository.
+- [x] Previously watched items are excluded using the imported viewing history.
+- [x] Per-chat recommendation state is stored in D1 to reduce repeats.
+- [x] Optional dynamic TMDB discovery and D1 caching are implemented.
+- [ ] Expand the catalogue beyond the original 41 static entries using dynamic TMDB discovery and, if a supported source is available, KinoPoisk data.
+- [ ] Preserve exclusions for the full 3,081-entry viewing history (2,763 films and 318 series).
+- [ ] Validate no-repeat behaviour, genre fit, ratings, and fallback behaviour with live credentials.
+- [ ] Do not claim a title is unseen unless it is checked against the viewing history.
+
+## F. Ozon product search
+
+**Agreed behaviour**
+- /ozon and ordinary text descriptions should trigger product search.
+- Search a broad set of Ozon product cards; compare product specifications and available positive/negative reviews, including repeated buyer complaints.
+- Rank results by how closely they match the user's description.
+- Return the best 3–5 options with: product name, current price, rating, review count, why it matches, important drawbacks/recurring complaints, and a direct Ozon product link.
+- Use a fallback search path if Ozon API access is unavailable or unstable. Never claim to have read reviews that were not actually accessible.
+
+**Status**
+- [ ] Not implemented. No Ozon API/search/reviews integration is currently present.
+
+## G. Ozon pickup notifications through Alice / Yandex smart home
+
+**Agreed concept**
+- Ozon order/pickup event → backend → Yandex smart-home integration → Yandex Station BORK.
+- Desired spoken notification: «У тебя появился заказ в пункте выдачи Ozon».
+
+**Status**
+- [ ] Not implemented. This requires a supported Ozon event source and a separate Yandex smart-home integration; no ready-made working chain is currently configured.
+
+## H. Hosting and migration gates
+
+- [x] Isolated Cloudflare Worker and D1 database created; /health and D1 storage probe verified.
+- [x] Core Alice, Telegram, Spotify, recommendation, and digest handlers ported to the migration branch.
+- [x] Automated tests and Cloudflare access checks passed on the latest migration commits.
+- [x] Blob import workflow is available; one object was imported from the approved prefixes, and the Vercel source was not modified.
+- [x] Public-repository security notice added; secrets are excluded from source code and commits.
+- [ ] Transfer test-only credentials into GitHub Actions Secrets and then the isolated Worker Secrets using the secure setup flow.
+- [ ] Create separate Telegram test bot and separate Yandex Dialogs test skill; never reuse production Telegram credentials for tests.
+- [ ] Add the Cloudflare Spotify callback URI alongside the Vercel URI and complete separate Spotify OAuth.
+- [ ] Validate all endpoints, scheduled jobs, retries, rate limits, logs, D1 data parity, and rollback.
+- [ ] Only after all checks pass, obtain explicit approval before switching production webhook/skill endpoints or disabling Vercel.
+
+## Current safety boundary
+
+Vercel remains the live production host until a deliberate production cutover. The Cloudflare Worker is an isolated test deployment. Do not remove or alter Vercel production variables, Blob objects, schedules, webhook, or deployment during testing. Never place secrets in this public repository, chat, logs, issues, pull requests, or build artifacts.
