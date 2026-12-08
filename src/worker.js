@@ -6,16 +6,40 @@
  * corresponding handlers and data migration have been tested.
  */
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") {
-      return Response.json({
-        ok: true,
-        service: "personal-assistant",
-        stage: "migration-foundation",
-        storage: Boolean(env.DB),
-      });
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      }
+
+      try {
+        if (!env.DB) throw new Error("D1 binding DB is missing");
+        const result = await env.DB.prepare("SELECT 1 AS ok").first();
+        const databaseOk = result?.ok === 1;
+
+        return Response.json(
+          {
+            ok: databaseOk,
+            service: "personal-assistant",
+            stage: "migration-foundation",
+            database: databaseOk ? "connected" : "query_failed",
+          },
+          { status: databaseOk ? 200 : 503 },
+        );
+      } catch (error) {
+        console.error("Health check failed", error);
+        return Response.json(
+          {
+            ok: false,
+            service: "personal-assistant",
+            stage: "migration-foundation",
+            database: "unavailable",
+          },
+          { status: 503 },
+        );
+      }
     }
 
     return Response.json(
@@ -28,7 +52,7 @@ export default {
     );
   },
 
-  async scheduled(controller, env, ctx) {
+  async scheduled(controller) {
     // Scheduled jobs will be ported individually and tested before activation.
     console.log("Scheduled trigger received", {
       cron: controller.cron,
