@@ -388,7 +388,7 @@ async function renderTrackList(accessToken, title, tracks, note="", chatId, db, 
   const message = "<b>"+escapeTelegram(title)+"</b>"+(note ? "\n"+escapeTelegram(note) : "")+"\n\n"+rendered.join("\n\n");
   return chatId ? { text: message, reply_markup: { inline_keyboard: keyboard } } : message;
 }
-async function personalizedMusic(accessToken, chatId, db, env) {
+async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const p = await getMusicProfile(accessToken);
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
@@ -414,10 +414,18 @@ async function personalizedMusic(accessToken, chatId, db, env) {
     "architects": ["While She Sleeps", "Northlane", "Silent Planet", "Spiritbox"]
   };
   const candidates = [];
-  for (const artist of [...p.artists, ...(p.libraryArtists || []).slice(0, 40)]) {
-    const key = String(artist.name || "").toLocaleLowerCase("ru");
-    for (const name of neighbors[key] || []) {
-      if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
+  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40)];
+  if (mode === "familiar") {
+    for (const artist of profileArtists) {
+      const name = String(artist.name || "").trim();
+      if (name && !candidates.includes(name)) candidates.push(name);
+    }
+  } else {
+    for (const artist of profileArtists) {
+      const key = String(artist.name || "").toLocaleLowerCase("ru");
+      for (const name of neighbors[key] || []) {
+        if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
+      }
     }
   }
   for (const name of likedArtistNames) {
@@ -428,7 +436,11 @@ async function personalizedMusic(accessToken, chatId, db, env) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
   }
 
-  const genreBatches = await Promise.all(libraryGenres.slice(0, 5).map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => [])));
+  const adjacentGenres = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "industrial metal"];
+  const searchGenres = mode === "adjacent"
+    ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
+    : libraryGenres.slice(0, 5);
+  const genreBatches = await Promise.all(searchGenres.map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => [])));
   const batches = await Promise.all(candidates.slice(0, 16).map(async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 50);
@@ -446,7 +458,10 @@ async function personalizedMusic(accessToken, chatId, db, env) {
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     if (trackArtists.some(name => dislikedArtistNames.has(name.toLocaleLowerCase("ru")))) continue;
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
-    if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
+    if (!artistKeys.length) continue;
+    if (mode === "familiar") {
+      if (!artistKeys.some(name => familiarArtists.has(name)) || artistKeys.some(name => usedArtistNames.has(name))) continue;
+    } else if (artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
     for (const name of artistKeys) usedArtistNames.add(name);
     picks.push(track);
     if (picks.length >= 8) break;
@@ -458,11 +473,15 @@ async function personalizedMusic(accessToken, chatId, db, env) {
     await saveMusicRecommendationState(chatId, { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() }, db);
   }
   if (!picks.length) {
+    if (mode === "familiar") return "Не нашёл новых треков от знакомых исполнителей, которые ещё не встречались в истории прослушивания.";
+    if (mode === "adjacent") return "Даже в смежных направлениях пока не нашлось новых подходящих треков без повторов.";
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
   }
-  const note = "По твоему профилю · без прослушанных и повторов." +
-    (picks.length < 8 ? "\\nНашлось только " + picks.length + " новых подходящих треков. Для большего выбора нужно расширить жанровые рамки." : "");
-  return renderTrackList(accessToken, "Персональная подборка", picks, note, chatId, db, env);
+  const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : "Персональная подборка";
+  const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : "По твоему профилю.") +
+    " Без прослушанных и повторов." +
+    (picks.length < 8 ? "\\nНашлось только " + picks.length + " подходящих треков." : "");
+  return renderTrackList(accessToken, title, picks, note, chatId, db, env);
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
   const q=String(query||"").trim();
@@ -498,6 +517,12 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
     }
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
+    }
+    if (/^(?:расширь поиск|расширь жанры|смежные жанры|\\/expand)$/i.test(value)) {
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "adjacent");
+    }
+    if (/^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\\/familiar)$/i.test(value)) {
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "familiar");
     }
     if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
