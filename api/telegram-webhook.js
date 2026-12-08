@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { get, put } from "@vercel/blob";
 import { fetchDigestCategory } from "./_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "./_viewing-data.js";
+import { handleSpotifyCommand } from "./_spotify.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 4200;
@@ -214,7 +215,8 @@ function renderRockAgenda(items) {
   ).join("\n\n");
 }
 
-async function handleCommand(command, chatId) {
+async function handleCommand(command, chatId, originalText = "") {
+  if (command === "spotify") return handleSpotifyCommand(originalText);
   if (command === "spotify-connect") {
     const authUrl = "https://alice-gemini-serper-template-3lmi.vercel.app/api/spotify/login";
     return '<b>Подключение Spotify</b>\nНажми ссылку ниже и разреши доступ. После авторизации скопируй Refresh Token со страницы и добавь его в Vercel как SPOTIFY_REFRESH_TOKEN. Не отправляй токен в Telegram.\n\n<a href="' + authUrl + '">Подключить Spotify</a>';
@@ -289,7 +291,7 @@ export default async function handler(req, res) {
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n• «Подключить Spotify» — связать музыкальный аккаунт\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
+      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n• «Подключить Spotify» — связать музыкальный аккаунт\n• «Включи музыку», «включи Gojira», «пауза», «следующий трек» — управление Spotify\n• «Что играет сейчас», «громче», «тише» — статус и громкость Spotify\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
     return res.status(200).json({ ok: true });
   }
 
@@ -303,6 +305,7 @@ export default async function handler(req, res) {
   else if (/^(?:\/(?:recommend|what-to-watch)|что посмотреть|посоветуй фильм и сериал|рекомендации|рекомендации на вечер)(?:[.!?\s]|$)/i.test(normalized)) command = "recommend";
   else if (/^(?:\/film|фильм на вечер|посоветуй фильм|подбери фильм|фильм)(?:[.!?\s]|$)/i.test(normalized)) command = "film";
   else if (/^(?:подключить spotify|spotify подключить|\/spotify)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify-connect";
+  else if (/^(?:включи музыку|запусти музыку|проиграй музыку|включи|запусти|поставь|проиграй|пауза|останови|поставь на паузу|продолжи|возобнови|следующий трек|переключи трек|предыдущий трек|перемешай|включи перемешивание|что играет сейчас|громче|тише|громкость|звук|включи плейлист|мой плейлист|мои плейлисты|любимые треки|мои любимые|включи любимые|найди плейлист|поищи плейлист|подбери плейлист|похожее на|в стиле)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
   else if (/^(?:\/series|посоветуй сериал|подбери сериал|сериал)(?:[.!?\s]|$)/i.test(normalized)) command = "series";
 
   if (!command) {
@@ -310,7 +313,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, unsupported: true });
   }
   try {
-    const reply = await handleCommand(command, chatId);
+    const reply = await handleCommand(command, chatId, text);
     const sent = await sendTelegram(botToken, chatId, reply);
     return res.status(200).json({ ok: sent });
   } catch (error) {
