@@ -73,3 +73,16 @@ test("Worker mounts Alice and Telegram endpoints independently", async () => {
   const telegram = await worker.fetch(new Request("https://example.com/api/telegram-webhook", { method: "POST" }), {});
   assert.equal(telegram.status, 401);
 });
+
+
+test("Scheduled digest endpoints stay disabled without secrets", async () => {
+  const daily = await worker.fetch(new Request("https://example.com/api/daily-metal-trends", {
+    method: "POST"
+  }), {});
+  assert.equal(daily.status, 503);
+
+  const weekly = await worker.fetch(new Request("https://example.com/api/weekly-metal-digest", {
+    method: "POST"
+  }), {});
+  assert.equal(weekly.status, 503);
+});
