@@ -133,7 +133,7 @@ async function renderRecommendations(kind = "all", chatId) {
   if (!items.length) return result.unseenCount ? "Все непросмотренные варианты этого раздела уже были предложены. Чтобы получить новые без повторов, нужно расширить каталог." : "В каталоге не осталось непросмотренных вариантов. Добавь новые фильмы и сериалы в каталог.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
-    "В каталоге найдено непросмотренных вариантов: " + result.unseenCount + ".\n\n" +
+    "В каталоге ещё не предлагалось: " + result.remainingCount + " из " + result.unseenCount + " непросмотренных вариантов.\n\n" +
     items.map((item, index) => {
       const kpSection = item.type === "series" ? "series" : "film";
       const kpLink = "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/";
