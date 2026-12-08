@@ -86,18 +86,13 @@ Do not point the live Telegram bot or Yandex skill at the test Worker.
 
 ## Remaining migration gates
 
-1. Add the source Blob token as GitHub Actions secret and run the manual,
-   read-only Blob export/import workflow; verify object counts and sample keys.
-2. Configure Cloudflare Worker secrets and verify Spotify, Gemini, Serper,
-   Telegram, and TMDB integrations with test credentials.
-3. Create or use a separate Telegram test bot, then register only its webhook
-   with the protected `/api/telegram-setup` endpoint.
-4. Test Alice against a separate Yandex Dialogs test skill and measure its
-   response time.
+1. Blob import is complete: one object was imported from the approved prefixes; the source Blob was not modified.
+2. Add the test-only GitHub Actions secrets listed above and run `Configure isolated Cloudflare Worker secrets`.
+3. After creating a separate Telegram test bot, add its token and chat ID as `TEST_TELEGRAM_BOT_TOKEN` and `TEST_TELEGRAM_CHAT_ID`, run the secret sync workflow, then run `Register isolated Telegram test bot webhook`. This never touches the production bot.
+4. Test Alice against a separate Yandex Dialogs test skill and measure its response time.
 5. Validate both scheduled jobs without sending duplicate production digests.
 6. Confirm data parity, retries, rate limits, logs, and rollback steps.
-7. Only after all gates pass, ask for approval before changing production
-   webhook URLs or deploying the production Worker.
+7. Only after all gates pass, ask for approval before changing production webhook URLs or deploying the production Worker.
 
 ## Existing production
 
