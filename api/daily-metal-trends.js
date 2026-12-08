@@ -139,6 +139,64 @@ async function fetchYandexChart(region) {
     chartRegion: region
   }));
 }
+async function fetchYouTubeChart(country = "") {
+  const pageCountry = country ? "/" + country.toLowerCase() : "";
+  const pageUrl = "https://charts.youtube.com/charts/TopSongs" + pageCountry + "/weekly";
+  const chartId = "weekly:0:0" + (country ? ":" + country.toUpperCase() : "");
+  const url = "https://charts.youtube.com/youtubei/v1/browse?alt=json&key=AIzaSyCzEW7JUJdSql0-2V4tHUb6laYm4iAE_dM";
+  try {
+    const data = await fetchJson(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Referer": pageUrl, "Origin": "https://charts.youtube.com" },
+      body: JSON.stringify({
+        browseId: "FEmusic_analytics_charts_home",
+        context: {
+          capabilities: {},
+          client: {
+            clientName: "WEB_MUSIC_ANALYTICS", clientVersion: "0.2",
+            experimentIds: [], experimentsToken: "", gl: country.toUpperCase() || "US",
+            hl: "en", theme: "MUSIC"
+          },
+          request: { internalExperimentFlags: [] }
+        },
+        query: "chart_params_type=WEEK&perspective=CHART&flags=viral_video_chart&selected_chart=TRACKS&chart_params_id=" + chartId
+      })
+    }, 5000);
+    const section = data?.contents?.sectionListRenderer?.contents?.[0]?.musicAnalyticsSectionRenderer;
+    const content = section?.content || {};
+    const output = [];
+    const topSongs = content.trackTypes?.[0]?.trackViews || [];
+    for (const [index, item] of topSongs.entries()) {
+      const artists = (item.artists || []).filter(a => a?.name).map(a => ({ name: String(a.name) }));
+      if (!artists.length || !artists.some(a => KNOWN_METAL_ARTISTS.has(normalize(a.name)))) continue;
+      const videoId = String(item.encryptedVideoId || item.id || "");
+      output.push({
+        kind: "track", title: String(item.title || item.name || ""),
+        artists, position: index + 1,
+        source: "YouTube Music · недельный топ песен" + (country ? " (" + country.toUpperCase() + ")" : " (мир)"),
+        url: videoId ? "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId) : pageUrl,
+        chartType: "youtube-weekly"
+      });
+    }
+    const trending = content.videos?.[1]?.videoViews || [];
+    for (const [index, item] of trending.entries()) {
+      const artists = (item.artists || []).filter(a => a?.name).map(a => ({ name: String(a.name) }));
+      if (!artists.length || !artists.some(a => KNOWN_METAL_ARTISTS.has(normalize(a.name)))) continue;
+      const videoId = String(item.id || "");
+      output.push({
+        kind: "track", title: String(item.title || item.name || ""),
+        artists, position: index + 1,
+        source: "YouTube Music · трендовые клипы" + (country ? " (" + country.toUpperCase() + ")" : " (мир)"),
+        url: videoId ? "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId) : pageUrl,
+        chartType: "youtube-trending"
+      });
+    }
+    return output.filter(item => item.title);
+  } catch (error) {
+    console.warn("YouTube Music Charts unavailable:", country || "global", error?.message || "Error");
+    return [];
+  }
+}
 async function fetchDeezerMetalChart() {
   try {
     const data = await fetchJson("https://api.deezer.com/chart/0/tracks?limit=100", {}, 3500);
@@ -248,7 +306,7 @@ export default async function handler(req, res) {
       fetchDigestCategory("music_trends", { timeoutMs: 2600, maxAgeHours: 48, maxFutureHours: 2, limit: 80 })
     ]);
     const previous = await loadPreviousSnapshot(dateKey);
-    const chartTracks = [...yandexRussia, ...yandexWorld, ...deezer];
+    const chartTracks = [...yandexRussia, ...yandexWorld, ...youtubeRussia, ...youtubeGlobal, ...deezer];
     const unique = new Map();
     for (const track of chartTracks) {
       const key = normalize(track.title) + "|" + normalize(track.artists.map(a=>a.name).join(" "));
