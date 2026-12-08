@@ -125,3 +125,39 @@ test("Telegram Spotify connect command links to the Cloudflare OAuth route", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Spotify OAuth state round-trip succeeds with a mocked token exchange", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => {
+    assert.equal(options.method, "POST");
+    return Response.json({ refresh_token: "mock-refresh-token" });
+  };
+  try {
+    const env = {
+      SPOTIFY_CLIENT_ID: "mock-client-id",
+      SPOTIFY_CLIENT_SECRET: "mock-client-secret",
+      SPOTIFY_REDIRECT_URI: "https://worker.example/api/spotify/callback"
+    };
+    const login = await handleSpotifyLogin(new Request("https://worker.example/api/spotify/login"), env);
+    assert.equal(login.status, 302);
+    const location = new URL(login.headers.get("location"));
+    assert.equal(location.origin, "https://accounts.spotify.com");
+    assert.equal(location.pathname, "/authorize");
+    const state = location.searchParams.get("state");
+    assert.ok(state);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+
+    const callback = await handleSpotifyCallback(new Request(
+      "https://worker.example/api/spotify/callback?code=mock-code&state=" + encodeURIComponent(state),
+      { headers: { cookie } }
+    ), env);
+    assert.equal(callback.status, 200);
+    const html = await callback.text();
+    assert.match(html, /mock-refresh-token/);
+    assert.match(html, /SPOTIFY_REFRESH_TOKEN/);
+    assert.equal(callback.headers.get("cache-control"), "no-store");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
