@@ -14,5 +14,3 @@ migrations_dir = "migrations"
 
 [vars]
 MIGRATION_TEST_MODE = "true"
-APP_TIME_ZONE = "Europe/Moscow"
-PUBLIC_BASE_URL = "https://personal-assistant-migration-test.b0r0vlev33.workers.dev"
