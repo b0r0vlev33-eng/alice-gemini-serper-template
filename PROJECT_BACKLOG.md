@@ -24,7 +24,8 @@ This is the consolidated record of the feature list agreed on 8 December 2026 wh
 ## B. Friday heavy-music release digest
 
 - [x] Weekly Friday digest handler ported.
-- [ ] Verify that it reports genuinely new heavy-music releases, not only general music-news articles.
+- [x] Added a release-announcement filter so generic band news is excluded; the digest distinguishes publications/announcements from confirmed released albums.
+- [ ] Verify real RSS feed quality and that release coverage is not too narrow.
 - [ ] Validate Friday schedule and Telegram delivery with isolated test credentials.
 - [ ] Preserve the existing Friday mailing/digest behaviour when production is migrated.
 
@@ -110,7 +111,7 @@ Additional music discovery modes:
 
 - [x] Isolated Cloudflare Worker and D1 database created; /health and D1 storage probe verified.
 - [x] Core Alice, Telegram, Spotify, recommendation, and digest handlers ported to the migration branch.
-- [x] Automated tests and Cloudflare access checks passed on the latest migration commits.
+- [x] Automated tests (48/48) and Cloudflare access checks passed on the latest migration commit.
 - [x] Blob import workflow is available; one object was imported from the approved prefixes, and the Vercel source was not modified.
 - [x] Public-repository security notice added; secrets are excluded from source code and commits.
 - [ ] Transfer test-only credentials into GitHub Actions Secrets and then the isolated Worker Secrets using the secure setup flow.
