@@ -69,6 +69,8 @@ Additional music discovery modes:
 **Implementation status**
 - [x] Telegram incoming-message handler and the listed command routing are ported.
 - [x] /expand and /familiar phrase/command handling is present in the Spotify command flow.
+- [x] Music recommendation history and feedback metadata are committed only after Telegram confirms delivery; feedback buttons are preserved in the outgoing payload.
+- [x] Suggested-track history is no longer truncated at 2,000 entries.
 - [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
@@ -80,10 +82,13 @@ Additional music discovery modes:
 - [x] Existing viewing history and static recommendation catalogue are in the repository.
 - [x] Previously watched items are excluded using the imported viewing history.
 - [x] Per-chat recommendation state is stored in D1 to reduce repeats.
+- [x] Recommendation history is committed only after Telegram confirms successful delivery.
+- [x] Viewing-history title matching includes release year, so a different remake is not hidden by a watched title with the same name.
 - [x] Optional dynamic TMDB discovery and D1 caching are implemented.
 - [ ] Expand the catalogue beyond the original 41 static entries using dynamic TMDB discovery and, if a supported source is available, KinoPoisk data.
 - [ ] Preserve exclusions for the full 3,081-entry viewing history (2,763 films and 318 series).
 - [ ] Validate no-repeat behaviour, genre fit, ratings, and fallback behaviour with live credentials.
+- [ ] Run the expanded delivery-failure and year-aware matching tests against the latest branch commits; the latest commits do not yet have a reported Actions test run.
 - [ ] Do not claim a title is unseen unless it is checked against the viewing history.
 
 ## F. Ozon product search
