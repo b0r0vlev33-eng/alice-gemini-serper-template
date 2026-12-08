@@ -235,6 +235,42 @@ async function saveSnapshot(dateKey, tracks, db) {
     });
   } catch (error) { console.warn("Trend snapshot could not be saved:", error?.name || "Error"); }
 }
+function trackKey(track) {
+  return normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
+}
+
+export function filterPreviouslyOfferedTracks(items, offered = [], now = Date.now(), retentionDays = 30) {
+  const cutoff = now - retentionDays * 86400000;
+  const recent = new Set((Array.isArray(offered) ? offered : [])
+    .filter(entry => entry?.key && Date.parse(entry.offeredAt) >= cutoff)
+    .map(entry => entry.key));
+  return items.filter(track => !recent.has(trackKey(track)));
+}
+
+async function loadOfferedTracks(db) {
+  try {
+    const value = await getJson(db, "music-trends/offered.json", { items: [] });
+    return Array.isArray(value?.items) ? value.items : [];
+  } catch (error) {
+    console.warn("Previously offered track history unavailable:", error?.name || "Error");
+    return [];
+  }
+}
+
+async function saveOfferedTracks(db, existing, tracks) {
+  const now = new Date();
+  const cutoff = now.getTime() - 30 * 86400000;
+  const next = new Map((Array.isArray(existing) ? existing : [])
+    .filter(entry => entry?.key && Date.parse(entry.offeredAt) >= cutoff)
+    .map(entry => [entry.key, entry]));
+  for (const track of tracks) next.set(trackKey(track), { key: trackKey(track), offeredAt: now.toISOString() });
+  try {
+    await putJson(db, "music-trends/offered.json", { items: [...next.values()] });
+  } catch (error) {
+    console.warn("Offered track history could not be saved:", error?.name || "Error");
+  }
+}
+
 function movementLabel(track, previous) {
   const key = normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
   const old = (previous?.tracks || []).find(item => item.key === key && item.source === track.source);
@@ -268,7 +304,7 @@ export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), 
   });
   const intro = note ? "\n" + escapeHtml(note) : "";
   const body = [...blocks, ...articleBlocks].join("\n\n");
-  return (heading + intro + (body ? "\n\n" + body : "\n\nЗа вчера не нашлось достаточно подтверждённых публикаций. Чарты проверены по последнему доступному срезу." )).slice(0, 3900);
+  return (heading + intro + (body ? "\n\n" + body : "\n\nНовых треков без повторов и подтверждённых публикаций за отчётную дату не найдено." )).slice(0, 3900);
 }
 async function loadTelegramAudioMatches(chatId, tracks, db) {
   try {
@@ -356,6 +392,7 @@ async function handler(req, res, env = {}) {
       fetchYouTubeChart("", yandexMetalArtists)
     ]);
     const previous = await loadPreviousSnapshot(dateKey, env.DB);
+    const offeredHistory = await loadOfferedTracks(env.DB);
     const chartTracks = [...yandexRussia, ...yandexWorld, ...youtubeRussia, ...youtubeGlobal, ...deezer];
     const unique = new Map();
     for (const track of chartTracks) {
@@ -390,10 +427,13 @@ async function handler(req, res, env = {}) {
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
     await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
-    const message = buildDailyTrendDigest([...selected, ...yesterdayArticles], dateKey, note);
+    const freshTracks = filterPreviouslyOfferedTracks(selected, offeredHistory);
+    const noRepeatNote = note + " Повторно предложенные треки исключены; срок исключения — 30 дней.";
+    const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
-    const audioMatches = await loadTelegramAudioMatches(chatId, selected, env.DB);
+    await saveOfferedTracks(env.DB, offeredHistory, freshTracks);
+    const audioMatches = await loadTelegramAudioMatches(chatId, freshTracks, env.DB);
     let audioSent = 0;
     for (const match of audioMatches) {
       if (await sendTelegramAudio(botToken, chatId, match)) audioSent += 1;
@@ -401,7 +441,7 @@ async function handler(req, res, env = {}) {
     return res.status(200).json({
       ok: true, sent: true, audioSent, date: dateKey,
       yandexRussia: yandexRussia.length, yandexWorld: yandexWorld.length,
-      deezer: deezer.length, articles: yesterdayArticles.length, tracks: selected.length
+      deezer: deezer.length, articles: yesterdayArticles.length, tracks: freshTracks.length, repeatsSuppressed: selected.length - freshTracks.length
     });
   } catch (error) {
     console.error("Daily metal trend digest failed:", error?.name || "unknown");
