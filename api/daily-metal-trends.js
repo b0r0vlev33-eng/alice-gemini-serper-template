@@ -45,7 +45,7 @@ function dateLabel(key) {
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 function normalize(value) {
-  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g,"е")
+  return String(value || "").toLocaleLowerCase("ru").replace(/\\.(mp3|m4a|aac|ogg|flac|wav)$/i, "").replace(/ё/g,"е")
     .replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
 async function fetchJson(url, options = {}, timeoutMs = 3500) {
@@ -246,7 +246,7 @@ function movementLabel(track, previous) {
 }
 export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), note = "") {
   const heading = "<b>МУЗЫКАЛЬНЫЙ РАДАР · " + escapeHtml(dateLabel(dateKey)) + "</b>\n" +
-    "Треки из тяжёлых жанров, обнаруженные в чартах и свежих публикациях.";
+    "Треки из тяжёлых жанров по чартам Яндекс Музыки и YouTube, плюс публикации о трендах.";
   const tracks = items.filter(item => item.kind === "track").slice(0, MAX_TRACKS);
   const articles = items.filter(item => item.kind !== "track").slice(0, 3);
   const blocks = tracks.map((track, index) => {
@@ -386,7 +386,7 @@ export default async function handler(req, res) {
       .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
     await saveSnapshot(moscowDateKey(new Date()), chartTracks);
-    const note = "Срез чартов при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
+    const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
     const message = buildDailyTrendDigest([...selected, ...yesterdayArticles], dateKey, note);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
