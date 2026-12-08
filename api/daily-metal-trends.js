@@ -1,9 +1,23 @@
+import { get, put } from "@vercel/blob";
 import { fetchDigestCategory } from "./_rss.js";
 
 const TIME_ZONE = "Europe/Moscow";
-const RSS_TIMEOUT_MS = 2600;
-const TELEGRAM_TIMEOUT_MS = 3500;
-const MAX_RESULTS = 8;
+const TELEGRAM_TIMEOUT_MS = 5000;
+const MAX_TRACKS = 8;
+const YANDEX_DEVICE = "os=unknown; os_version=unknown; manufacturer=unknown; model=unknown; clid=; device_id=unknown; uuid=unknown";
+const METAL_GENRE = /metal|metalcore|deathcore|death metal|black metal|groove metal|progressive metal|nu metal|industrial metal|djent|post.?hardcore|hardcore|thrash|sludge|mathcore|alternative metal/i;
+const KNOWN_METAL_ARTISTS = new Set([
+  "gojira","meshuggah","lamb of god","jinjer","slipknot","korn","deftones","tool","opeth","mastodon",
+  "sleep token","bad omens","spiritbox","currents","polaris","northlane","erra","architects","trivium",
+  "killswitch engage","while she sleeps","bring me the horizon","parkway drive","motionless in white",
+  "ice nine kills","falling in reverse","i prevail","dayseeker","the plot in you","carnifex","whitechapel",
+  "lorna shore","fit for an autopsy","shadow of intent","amon amarth","behemoth","rammstein","system of a down",
+  "sepultura","machine head","sylosis","fear factory","static-x","disturbed","linkin park","avenged sevenfold",
+  "bullet for my valentine","asking alexandria","bad wolves","thousand below","invent animate","silent planet",
+  "northlane","after the burial","periphery","animals as leaders","between the buried and me","dream theater",
+  "porcupine tree","rivers of nihilism","gojira","ghost","avatar","electric callboy","сlouds","stigmata",
+  "tracktor bowling","amatory","слот","нуки","louna","психея"
+]);
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, char => ({
@@ -30,20 +44,173 @@ function dateLabel(key) {
     timeZone: TIME_ZONE, day: "numeric", month: "long", year: "numeric"
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
-export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey()) {
-  const heading = "<b>МУЗЫКАЛЬНЫЕ ТРЕНДЫ · " + escapeHtml(dateLabel(dateKey)) + "</b>\n" +
-    "Что набирало популярность в твоих жанрах за вчера. Только найденные публикации, без выдуманных позиций чартов.";
-  if (!items.length) return heading + "\n\nЗа этот день в доступных источниках не нашлось подтверждённых публикаций о трендах. Проверю снова завтра.";
-  const body = items.slice(0, MAX_RESULTS).map((item, index) => {
-    const title = escapeHtml(item.title || "Без заголовка");
-    const snippet = escapeHtml(String(item.snippet || "").slice(0, 220));
-    const source = escapeHtml(item.source || "Источник");
-    const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
-    return (index + 1) + ". <b>" + title + "</b>\n" + source +
-      (snippet ? "\n" + snippet : "") +
-      (link ? '\n<a href="' + escapeHtml(link) + '">Источник</a>' : "");
-  }).join("\n\n");
-  return (heading + "\n\n" + body).slice(0, 3900);
+function normalize(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g,"е")
+    .replace(/[^\p{L}\p{N}]+/gu," ").trim();
+}
+async function fetchJson(url, options = {}, timeoutMs = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers: { "User-Agent": "PersonalMusicTrendRadar/1.0", ...(options.headers || {}) },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
+function findTrackEntries(root) {
+  const seen = new Set();
+  const arrays = [];
+  function walk(value, depth = 0) {
+    if (!value || typeof value !== "object" || depth > 8 || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      const score = value.filter(item => item && typeof item === "object" &&
+        (item.track || (item.id && (item.artists || item.title)))).length;
+      if (score >= 3) arrays.push({ value, score });
+      for (const item of value.slice(0, 120)) walk(item, depth + 1);
+    } else {
+      for (const [key, child] of Object.entries(value)) {
+        if (["tracks","chart","playlist","result","items","data"].includes(key)) walk(child, depth + 1);
+        else if (depth < 5 && child && typeof child === "object") walk(child, depth + 1);
+      }
+    }
+  }
+  walk(root);
+  arrays.sort((a,b) => b.score - a.score);
+  return arrays[0]?.value || [];
+}
+async function getYandexArtistGenres(artistId) {
+  try {
+    const data = await fetchJson("https://api.music.yandex.net/artists/" + encodeURIComponent(artistId) + "/brief-info", {
+      headers: { "X-Yandex-Music-Device": YANDEX_DEVICE, "x-yandex-music-without-invocation-info": "1" }
+    }, 2500);
+    const artist = data?.result?.artist || data?.artist || data?.result || {};
+    return Array.isArray(artist.genres) ? artist.genres : [];
+  } catch { return []; }
+}
+async function fetchYandexChart(region) {
+  const urls = [
+    "https://api.music.yandex.net/landing3/chart/" + region,
+    "https://api.music.yandex.net/landing3/chart"
+  ];
+  let data = null;
+  for (const url of urls) {
+    try {
+      data = await fetchJson(url, {
+        headers: {
+          "X-Yandex-Music-Device": YANDEX_DEVICE,
+          "x-yandex-music-without-invocation-info": "1",
+          "Accept": "application/json"
+        }
+      }, 4500);
+      if (data) break;
+    } catch (error) {
+      console.warn("Yandex chart source unavailable:", region, error?.message || "Error");
+    }
+  }
+  if (!data) return [];
+  let entries = findTrackEntries(data);
+  let tracks = entries.map((entry, index) => {
+    const track = entry?.track || entry;
+    const artists = Array.isArray(track?.artists) ? track.artists : [];
+    return {
+      id: String(track?.id || entry?.id || ""),
+      title: String(track?.title || track?.name || ""),
+      artists: artists.map(artist => ({ id: String(artist.id || ""), name: String(artist.name || "") })).filter(a => a.name),
+      position: Number(entry?.chart?.position || entry?.chart?.positionInChart || entry?.originalIndex + 1 || index + 1),
+      url: "https://music.yandex.ru/track/" + encodeURIComponent(String(track?.id || entry?.id || ""))
+    };
+  }).filter(track => track.id && track.title && track.artists.length);
+  if (!tracks.length) return [];
+  const genreCache = new Map();
+  const artistIds = [...new Set(tracks.flatMap(track => track.artists.map(a => a.id)).filter(Boolean))].slice(0, 30);
+  await Promise.all(artistIds.map(async id => genreCache.set(id, await getYandexArtistGenres(id))));
+  return tracks.filter(track => track.artists.some(artist => {
+    const known = KNOWN_METAL_ARTISTS.has(normalize(artist.name));
+    const genres = genreCache.get(artist.id) || [];
+    return known || genres.some(genre => METAL_GENRE.test(String(genre)));
+  })).map(track => ({
+    ...track,
+    source: region === "world" ? "Яндекс Музыка · мировой чарт" : "Яндекс Музыка · чарт России",
+    chartRegion: region
+  }));
+}
+async function fetchDeezerMetalChart() {
+  try {
+    const data = await fetchJson("https://api.deezer.com/chart/0/tracks?limit=100", {}, 3500);
+    return (data?.data || []).map((track, index) => {
+      const artist = track.artist || {};
+      return {
+        title: String(track.title || ""),
+        artists: [{ name: String(artist.name || "") }],
+        position: index + 1,
+        url: String(track.link || ""),
+        source: "Deezer · мировой чарт"
+      };
+    }).filter(track => track.title && KNOWN_METAL_ARTISTS.has(normalize(track.artists[0]?.name)));
+  } catch (error) {
+    console.warn("Deezer chart source unavailable:", error?.message || "Error");
+    return [];
+  }
+}
+async function loadPreviousSnapshot(dateKey) {
+  const [year, month, day] = dateKey.split("-");
+  const previous = new Date(Date.UTC(Number(year), Number(month)-1, Number(day), 12) - 86400000).toISOString().slice(0,10);
+  try {
+    const blob = await get("music-trends/snapshots/" + previous + ".json", { access: "private", useCache: false });
+    return blob ? JSON.parse(await new Response(blob.stream).text()) : {};
+  } catch { return {}; }
+}
+async function saveSnapshot(dateKey, tracks) {
+  try {
+    await put("music-trends/snapshots/" + dateKey + ".json", JSON.stringify({
+      capturedAt: new Date().toISOString(),
+      tracks: tracks.map(track => ({
+        key: normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" ")),
+        title: track.title, artist: track.artists.map(a => a.name).join(", "),
+        source: track.source, position: track.position
+      }))
+    }), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json" });
+  } catch (error) { console.warn("Trend snapshot could not be saved:", error?.name || "Error"); }
+}
+function movementLabel(track, previous) {
+  const key = normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
+  const old = (previous?.tracks || []).find(item => item.key === key && item.source === track.source);
+  if (!old) return "новинка в доступном срезе";
+  const delta = Number(old.position) - Number(track.position);
+  if (delta > 0) return "↑ +" + delta + " поз.";
+  if (delta < 0) return "↓ " + Math.abs(delta) + " поз.";
+  return "без изменения";
+}
+export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), note = "") {
+  const heading = "<b>МУЗЫКАЛЬНЫЙ РАДАР · " + escapeHtml(dateLabel(dateKey)) + "</b>\n" +
+    "Треки из тяжёлых жанров, обнаруженные в чартах и свежих публикациях.";
+  const tracks = items.filter(item => item.kind === "track").slice(0, MAX_TRACKS);
+  const articles = items.filter(item => item.kind !== "track").slice(0, 3);
+  const blocks = tracks.map((track, index) => {
+    const artist = escapeHtml(track.artists.map(a => a.name).join(", "));
+    const title = escapeHtml(track.title);
+    const sources = escapeHtml(track.source || "Источник");
+    const rank = track.position ? " · #" + track.position : "";
+    const movement = track.movement ? " · " + escapeHtml(track.movement) : "";
+    const links = [];
+    if (track.url) links.push('<a href="' + escapeHtml(track.url) + '">Источник</a>');
+    links.push('<a href="https://www.youtube.com/results?search_query=' + encodeURIComponent(track.artists.map(a=>a.name).join(" ") + " " + track.title) + '">YouTube</a>');
+    links.push('<a href="https://open.spotify.com/search/' + encodeURIComponent(track.artists.map(a=>a.name).join(" ") + " " + track.title) + '">Spotify</a>');
+    return (index + 1) + ". <b>" + artist + " — " + title + "</b>\n" + sources + rank + movement + "\n" + links.join(" · ");
+  });
+  const articleBlocks = articles.map((item,index) => {
+    const link = /^https?:\/\//i.test(String(item.link || "")) ? item.link : "";
+    return (tracks.length + index + 1) + ". <b>" + escapeHtml(item.title || "Публикация о тренде") + "</b>\n" +
+      escapeHtml(item.source || "Источник") + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть</a>' : "");
+  });
+  const intro = note ? "\n" + escapeHtml(note) : "";
+  const body = [...blocks, ...articleBlocks].join("\n\n");
+  return (heading + intro + (body ? "\n\n" + body : "\n\nЗа вчера не нашлось достаточно подтверждённых публикаций. Чарты проверены по последнему доступному срезу." )).slice(0, 3900);
 }
 async function sendTelegram(botToken, chatId, message) {
   const controller = new AbortController();
@@ -51,7 +218,7 @@ async function sendTelegram(botToken, chatId, message) {
   try {
     const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({chat_id:chatId,text:message,parse_mode:"HTML",disable_web_page_preview:true}),
+      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML", disable_web_page_preview: true }),
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
@@ -65,26 +232,48 @@ async function sendTelegram(botToken, chatId, message) {
 export default async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") {
     res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ok:false,error:"Method not allowed"});
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
   const secret = process.env.CRON_SECRET;
-  if (!secret) return res.status(503).json({ok:false,error:"CRON_SECRET is not configured"});
-  if ((req.headers?.authorization || "") !== "Bearer " + secret) return res.status(401).json({ok:false,error:"Unauthorized"});
+  if (!secret) return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
+  if ((req.headers?.authorization || "") !== "Bearer " + secret) return res.status(401).json({ ok: false, error: "Unauthorized" });
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!botToken || !chatId) return res.status(503).json({ok:false,error:"Telegram configuration is incomplete"});
+  if (!botToken || !chatId) return res.status(503).json({ ok: false, error: "Telegram configuration is incomplete" });
   try {
     const dateKey = previousMoscowDateKey();
-    const fetched = await fetchDigestCategory("music_trends", {
-      timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 72, maxFutureHours: 2, limit: 80
+    const [yandexRussia, yandexWorld, deezer, articles] = await Promise.all([
+      fetchYandexChart("russia"), fetchYandexChart("world"),
+      fetchDeezerMetalChart(),
+      fetchDigestCategory("music_trends", { timeoutMs: 2600, maxAgeHours: 48, maxFutureHours: 2, limit: 80 })
+    ]);
+    const previous = await loadPreviousSnapshot(dateKey);
+    const chartTracks = [...yandexRussia, ...yandexWorld, ...deezer];
+    const unique = new Map();
+    for (const track of chartTracks) {
+      const key = normalize(track.title) + "|" + normalize(track.artists.map(a=>a.name).join(" "));
+      const current = unique.get(key);
+      if (!current || (track.position || 999) < (current.position || 999)) unique.set(key, track);
+    }
+    const tracks = [...unique.values()].slice(0, 60).map(track => ({
+      ...track, kind: "track", movement: movementLabel(track, previous)
+    }));
+    const yesterdayArticles = articles.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
+      .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
+      .slice(0, 3).map(item => ({ ...item, kind: "article" }));
+    const selected = tracks.slice(0, MAX_TRACKS);
+    await saveSnapshot(moscowDateKey(new Date()), chartTracks);
+    const note = "Срез чартов при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
+    const message = buildDailyTrendDigest([...selected, ...yesterdayArticles], dateKey, note);
+    const sent = await sendTelegram(botToken, chatId, message);
+    if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
+    return res.status(200).json({
+      ok: true, sent: true, date: dateKey,
+      yandexRussia: yandexRussia.length, yandexWorld: yandexWorld.length,
+      deezer: deezer.length, articles: yesterdayArticles.length, tracks: selected.length
     });
-    const items = fetched.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
-      .sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
-    const sent = await sendTelegram(botToken, chatId, buildDailyTrendDigest(items, dateKey));
-    if (!sent) return res.status(502).json({ok:false,error:"Telegram delivery failed"});
-    return res.status(200).json({ok:true,sent:true,date:dateKey,items:Math.min(items.length,MAX_RESULTS)});
   } catch (error) {
     console.error("Daily metal trend digest failed:", error?.name || "unknown");
-    return res.status(500).json({ok:false,error:"Digest generation failed"});
+    return res.status(500).json({ ok: false, error: "Digest generation failed" });
   }
 }
