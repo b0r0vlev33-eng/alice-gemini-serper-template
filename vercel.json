@@ -12,6 +12,9 @@
     },
     "api/telegram-setup.js": {
       "maxDuration": 10
+    },
+    "api/daily-metal-trends.js": {
+      "maxDuration": 10
     }
   },
   "crons": [
