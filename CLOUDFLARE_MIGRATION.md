@@ -50,29 +50,27 @@ The existing Vercel Blob store remains intact as a rollback source.
 The viewing-history and recommendation catalogue are already included in the
 repository source; they are not Vercel Blob objects.
 
-## Secrets required in the Cloudflare Worker
+## Secrets for the isolated test Worker
 
-Secrets can be synchronized to the isolated test Worker with the manual GitHub Actions workflow `Configure isolated Cloudflare Worker secrets`. Add the following as GitHub Actions repository secrets first; the workflow uploads only non-empty values to `personal-assistant-migration-test`. It never configures the production Worker:
+The manual GitHub Actions workflow `Configure isolated Cloudflare Worker secrets` synchronizes only to `personal-assistant-migration-test`. It never writes to the production Worker.
 
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_CHAT_ID`
-- `CRON_SECRET`
-- `GEMINI_API_KEY`
-- `SERPER_API_KEY` (optional web search)
-- `SPOTIFY_CLIENT_ID`
-- `SPOTIFY_CLIENT_SECRET`
-- `SPOTIFY_REDIRECT_URI`
-- `SPOTIFY_REFRESH_TOKEN`
-- `TMDB_API_KEY` (optional; enables dynamic film/series catalogue)
+Add these as GitHub Actions repository secrets (Settings → Secrets and variables → Actions):
 
-Optional plain-text variable:
+- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` — already configured for the other Cloudflare workflows.
+- `GEMINI_API_KEY` — existing Gemini key can be reused for the isolated test.
+- `SERPER_API_KEY` — optional web search.
+- `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`.
+- `TEST_SPOTIFY_REDIRECT_URI` — exactly `https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback`; register it in Spotify Developer Dashboard before OAuth testing.
+- `TEST_SPOTIFY_REFRESH_TOKEN` — preferably create a fresh token via the test Worker OAuth flow.
+- `TMDB_API_KEY` — optional; enables dynamic film/series catalogue.
+- `TEST_CRON_SECRET` — a newly generated secret, not the production Vercel value.
+- `TEST_TELEGRAM_BOT_TOKEN` and `TEST_TELEGRAM_CHAT_ID` — only after creating a separate test bot. Never use the production bot token here.
 
-- `APP_TIME_ZONE` (defaults to `Europe/Moscow`)
+The workflow uploads only non-empty values, prints secret names only, and does not register a Telegram webhook. Do not copy production Telegram credentials into the test Worker.
 
-Never commit secret values, put them in issue comments, or send them in chat.
-The existing Vercel Spotify refresh token is not automatically copied. The
-Cloudflare OAuth callback can issue a fresh token; save it as the Worker secret
-`SPOTIFY_REFRESH_TOKEN`.
+The test Worker uses `APP_TIME_ZONE=Europe/Moscow` and has no Cron Triggers. Production Vercel variables and the production Worker remain untouched.
+
+Never commit secret values, put them in issue comments, or send them in chat. The viewing-history and recommendation catalogue are already included in repository source; they are not Vercel Blob objects.
 
 ## Spotify OAuth setup
 
