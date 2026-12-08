@@ -16,7 +16,10 @@ const SCOPES = [
   "user-read-currently-playing",
   "playlist-read-private",
   "playlist-read-collaborative",
-  "user-library-read"
+  "user-library-read",
+  "user-read-private",
+  "user-top-read",
+  "user-read-recently-played"
 ].join(" ");
 
 function requiredEnv(name) {
