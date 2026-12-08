@@ -1,5 +1,12 @@
 # Cloudflare migration
 
+> **Security notice:** this GitHub repository is public. Never put API keys, bot tokens,
+> OAuth refresh tokens, Cloudflare credentials, or other secrets in source files,
+> workflow YAML, commits, issues, pull requests, or artifacts — even temporarily.
+> Deleting a value later does not remove it from Git history. Use GitHub Actions
+> Secrets for CI inputs and Cloudflare Worker Secrets for runtime credentials.
+> If a credential was ever committed or exposed in logs, revoke and rotate it.
+
 This branch is an isolated migration. The live Vercel deployment remains
 untouched until the full migration is tested and an explicit production switch
 is approved.
