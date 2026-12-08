@@ -309,11 +309,22 @@ async function genreMusic(accessToken, query) {
 
 export async function handleSpotifyCommand(text) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3600);
+  const timer = setTimeout(() => controller.abort(), 10000);
   return spotifyRequestContext.run({ signal: controller.signal }, async () => {
   try {
     const accessToken = await getAccessToken();
+
     const value = String(text || "").trim();
+    if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль|\\/music_profile)$/i.test(value)) {
+      return renderMusicProfile(await getMusicProfile(accessToken));
+    }
+    if (/^(?:\\/music_recommend|персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value)) {
+      return await personalizedMusic(accessToken);
+    }
+    const similarMatch = value.match(/^(?:\\/similar\\s*|похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|в стиле\\s*)(.+)$/i);
+    if (similarMatch) return await similarMusic(accessToken, similarMatch[1]);
+    const genreMatch = value.match(/^(?:\\/genre\\s*|жанр\\s*|подборка по жанру\\s*|музыка для настроения\\s*|настроение\\s*)(.+)$/i);
+    if (genreMatch) return await genreMusic(accessToken, genreMatch[1]);
 
     if (/^что играет сейчас/i.test(value)) {
       const { response, data } = await spotifyRequest("/me/player/currently-playing", accessToken);
