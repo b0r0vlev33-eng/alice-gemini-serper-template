@@ -1,4 +1,5 @@
 import { getJson, putJson } from "./d1-store.js";
+import { handleSpotifyCommand } from "./spotify-handler.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
 
@@ -267,8 +268,9 @@ function renderRockAgenda(items) {
 }
 
 async function handleCommand(command, chatId, originalText = "", env = {}) {
-  if (command === "spotify" || command === "spotify-connect") {
-    return "Управление Spotify временно переносится на новую платформу. Старое подключение продолжает работать в действующем боте; здесь оно появится после отдельной проверки.";
+  if (command === "spotify") return handleSpotifyCommand(originalText, chatId, env);
+  if (command === "spotify-connect") {
+    return "Подключение Spotify уже настроено в действующем боте. Перенос повторной OAuth-авторизации будет выполнен отдельно; действующий аккаунт и рабочий бот не затрагиваются.";
   }
   if (command === "recommend") return renderRecommendations("all", chatId, env.DB);
   if (command === "film") return renderRecommendations("film", chatId, env.DB);
