@@ -35,7 +35,7 @@ function getMoscowDate() {
 }
 
 function buildDigest(items) {
-  const heading = \`<b>METAL RELEASE RADAR</b> · \${escapeHtml(getMoscowDate())}\nСвежие публикации о тяжёлой музыке за последние 7 дней. Анонсы и обзоры не означают, что альбом уже вышел.\n\`;
+  const heading = `<b>METAL RELEASE RADAR</b> · ${escapeHtml(getMoscowDate())}\nСвежие публикации о тяжёлой музыке за последние 7 дней. Анонсы и обзоры не означают, что альбом уже вышел.\n`;
   if (!items.length) {
     return heading + "\nЗа последнюю неделю в бесплатных RSS-источниках не нашлось свежих публикаций. Следующий обзор придёт в пятницу.";
   }
@@ -46,8 +46,8 @@ function buildDigest(items) {
     const source = escapeHtml(item.source || "Источник");
     const link = String(item.link || "");
     const safeLink = /^https:\/\//i.test(link) ? link : "";
-    const date = item.date ? \` · \${escapeHtml(new Date(item.date).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }))}\` : "";
-    return \`\${index + 1}. <b>\${title}</b>\${date}\nИсточник: \${source}\n\${snippet}\n\${safeLink ? \`<a href="\${escapeHtml(safeLink)}">Открыть публикацию</a>\` : ""}\`;
+    const date = item.date ? ` · ${escapeHtml(new Date(item.date).toLocaleDateString("ru-RU", { timeZone: "Europe/Moscow" }))}` : "";
+    return `${index + 1}. <b>${title}</b>${date}\nИсточник: ${source}\n${snippet}\n${safeLink ? `<a href="${escapeHtml(safeLink)}">Открыть публикацию</a>` : ""}`;
   });
   return (heading + "\n" + blocks.join("\n\n")).slice(0, 3900);
 }
@@ -63,7 +63,7 @@ async function handler(req, res, env = {}) {
     return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
   }
   const authorization = req.headers?.authorization || "";
-  if (authorization !== \`Bearer \${expectedSecret}\`) {
+  if (authorization !== `Bearer ${expectedSecret}`) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
 
@@ -84,7 +84,7 @@ async function handler(req, res, env = {}) {
     });
     const message = buildDigest(items);
     const telegram = await fetchJson(
-      \`https://api.telegram.org/bot\${botToken}/sendMessage\`,
+      `https://api.telegram.org/bot${botToken}/sendMessage`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
