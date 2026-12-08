@@ -76,7 +76,7 @@ function normalizeTitle(value) {
 
 async function loadRecommendationState(chatId) {
   const pathname = "recommendations/chat-" + String(chatId) + ".json";
-  const blob = await get(pathname, { access: "private" });
+  const blob = await get(pathname, { access: "private", useCache: false });
   if (!blob) return { recentIds: ["712745", "5121669"] };
   const raw = await new Response(blob.stream).text();
   const parsed = JSON.parse(raw);
