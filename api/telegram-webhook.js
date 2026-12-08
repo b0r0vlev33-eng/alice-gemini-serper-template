@@ -120,7 +120,25 @@ async function getRecommendations(kind = "all", chatId) {
   let items;
   if (kind === "film") items = pick("film", 5);
   else if (kind === "series") items = pick("series", 5);
-  else items = [...pick("film", 4), ...pick("series", 1)];
+  else {
+    const films = pick("film", 4);
+    const series = pick("series", 1);
+    items = [...films, ...series];
+    // Always return up to five suggestions when one category has fewer
+    // fresh candidates; fill the remaining slots from the other category.
+    if (items.length < 5) {
+      const filmIds = new Set(films.map(item => String(item.kinopoiskId)));
+      const seriesIds = new Set(series.map(item => String(item.kinopoiskId)));
+      const extraFilms = unseen.filter(item => item.type === "film" &&
+        !recent.has(String(item.kinopoiskId)) && !filmIds.has(String(item.kinopoiskId)));
+      const extraSeries = unseen.filter(item => item.type === "series" &&
+        !recent.has(String(item.kinopoiskId)) && !seriesIds.has(String(item.kinopoiskId)));
+      const fill = films.length < 4 ? extraFilms : extraSeries;
+      const alternate = films.length < 4 ? extraSeries : extraFilms;
+      items.push(...fill.slice(0, 5 - items.length));
+      if (items.length < 5) items.push(...alternate.slice(0, 5 - items.length));
+    }
+  }
   if (!items.length) return { items: [], unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
   const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))];
   await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() });
