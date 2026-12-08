@@ -570,7 +570,11 @@ async function handler(req, res, env = {}) {
   }
   try {
     const reply = await handleCommand(command, chatId, text, env);
-    const sent = await sendTelegram(botToken, chatId, typeof reply === "string" ? reply : reply.text);
+    const telegramPayload = typeof reply === "string" ? reply : {
+      text: reply.text,
+      ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
+    };
+    const sent = await sendTelegram(botToken, chatId, telegramPayload);
     if (sent && typeof reply?.afterSend === "function") {
       try {
         await reply.afterSend();
