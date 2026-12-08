@@ -168,3 +168,41 @@ test("Spotify OAuth state round-trip succeeds with a mocked token exchange", asy
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Telegram /news returns current-day headlines across world, Russia and Rostov feeds", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentMessage = "";
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("api.telegram.org")) {
+      const payload = JSON.parse(options.body || "{}");
+      sentMessage = payload.text || "";
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Тестовая новость дня</title><link>https://news.example/story</link><description>Краткое описание новости.</description><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+
+  try {
+    const secret = "news-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": signature
+      },
+      body: JSON.stringify({
+        message: { chat: { id: 123, type: "private" }, text: "/news" }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-bot-token" });
+
+    assert.equal(response.status, 200);
+    assert.match(sentMessage, /Новости сегодня/);
+    assert.match(sentMessage, /Тестовая новость дня/);
+    assert.match(sentMessage, /Открыть источник/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
