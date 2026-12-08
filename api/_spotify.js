@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { get, put } from "@vercel/blob";
 
 const spotifyRequestContext = new AsyncLocalStorage();
 
@@ -300,6 +301,33 @@ function uniqueTracks(items) {
   const ids=new Set();
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
+async function loadMusicRecommendationState(chatId) {
+  if (!chatId) return { recentTrackIds: [] };
+  const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
+  try {
+    const blob = await get(pathname, { access: "private", useCache: false });
+    if (!blob) return { recentTrackIds: [] };
+    const parsed = JSON.parse(await new Response(blob.stream).text());
+    return { recentTrackIds: Array.isArray(parsed.recentTrackIds) ? parsed.recentTrackIds.map(String) : [] };
+  } catch (error) {
+    console.warn("Music recommendation history unavailable:", error?.name || "Error");
+    return { recentTrackIds: [] };
+  }
+}
+async function saveMusicRecommendationState(chatId, state) {
+  if (!chatId) return;
+  const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
+  try {
+    await put(pathname, JSON.stringify(state), {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: "application/json"
+    });
+  } catch (error) {
+    console.warn("Music recommendation history could not be saved:", error?.name || "Error");
+  }
+}
 function normalizeGenre(value) {
   return String(value || "").toLocaleLowerCase("en").replace(/[_-]+/g, " ")
     .replace(/[^a-z0-9а-яё ]/gi, " ").replace(/\s+/g, " ").trim();
@@ -403,9 +431,11 @@ async function renderTrackList(accessToken, title, tracks, note="") {
     return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\nАльбом: '+escapeTelegram(album)+'\nЖанры: '+escapeTelegram(genres)+'\n'+escapeTelegram(sourceLine)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+trackUrl+'">Открыть трек</a>'+(albumUrl?' · <a href="'+albumUrl+'">Открыть альбом</a>':'');
   }).join("\n\n");
 }
-async function personalizedMusic(accessToken) {
+async function personalizedMusic(accessToken, chatId) {
   const p = await getMusicProfile(accessToken);
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const state = await loadMusicRecommendationState(chatId);
+  const previouslySuggested = new Set(state.recentTrackIds);
   const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
   const libraryGenres = (p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
@@ -433,10 +463,10 @@ async function personalizedMusic(accessToken) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
   }
 
-  const genreBatches = await Promise.all(libraryGenres.slice(0, 5).map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 20).catch(() => [])));
+  const genreBatches = await Promise.all(libraryGenres.slice(0, 5).map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => [])));
   const batches = await Promise.all(candidates.slice(0, 16).map(async name => {
     try {
-      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 10);
+      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 50);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     } catch { return []; }
   }));
@@ -447,7 +477,7 @@ async function personalizedMusic(accessToken) {
   const usedArtistNames = new Set();
   const picks = [];
   for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
-    if (excluded.has(track.id)) continue;
+    if (excluded.has(track.id) || previouslySuggested.has(track.id)) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
     if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
@@ -456,12 +486,16 @@ async function personalizedMusic(accessToken) {
     if (picks.length >= 8) break;
   }
 
-  return renderTrackList(
-    accessToken,
-    "Персональная подборка по твоему профилю",
-    picks,
-    "Подборка учитывает топ Spotify и артистов из твоей медиатеки (сохранённые треки и альбомы); прослушанное и все знакомые исполнители исключены."
-  );
+  if (picks.length) {
+    const nextIds = [...state.recentTrackIds, ...picks.map(track => String(track.id))].slice(-2000);
+    await saveMusicRecommendationState(chatId, { recentTrackIds: nextIds, updatedAt: new Date().toISOString() });
+  }
+  if (!picks.length) {
+    return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
+  }
+  const note = "Подборка учитывает топ Spotify и артистов из твоей медиатеки. Прослушанные, сохранённые и ранее предложенные треки исключены." +
+    (picks.length < 8 ? "\\nНашлось только " + picks.length + " новых подходящих треков. Для большего выбора нужно расширить жанровые рамки." : "");
+  return renderTrackList(accessToken, "Персональная подборка по твоему профилю", picks, note);
 }
 async function similarMusic(accessToken, query) {
   const q=String(query||"").trim();
@@ -487,7 +521,7 @@ async function genreMusic(accessToken, query) {
   return renderTrackList(accessToken, "Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.");
 }
 
-export async function handleSpotifyCommand(text) {
+export async function handleSpotifyCommand(text, chatId) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   return spotifyRequestContext.run({ signal: controller.signal }, async () => {
@@ -499,7 +533,10 @@ export async function handleSpotifyCommand(text) {
       return renderMusicProfile(await getMusicProfile(accessToken));
     }
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
-      return await personalizedMusic(accessToken);
+      return await personalizedMusic(accessToken, chatId);
+    }
+    if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
+      return await personalizedMusic(accessToken, chatId);
     }
     const lowerValue = value.toLocaleLowerCase("ru");
     const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
