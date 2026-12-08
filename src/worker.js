@@ -1,5 +1,7 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook } from "./telegram-handler.js";
+import { handleDailyMetalTrends } from "./daily-metal-trends.js";
+import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -11,6 +13,14 @@ import { handleTelegramWebhook } from "./telegram-handler.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/daily-metal-trends") {
+      return handleDailyMetalTrends(request, env);
+    }
+
+    if (url.pathname === "/api/weekly-metal-digest") {
+      return handleWeeklyMetalDigest(request, env);
+    }
 
     if (url.pathname === "/api/telegram-webhook") {
       return handleTelegramWebhook(request, env);
@@ -84,11 +94,32 @@ export default {
     );
   },
 
-  async scheduled(controller) {
-    // Scheduled jobs will be ported individually and tested before activation.
-    console.log("Scheduled trigger received", {
-      cron: controller.cron,
-      scheduledTime: controller.scheduledTime,
-    });
+  async scheduled(controller, env, ctx) {
+    const run = async () => {
+      const isDaily = controller.cron === "0 4 * * *";
+      const isWeekly = controller.cron === "0 16 * * 5";
+      if (!isDaily && !isWeekly) {
+        console.warn("Unknown scheduled trigger", controller.cron);
+        return;
+      }
+
+      const path = isDaily ? "/api/daily-metal-trends" : "/api/weekly-metal-digest";
+      const request = new Request("https://worker.internal" + path, {
+        method: "POST",
+        headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
+      });
+      const response = isDaily
+        ? await handleDailyMetalTrends(request, env)
+        : await handleWeeklyMetalDigest(request, env);
+      const body = await response.text();
+      if (!response.ok) {
+        console.error("Scheduled digest failed", { cron: controller.cron, status: response.status, body });
+        return;
+      }
+      console.log("Scheduled digest completed", { cron: controller.cron, result: body });
+    };
+
+    if (ctx?.waitUntil) ctx.waitUntil(run());
+    else await run();
   },
 };
