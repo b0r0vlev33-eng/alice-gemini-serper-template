@@ -256,9 +256,13 @@ function renderMusicProfile(profile) {
   return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>Топ треков</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
 async function searchSpotifyTracks(accessToken, query, limit=20) {
-  const params = new URLSearchParams({q:query,type:"track",limit:String(limit),market:"from_token"});
+  const params = new URLSearchParams({q:query,type:"track",limit:String(limit)});
   const {response,data}=await spotifyRequest("/search?"+params,accessToken);
-  if(!response.ok) throw new Error("Не удалось выполнить поиск в каталоге Spotify.");
+  if(!response.ok) {
+    const message = String(data?.error?.message || data?.error || "unknown").slice(0,120);
+    console.warn("Spotify catalog search failed:", response.status, message);
+    throw new Error("Не удалось выполнить поиск в каталоге Spotify.");
+  }
   return (data.tracks?.items||[]).filter(x=>x?.id);
 }
 function uniqueTracks(items) {
@@ -275,13 +279,36 @@ function renderTrackList(title, tracks, note="") {
 }
 async function personalizedMusic(accessToken) {
   const p=await getMusicProfile(accessToken);
-  const queries=p.genres.slice(0,3).map(g=>'genre:"'+g+'"');
-  if(!queries.length&&p.artists[0])queries.push('artist:"'+p.artists[0].name+'"');
-  if(!queries.length)return "Пока недостаточно данных Spotify для персональной подборки. Послушай музыку и попробуй позже.";
-  const batches=await Promise.all(queries.map(q=>searchSpotifyTracks(accessToken,q,20).catch(()=>[])));
-  const excluded=new Set([...p.tracks,...p.recent].map(t=>t.id));
-  const picks=uniqueTracks(batches.flat()).filter(t=>!excluded.has(t.id)).slice(0,8);
-  return renderTrackList("Персональная подборка по твоему профилю",picks,"Подборка по твоим топ-исполнителям и жанрам Spotify.");
+  // Genre metadata is often empty for newer Spotify Web API apps.
+  // Use broad plain-text catalog searches inferred from the user's top artists instead.
+  const inferredQueries = ["metalcore", "modern metal", "alternative metal", "post-hardcore", "deathcore"];
+  const genreQueries = p.genres.slice(0,3).map(g => 'genre:"' + g + '"');
+  const queries = [...genreQueries, ...inferredQueries].slice(0,6);
+  if (!queries.length && p.artists[0]) queries.push(p.artists[0].name);
+  const batches = await Promise.all(queries.map(async q => {
+    try {
+      const strict = await searchSpotifyTracks(accessToken, q.startsWith('genre:') ? q : q, 20);
+      if (strict.length) return strict;
+      return q.startsWith('genre:') ? await searchSpotifyTracks(accessToken, q.replace(/^genre:"|"$|/g, ""), 20) : [];
+    } catch (error) {
+      if (q.startsWith('genre:')) {
+        try { return await searchSpotifyTracks(accessToken, q.replace(/^genre:"|"$|/g, ""), 20); } catch {}
+      }
+      return [];
+    }
+  }));
+  const excluded = new Set([...p.tracks, ...p.recent].map(t => t.id));
+  const familiarArtists = new Set(p.artists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  let picks = uniqueTracks(batches.flat()).filter(t =>
+    !excluded.has(t.id) &&
+    !(t.artists || []).some(a => familiarArtists.has(String(a.name || "").toLocaleLowerCase("ru")))
+  ).slice(0,8);
+  if (!picks.length) {
+    const fallbackQueries = p.artists.slice(0,5).map(a => a.name).filter(Boolean);
+    const fallback = await Promise.all(fallbackQueries.map(q => searchSpotifyTracks(accessToken,q,10).catch(()=>[])));
+    picks = uniqueTracks(fallback.flat()).filter(t => !excluded.has(t.id)).slice(0,8);
+  }
+  return renderTrackList("Персональная подборка по твоему профилю",picks,"Подборка по стилям твоих топ-исполнителей; уже прослушанные треки исключены.");
 }
 async function similarMusic(accessToken, query) {
   const q=String(query||"").trim();
@@ -321,7 +348,7 @@ export async function handleSpotifyCommand(text) {
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken);
     }
-    const similarMatch = value.match(/^(?:похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|в стиле\\s*)(.+)$/i) || (value.toLowerCase().startsWith("/similar ") ? [value, value.slice(9).trim()] : null);
+    const similarMatch = value.match(/^(?:похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|в стиле\\s**)(.+)$/i) || (value.toLowerCase().startsWith("/similar ") ? [value, value.slice(9).trim()] : null);
     if (similarMatch) return await similarMusic(accessToken, similarMatch[1]);
     const genreMatch = value.match(/^(?:жанр\\s*|подборка по жанру\\s*|музыка для настроения\\s*|настроение\\s*)(.+)$/i) || (value.toLowerCase().startsWith("/genre ") ? [value, value.slice(7).trim()] : null);
     if (genreMatch) return await genreMusic(accessToken, genreMatch[1]);
