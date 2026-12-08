@@ -12,6 +12,14 @@ function isRelevantMetalNews(item) {
   return /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer|iron maiden|judas priest|slayer|megadeth|anthrax|pantera|tool|opeth|sepultura|nightwish|rammstein|ghost|behemoth|amon amarth|arch enemy|parkway drive|bring me the horizon|system of a down|korn|deftones|dream theater|mastodon|sabaton|within temptation)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
 }
 
+function isRelevantRockEvent(item) {
+  const text = (String(item.title || "") + " " + String(item.snippet || "")).toLocaleLowerCase("ru");
+  const isRock = /\b(?:rock|metal|punk|indie rock|alternative rock)\b|рок|метал|панк|альтернативн(?:ый|ого)\s+рок/iu.test(text);
+  const isConcert = /концерт|выступ|тур\b|фестивал|афиш|билет|concert|tour|live show/iu.test(text);
+  const isRostov = /ростов(?:-на-дону|е|а|ский|скую|ской)?\b/iu.test(text);
+  return isRock && isConcert && isRostov;
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
 }
@@ -70,7 +78,7 @@ async function handleCommand(command) {
       '\n\n<b>Каталог VoKino.pro</b>\n<a href="https://web.vokino.pro">Открыть VoKino</a> · каталог сервиса требует входа. Пока нет подтверждённого публичного RSS/API каталога, поэтому новости кино не выдаются за новые поступления на VoKino.';
   }
   if (command === "rock") {
-    const items = await fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 50 });
+    const items = (await fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 80 })).filter(isRelevantRockEvent);
     return "<b>Рок-афиша Ростова-на-Дону</b>\nАнонсы, опубликованные за последние 30 дней; даты концертов могут быть в будущем.\n\n" +
       (items.length ? renderItems(items, 10) : "Пока не удалось найти подтверждённые анонсы в подключённых открытых источниках.") +
       '\n\n<a href="https://61rostov.ru/afisha/koncerty/rok">Открыть полную рок-афишу 61Ростов</a>';
@@ -90,8 +98,21 @@ async function handleCommand(command) {
     return section("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
   }
   if (command === "all") {
-    const results = await Promise.all([handleCommand("music"), handleCommand("cinema"), handleCommand("rock"), handleCommand("top")]);
-    return results.join("\n\n").slice(0, 3900);
+    const [music, cinema, rock, world, russia, rostov] = await Promise.all([
+      loadToday("music", 100), loadToday("cinema", 100),
+      fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 80 }),
+      loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)
+    ]);
+    const metal = music.filter(isRelevantMetalNews);
+    const gigs = rock.filter(isRelevantRockEvent);
+    const combined = [...world, ...russia, ...rostov].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 4);
+    return [
+      "<b>Дайджест дня · " + escapeHtml(todayLabel()) + "</b>",
+      section("Тяжёлая музыка", metal, 2),
+      section("Кино и премьеры", cinema, 2),
+      section("Рок-афиша Ростова", gigs, 2),
+      section("Главные новости: мир, Россия, Ростов", combined, 4)
+    ].join("\n\n");
   }
   return "";
 }
