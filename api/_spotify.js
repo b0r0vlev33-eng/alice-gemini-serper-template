@@ -324,11 +324,13 @@ async function loadMusicRecommendationState(chatId) {
     const parsed = JSON.parse(await new Response(blob.stream).text());
     return {
       recentTrackIds: Array.isArray(parsed.recentTrackIds) ? parsed.recentTrackIds.map(String) : [],
-      recentTrackKeys: Array.isArray(parsed.recentTrackKeys) ? parsed.recentTrackKeys.map(String) : initialTrackKeys
+      recentTrackKeys: Array.isArray(parsed.recentTrackKeys) ? parsed.recentTrackKeys.map(String) : initialTrackKeys,
+      feedback: parsed.feedback && typeof parsed.feedback === "object" ? parsed.feedback : {},
+      trackMeta: parsed.trackMeta && typeof parsed.trackMeta === "object" ? parsed.trackMeta : {}
     };
   } catch (error) {
     console.warn("Music recommendation history unavailable:", error?.name || "Error");
-    return { recentTrackIds: [], recentTrackKeys: initialTrackKeys };
+    return { recentTrackIds: [], recentTrackKeys: initialTrackKeys, feedback: {}, trackMeta: {} };
   }
 }
 async function saveMusicRecommendationState(chatId, state) {
@@ -433,20 +435,36 @@ async function enrichTrackMetadata(accessToken, tracks) {
     return { ...track, genreInfo: await cache.get(key) };
   }));
 }
-async function renderTrackList(accessToken, title, tracks, note="") {
+async function renderTrackList(accessToken, title, tracks, note="", chatId) {
   if(!tracks.length)return "Не удалось найти подходящие треки в Spotify.";
   const enriched = await enrichTrackMetadata(accessToken, tracks);
-  return "<b>"+escapeTelegram(title)+"</b>\n"+escapeTelegram(note)+"\n\n"+enriched.map((t,i)=>{
+  const state = chatId ? await loadMusicRecommendationState(chatId) : null;
+  const keyboard = [];
+  const rendered = enriched.map((t,i)=>{
     const artists=(t.artists||[]).map(a=>a.name).join(", ");
+    const primaryArtist=(t.artists||[])[0]?.name || "Исполнитель не указан";
     const trackUrl=t.external_urls?.spotify||"https://open.spotify.com/track/"+t.id;
     const album=t.album?.name || "Альбом не указан";
     const albumUrl=t.album?.external_urls?.spotify;
     const year=String(t.album?.release_date||"").slice(0,4) || "год не указан";
     const genreInfo = t.genreInfo || { genres: [], sources: [], sourceCount: 0 };
-    const genres = genreInfo.genres.length ? genreInfo.genres.map(g => g.name + " (" + g.count + ")").join(", ") : "не удалось подтвердить по каталогам";
-    const sourceLine = genreInfo.sources.length ? "Сверка: " + genreInfo.sources.join(", ") : "Сверка: данные о жанре не найдены";
-    return (i+1)+". <b>"+escapeTelegram(t.name)+"</b> — "+escapeTelegram(artists)+'\nАльбом: '+escapeTelegram(album)+'\nЖанры: '+escapeTelegram(genres)+'\n'+escapeTelegram(sourceLine)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+trackUrl+'">Открыть трек</a>'+(albumUrl?' · <a href="'+albumUrl+'">Открыть альбом</a>':'');
-  }).join("\n\n");
+    const genres = genreInfo.genres.length ? genreInfo.genres.map(g => g.name + " (" + g.count + ")").join(", ") : "не подтверждены";
+    const sourceLine = genreInfo.sources.length ? genreInfo.sources.join(", ") : "нет данных";
+    const details = 'Альбом: '+escapeTelegram(album)+'\nЖанры: '+escapeTelegram(genres)+'\nИсточники: '+escapeTelegram(sourceLine)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+escapeTelegram(trackUrl)+'">Открыть трек</a>'+(albumUrl?' · <a href="'+escapeTelegram(albumUrl)+'">Альбом</a>':'');
+    if (chatId && t.id) {
+      keyboard.push([
+        { text: "👍 Нравится", callback_data: "mf:l:" + String(t.id) },
+        { text: "👎 Не нравится", callback_data: "mf:d:" + String(t.id) }
+      ]);
+      state.trackMeta[String(t.id)] = { name: t.name, artists, primaryArtist };
+    }
+    return (i+1)+". <b>"+escapeTelegram(primaryArtist)+" — "+escapeTelegram(t.name)+"</b>\n<tg-spoiler>"+details+"</tg-spoiler>";
+  });
+  if (chatId) {
+    await saveMusicRecommendationState(chatId, { ...state, trackMeta: state.trackMeta, updatedAt: new Date().toISOString() });
+  }
+  const message = "<b>"+escapeTelegram(title)+"</b>"+(note ? "\n"+escapeTelegram(note) : "")+"\n\n"+rendered.join("\n\n");
+  return chatId ? { text: message, reply_markup: { inline_keyboard: keyboard } } : message;
 }
 async function personalizedMusic(accessToken, chatId) {
   const p = await getMusicProfile(accessToken);
@@ -454,6 +472,10 @@ async function personalizedMusic(accessToken, chatId) {
   const state = await loadMusicRecommendationState(chatId);
   const previouslySuggested = new Set(state.recentTrackIds);
   const previouslySuggestedKeys = new Set(state.recentTrackKeys || []);
+  const feedback = state.feedback || {};
+  const dislikedTrackIds = new Set(Object.entries(feedback).filter(([,v]) => v?.vote === "dislike").map(([id]) => id));
+  const likedArtistNames = [...new Set(Object.values(feedback).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean))];
+  const dislikedArtistNames = new Set(Object.values(feedback).filter(v => v?.vote === "dislike").map(v => String(v.primaryArtist || "").toLocaleLowerCase("ru")));
   const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
   const libraryGenres = (p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
@@ -476,6 +498,9 @@ async function personalizedMusic(accessToken, chatId) {
       if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
     }
   }
+  for (const name of likedArtistNames) {
+    if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.unshift(name);
+  }
   const defaults = ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
   for (const name of defaults) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
@@ -495,8 +520,9 @@ async function personalizedMusic(accessToken, chatId) {
   const usedArtistNames = new Set();
   const picks = [];
   for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
-    if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track))) continue;
+    if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track)) || dislikedTrackIds.has(String(track.id))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
+    if (trackArtists.some(name => dislikedArtistNames.has(name.toLocaleLowerCase("ru")))) continue;
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
     if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
     for (const name of artistKeys) usedArtistNames.add(name);
@@ -507,16 +533,16 @@ async function personalizedMusic(accessToken, chatId) {
   if (picks.length) {
     const nextIds = [...state.recentTrackIds, ...picks.map(track => String(track.id))].slice(-2000);
     const nextKeys = [...(state.recentTrackKeys || []), ...picks.map(recommendationTrackKey)].slice(-2000);
-    await saveMusicRecommendationState(chatId, { recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() });
+    await saveMusicRecommendationState(chatId, { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() });
   }
   if (!picks.length) {
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
   }
   const note = "Подборка учитывает топ Spotify и артистов из твоей медиатеки. Прослушанные, сохранённые и ранее предложенные треки исключены." +
     (picks.length < 8 ? "\\nНашлось только " + picks.length + " новых подходящих треков. Для большего выбора нужно расширить жанровые рамки." : "");
-  return renderTrackList(accessToken, "Персональная подборка по твоему профилю", picks, note);
+  return renderTrackList(accessToken, "Персональная подборка", picks, note, chatId);
 }
-async function similarMusic(accessToken, query) {
+async function similarMusic(accessToken, query, chatId) {
   const q=String(query||"").trim();
   if(!q)return "Укажи исполнителя или трек: «Похожее на Gojira».";
   const ap=new URLSearchParams({q,type:"artist",limit:"5"});
@@ -530,14 +556,14 @@ async function similarMusic(accessToken, query) {
   const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
   const picks=uniqueTracks(batches.flat()).filter(x=>(x.artists||[]).every(y=>!names.has(y.name.toLowerCase()))).slice(0,8);
-  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify; не официальный Similar Artists алгоритм.");
+  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId);
 }
-async function genreMusic(accessToken, query) {
+async function genreMusic(accessToken, query, chatId) {
   const q=String(query||"").trim();
   if(!q)return "Укажи жанр или настроение: «Жанр progressive metal».";
   let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',20).catch(()=>[]);
   if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,20);
-  return renderTrackList(accessToken, "Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.");
+  return renderTrackList(accessToken, "Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.",chatId);
 }
 
 export async function handleSpotifyCommand(text, chatId) {
@@ -561,11 +587,11 @@ export async function handleSpotifyCommand(text, chatId) {
     const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
     const similarPrefix = similarPrefixes.find(prefix => lowerValue.startsWith(prefix));
     const similarMatch = similarPrefix ? value.slice(similarPrefix.length).trim() : (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
-    if (similarMatch) return await similarMusic(accessToken, similarMatch);
+    if (similarMatch) return await similarMusic(accessToken, similarMatch, chatId);
     const genrePrefixes = ["подборка по жанру", "музыка для настроения", "настроение", "жанр"];
     const genrePrefix = genrePrefixes.find(prefix => lowerValue.startsWith(prefix));
     const genreMatch = genrePrefix ? value.slice(genrePrefix.length).trim() : (lowerValue.startsWith("/genre ") ? value.slice(7).trim() : "");
-    if (genreMatch) return await genreMusic(accessToken, genreMatch);
+    if (genreMatch) return await genreMusic(accessToken, genreMatch, chatId);
 
     if (/^что играет сейчас/i.test(value)) {
       const { response, data } = await spotifyRequest("/me/player/currently-playing", accessToken);
