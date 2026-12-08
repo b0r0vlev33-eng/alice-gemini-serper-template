@@ -215,6 +215,10 @@ function renderRockAgenda(items) {
 }
 
 async function handleCommand(command, chatId) {
+  if (command === "spotify-connect") {
+    const authUrl = "https://alice-gemini-serper-template-3lmi.vercel.app/api/spotify-auth?chat_id=" + encodeURIComponent(String(chatId));
+    return '<b>Подключение Spotify</b>\\nНажми ссылку ниже и разреши доступ к музыкальному профилю. Бот сможет читать топ треков и исполнителей, недавние прослушивания и сохранённую музыку.\\n\\n<a href="' + authUrl + '">Подключить Spotify</a>';
+  }
   if (command === "recommend") return renderRecommendations("all", chatId);
   if (command === "film") return renderRecommendations("film", chatId);
   if (command === "series") return renderRecommendations("series", chatId);
@@ -298,6 +302,7 @@ export default async function handler(req, res) {
   else if (/^(?:всё|все новости|полный дайджест|дайджест)(?:[.!?\s]|$)/i.test(normalized)) command = "all";
   else if (/^(?:\/(?:recommend|what-to-watch)|что посмотреть|посоветуй фильм и сериал|рекомендации|рекомендации на вечер)(?:[.!?\s]|$)/i.test(normalized)) command = "recommend";
   else if (/^(?:\/film|фильм на вечер|посоветуй фильм|подбери фильм|фильм)(?:[.!?\s]|$)/i.test(normalized)) command = "film";
+  else if (/^(?:подключить spotify|spotify подключить|\\/spotify)(?:[.!?\\s]|$)/i.test(normalized)) command = "spotify-connect";
   else if (/^(?:\/series|посоветуй сериал|подбери сериал|сериал)(?:[.!?\s]|$)/i.test(normalized)) command = "series";
 
   if (!command) {
