@@ -289,10 +289,10 @@ async function personalizedMusic(accessToken) {
     try {
       const strict = await searchSpotifyTracks(accessToken, q.startsWith('genre:') ? q : q, 20);
       if (strict.length) return strict;
-      return q.startsWith('genre:') ? await searchSpotifyTracks(accessToken, q.replace(/^genre:"|"$|/g, ""), 20) : [];
+      return q.startsWith('genre:') ? await searchSpotifyTracks(accessToken, q.slice(7, -1), 20) : [];
     } catch (error) {
       if (q.startsWith('genre:')) {
-        try { return await searchSpotifyTracks(accessToken, q.replace(/^genre:"|"$|/g, ""), 20); } catch {}
+        try { return await searchSpotifyTracks(accessToken, q.slice(7, -1), 20); } catch {}
       }
       return [];
     }
@@ -348,9 +348,9 @@ export async function handleSpotifyCommand(text) {
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken);
     }
-    const similarMatch = value.match(/^(?:похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|похожее на\\s*|похоже на\\s*|музыка похожая на\\s*|найди похожее на\\s*|в стиле\\s**)(.+)$/i) || (value.toLowerCase().startsWith("/similar ") ? [value, value.slice(9).trim()] : null);
+    const similarMatch = value.match(/^(?:похожее на\s*|похоже на\s*|музыка похожая на\s*|найди похожее на\s*|похожее на\s*|похоже на\s*|музыка похожая на\s*|найди похожее на\s*|в стиле\s**)(.+)$/i) || (value.toLowerCase().startsWith("/similar ") ? [value, value.slice(9).trim()] : null);
     if (similarMatch) return await similarMusic(accessToken, similarMatch[1]);
-    const genreMatch = value.match(/^(?:жанр\\s*|подборка по жанру\\s*|музыка для настроения\\s*|настроение\\s*)(.+)$/i) || (value.toLowerCase().startsWith("/genre ") ? [value, value.slice(7).trim()] : null);
+    const genreMatch = value.match(/^(?:жанр\s*|подборка по жанру\s*|музыка для настроения\s*|настроение\s*)(.+)$/i) || (value.toLowerCase().startsWith("/genre ") ? [value, value.slice(7).trim()] : null);
     if (genreMatch) return await genreMusic(accessToken, genreMatch[1]);
 
     if (/^что играет сейчас/i.test(value)) {
