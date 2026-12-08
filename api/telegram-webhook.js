@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { fetchDigestCategory } from "./_rss.js";
 
 const TIME_ZONE = "Europe/Moscow";
@@ -70,7 +71,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false });
   }
 
-  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const cronSecret = process.env.CRON_SECRET;
+  const expectedSecret = cronSecret ? createHash("sha256").update(cronSecret).digest("hex") : "";
   const receivedSecret = req.headers["x-telegram-bot-api-secret-token"];
   if (!expectedSecret || receivedSecret !== expectedSecret) {
     return res.status(401).json({ ok: false });
