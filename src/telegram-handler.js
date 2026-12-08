@@ -160,16 +160,135 @@ function getUnseenRecommendations() {
   );
 }
 
-async function getRecommendations(kind = "all", chatId, db) {
-  const unseen = getUnseenRecommendations();
+function recommendationKey(item) {
+  return String(item.recommendationId || item.kinopoiskId || item.id || "");
+}
+
+function watchedTitleKeys() {
+  return new Set(VIEWING_HISTORY.flatMap(item => [
+    normalizeTitle(item.title) + "|" + String(item.year || ""),
+    normalizeTitle(item.originalTitle) + "|" + String(item.year || "")
+  ]).filter(Boolean));
+}
+
+function isWatchedDynamic(item, watchedKeys) {
+  const year = String(item.year || "");
+  return [
+    normalizeTitle(item.title) + "|" + year,
+    normalizeTitle(item.originalTitle) + "|" + year
+  ].some(key => watchedKeys.has(key));
+}
+
+async function getTmdbPage(kind, page, env, db) {
+  const cacheKey = "cinema/tmdb-cache/" + kind + "/" + page + ".json";
+  const cached = await getJson(db, cacheKey, null).catch(() => null);
+  if (cached?.expiresAt && cached.expiresAt > Date.now() && Array.isArray(cached.results)) {
+    return cached.results;
+  }
+
+  const params = new URLSearchParams({
+    api_key: env.TMDB_API_KEY,
+    language: "ru-RU",
+    sort_by: "vote_average.desc",
+    "vote_average.gte": "6.5",
+    "vote_average.lte": "7.8",
+    "vote_count.gte": "100",
+    include_adult: "false",
+    page: String(page)
+  });
+  const isFilm = kind === "film";
+  params.set("with_genres", isFilm ? "53|80|9648|27" : "80|9648|53|18");
+  params.set("without_genres", isFilm ? "14,16,10751,878" : "10765,16,10762,10751");
+  if (!isFilm) params.set("first_air_date.gte", "1990-01-01");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch("https://api.themoviedb.org/3/discover/" + (isFilm ? "movie" : "tv") + "?" + params, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("TMDB HTTP " + response.status);
+    const data = await response.json();
+    const results = Array.isArray(data.results) ? data.results : [];
+    await putJson(db, cacheKey, {
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      results
+    });
+    return results;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
+  if (!env.TMDB_API_KEY) return [];
+  const types = kind === "film" ? ["film"] : kind === "series" ? ["series"] : ["film", "series"];
+  const watchedKeys = watchedTitleKeys();
+  const groups = await Promise.all(types.map(async type => {
+    const pagesData = await Promise.all(pages.map(page => getTmdbPage(type, page, env, db).catch(error => {
+      console.warn("TMDB catalogue page unavailable:", type, page, error?.name || "Error");
+      return [];
+    })));
+    return pagesData.flat().map(item => {
+      const isFilm = type === "film";
+      const title = String(isFilm ? item.title || "" : item.name || "");
+      const originalTitle = String(isFilm ? item.original_title || "" : item.original_name || "");
+      const date = String(isFilm ? item.release_date || "" : item.first_air_date || "");
+      const year = date.slice(0, 4);
+      const id = String(item.id || "");
+      return {
+        recommendationId: "tmdb:" + type + ":" + id,
+        tmdbId: id,
+        tmdbUrl: "https://www.themoviedb.org/" + (isFilm ? "movie/" : "tv/") + id,
+        id: null,
+        title,
+        originalTitle,
+        year: year || "—",
+        type,
+        tmdbRating: Number(item.vote_average || 0),
+        ratingSource: "TMDB",
+        description: String(item.overview || "Описание пока отсутствует."),
+        why: "Подборка по жанрам детектив, триллер и криминал; фэнтези и фантастика исключены."
+      };
+    }).filter(item =>
+      item.tmdbId && item.title && item.tmdbRating >= 6.5 &&
+      !isWatchedDynamic(item, watchedKeys)
+    );
+  }));
+  const unique = new Map();
+  for (const item of groups.flat()) {
+    if (!unique.has(item.recommendationId)) unique.set(item.recommendationId, item);
+  }
+  return [...unique.values()];
+}
+
+async function getRecommendations(kind = "all", chatId, db, env = {}) {
+  const staticUnseen = getUnseenRecommendations();
   const state = await loadRecommendationState(chatId, db);
   const recent = new Set(state.recentIds);
-  const pick = (type, count) => {
-    const pool = unseen.filter(item => item.type === type);
-    return pool
-      .filter(item => !recent.has(String(item.kinopoiskId)))
-      .slice(0, count);
-  };
+  const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
+  const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
+  const staticFilms = staticUnseen.filter(item => item.type === "film" && !recent.has(recommendationKey(item))).length;
+  const staticSeries = staticUnseen.filter(item => item.type === "series" && !recent.has(recommendationKey(item))).length;
+
+  let catalogue = staticUnseen;
+  if (env.TMDB_API_KEY && (staticFilms < requestedFilmCount || staticSeries < requestedSeriesCount)) {
+    let dynamic = await getTmdbRecommendations(kind, env, db, [1, 2, 3]);
+    const initial = [...catalogue, ...dynamic];
+    const filmAvailable = initial.filter(item => item.type === "film" && !recent.has(recommendationKey(item))).length;
+    const seriesAvailable = initial.filter(item => item.type === "series" && !recent.has(recommendationKey(item))).length;
+    if (filmAvailable < requestedFilmCount || seriesAvailable < requestedSeriesCount) {
+      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [4, 5, 6]));
+    }
+    catalogue = [...catalogue, ...dynamic];
+  }
+
+  const uniqueCatalogue = [...new Map(catalogue.map(item => [recommendationKey(item), item])).values()];
+  const pick = (type, count) => uniqueCatalogue
+    .filter(item => item.type === type && !recent.has(recommendationKey(item)))
+    .slice(0, count);
+
   let items;
   if (kind === "film") items = pick("film", 5);
   else if (kind === "series") items = pick("series", 5);
@@ -177,46 +296,54 @@ async function getRecommendations(kind = "all", chatId, db) {
     const films = pick("film", 4);
     const series = pick("series", 1);
     items = [...films, ...series];
-    // Always return up to five suggestions when one category has fewer
-    // fresh candidates; fill the remaining slots from the other category.
     if (items.length < 5) {
-      const filmIds = new Set(films.map(item => String(item.kinopoiskId)));
-      const seriesIds = new Set(series.map(item => String(item.kinopoiskId)));
-      const extraFilms = unseen.filter(item => item.type === "film" &&
-        !recent.has(String(item.kinopoiskId)) && !filmIds.has(String(item.kinopoiskId)));
-      const extraSeries = unseen.filter(item => item.type === "series" &&
-        !recent.has(String(item.kinopoiskId)) && !seriesIds.has(String(item.kinopoiskId)));
-      const fill = films.length < 4 ? extraFilms : extraSeries;
-      const alternate = films.length < 4 ? extraSeries : extraFilms;
+      const selected = new Set(items.map(recommendationKey));
+      const fill = uniqueCatalogue.filter(item => !recent.has(recommendationKey(item)) && !selected.has(recommendationKey(item)));
       items.push(...fill.slice(0, 5 - items.length));
-      if (items.length < 5) items.push(...alternate.slice(0, 5 - items.length));
     }
   }
-  if (!items.length) return { items: [], unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
-  const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))];
+
+  const remaining = uniqueCatalogue.filter(item => !recent.has(recommendationKey(item)));
+  if (!items.length) return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
+  const nextRecent = [...state.recentIds, ...items.map(recommendationKey)].slice(-2000);
   await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() }, db);
   const nextRecentSet = new Set(nextRecent);
-  return { items, unseenCount: unseen.length, remainingCount: unseen.filter(item => !nextRecentSet.has(String(item.kinopoiskId))).length };
+  return {
+    items,
+    unseenCount: uniqueCatalogue.length,
+    remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item))).length
+  };
 }
 
-async function renderRecommendations(kind = "all", chatId, db) {
-  const result = await getRecommendations(kind, chatId, db);
+async function renderRecommendations(kind = "all", chatId, db, env = {}) {
+  const result = await getRecommendations(kind, chatId, db, env);
   const items = result.items;
-  if (!items.length) return result.unseenCount ? "Все непросмотренные варианты этого раздела уже были предложены. Чтобы получить новые без повторов, нужно расширить каталог." : "В каталоге не осталось непросмотренных вариантов. Добавь новые фильмы и сериалы в каталог.";
+  if (!items.length) {
+    return env.TMDB_API_KEY
+      ? "Все найденные непросмотренные варианты уже предложены. Каталог TMDB будет обновляться автоматически по мере появления новых подходящих фильмов и сериалов."
+      : "Все непросмотренные варианты текущего каталога уже предложены. Чтобы расширить каталог, нужно подключить бесплатный API-ключ TMDB.";
+  }
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
     "В каталоге ещё не предлагалось: " + result.remainingCount + " из " + result.unseenCount + " непросмотренных вариантов.\n\n" +
     items.map((item, index) => {
+      const isTmdb = item.ratingSource === "TMDB";
       const kpSection = item.type === "series" ? "series" : "film";
-      const kpLink = "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/";
-      const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
+      const cardUrl = item.kinopoiskId
+        ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/"
+        : item.tmdbUrl;
+      const cardLabel = item.kinopoiskId ? "Карточка на Кинопоиске" : "Карточка TMDB";
+      const rating = isTmdb ? item.tmdbRating : Number(item.kpRating || 0);
+      const ratingLabel = isTmdb ? "TMDB" : "Кинопоиск";
+      const imdbLink = item.id ? '\\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
       return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
         "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
-        "⭐ Кинопоиск: <b>" + Number(item.kpRating).toFixed(1) + "</b>\n" +
+        "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
         escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-        '\n<a href="' + kpLink + '">Карточка на Кинопоиске</a>' + imdbLink;
+        '\\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
     }).join("\n\n");
 }
+
 function stripHtml(value) {
   return String(value || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
@@ -274,9 +401,9 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     if (!baseUrl) return "Не удалось определить адрес Cloudflare Worker. Повтори команду позже.";
     return '<b>Подключение Spotify</b>\n<a href="' + escapeHtml(baseUrl + "/api/spotify/login") + '">Открыть авторизацию Spotify</a>\nПосле входа Spotify покажет токен, который нужно сохранить в Cloudflare Worker как секрет SPOTIFY_REFRESH_TOKEN. Старый бот и его подключение не затрагиваются.';
   }
-  if (command === "recommend") return renderRecommendations("all", chatId, env.DB);
-  if (command === "film") return renderRecommendations("film", chatId, env.DB);
-  if (command === "series") return renderRecommendations("series", chatId, env.DB);
+  if (command === "recommend") return renderRecommendations("all", chatId, env.DB, env);
+  if (command === "film") return renderRecommendations("film", chatId, env.DB, env);
+  if (command === "series") return renderRecommendations("series", chatId, env.DB, env);
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
     return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
