@@ -12,6 +12,10 @@ database_name = "personal-assistant-db"
 database_id = "95e0096a-2a88-40b3-9221-6388c4669f9d"
 migrations_dir = "migrations"
 
+[vars]
+APP_TIME_ZONE = "Europe/Moscow"
+PUBLIC_BASE_URL = "https://personal-assistant.b0r0vlev33.workers.dev"
+
 [triggers]
 # UTC schedules; finalize after checking the current Vercel schedules.
 crons = ["0 4 * * *", "0 16 * * 5"]
