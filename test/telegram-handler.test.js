@@ -206,3 +206,75 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Film recommendations are not consumed when Telegram delivery fails", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async () => Response.json({ ok: false, description: "test delivery failure" });
+  try {
+    const secret = "film-failure-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: false });
+    assert.equal(rows.has("recommendations/chat-987.json"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Film recommendation history is committed only after successful Telegram delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 1 } });
+  try {
+    const secret = "film-success-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 988, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    const saved = JSON.parse(rows.get("recommendations/chat-988.json"));
+    assert.ok(saved.recentIds.length > 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
