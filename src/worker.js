@@ -1,6 +1,7 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
+import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
@@ -26,6 +27,14 @@ export default {
 
     if (url.pathname === "/api/weekly-metal-digest") {
       return handleWeeklyMetalDigest(request, env);
+    }
+
+    if (url.pathname === "/api/spotify/login") {
+      return handleSpotifyLogin(request, env);
+    }
+
+    if (url.pathname === "/api/spotify/callback") {
+      return handleSpotifyCallback(request, env);
     }
 
     if (url.pathname === "/api/telegram-setup") {
