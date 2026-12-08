@@ -357,10 +357,14 @@ async function enrichTrackMetadata(accessToken, tracks, env) {
     return { ...track, genreInfo: await cache.get(key) };
   }));
 }
-async function renderTrackList(accessToken, title, tracks, note="", chatId, db, env) {
+async function renderTrackList(accessToken, title, tracks, note="", chatId, db, env, stateOverride = null) {
   if(!tracks.length)return "Не удалось найти подходящие треки в Spotify.";
   const enriched = await enrichTrackMetadata(accessToken, tracks, env);
-  const state = chatId ? await loadMusicRecommendationState(chatId, db) : null;
+  let state = null;
+  if (chatId) {
+    const loaded = stateOverride || await loadMusicRecommendationState(chatId, db);
+    state = { ...loaded, trackMeta: { ...(loaded.trackMeta || {}) } };
+  }
   const keyboard = [];
   const rendered = enriched.map((t,i)=>{
     const artists=(t.artists||[]).map(a=>a.name).join(", ");
@@ -382,11 +386,17 @@ async function renderTrackList(accessToken, title, tracks, note="", chatId, db, 
     }
     return (i+1)+". <b>"+escapeTelegram(primaryArtist)+" — "+escapeTelegram(t.name)+"</b>\n<tg-spoiler>"+details+"</tg-spoiler>";
   });
-  if (chatId) {
-    await saveMusicRecommendationState(chatId, { ...state, trackMeta: state.trackMeta, updatedAt: new Date().toISOString() }, db);
-  }
   const message = "<b>"+escapeTelegram(title)+"</b>"+(note ? "\n"+escapeTelegram(note) : "")+"\n\n"+rendered.join("\n\n");
-  return chatId ? { text: message, reply_markup: { inline_keyboard: keyboard } } : message;
+  if (!chatId) return message;
+  return {
+    text: message,
+    reply_markup: { inline_keyboard: keyboard },
+    afterSend: () => saveMusicRecommendationState(chatId, {
+      ...state,
+      trackMeta: state.trackMeta,
+      updatedAt: new Date().toISOString()
+    }, db)
+  };
 }
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const p = await getMusicProfile(accessToken);
@@ -467,10 +477,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (picks.length >= 8) break;
   }
 
+  let nextState = state;
   if (picks.length) {
-    const nextIds = [...state.recentTrackIds, ...picks.map(track => String(track.id))].slice(-2000);
-    const nextKeys = [...(state.recentTrackKeys || []), ...picks.map(recommendationTrackKey)].slice(-2000);
-    await saveMusicRecommendationState(chatId, { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() }, db);
+    // Preserve the full history and commit it only after Telegram confirms delivery.
+    const nextIds = [...new Set([...state.recentTrackIds, ...picks.map(track => String(track.id))])];
+    const nextKeys = [...new Set([...(state.recentTrackKeys || []), ...picks.map(recommendationTrackKey)])];
+    nextState = { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() };
   }
   if (!picks.length) {
     if (mode === "familiar") return "Не нашёл новых треков от знакомых исполнителей, которые ещё не встречались в истории прослушивания.";
@@ -481,7 +493,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < 8 ? "\\nНашлось только " + picks.length + " подходящих треков." : "");
-  return renderTrackList(accessToken, title, picks, note, chatId, db, env);
+  return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
   const q=String(query||"").trim();
