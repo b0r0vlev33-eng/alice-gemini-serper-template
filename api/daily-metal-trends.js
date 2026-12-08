@@ -165,6 +165,7 @@ async function fetchYouTubeChart(country = "", extraArtists = []) {
     const section = data?.contents?.sectionListRenderer?.contents?.[0]?.musicAnalyticsSectionRenderer;
     const content = section?.content || {};
     const output = [];
+    const artistAllowlist = new Set([...KNOWN_METAL_ARTISTS, ...extraArtists.map(normalize)]);
     const topSongs = content.trackTypes?.[0]?.trackViews || [];
     for (const [index, item] of topSongs.entries()) {
       const artists = (item.artists || []).filter(a => a?.name).map(a => ({ name: String(a.name) }));
