@@ -320,7 +320,7 @@ async function loadMusicRecommendationState(chatId) {
   const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
   try {
     const blob = await get(pathname, { access: "private", useCache: false });
-    if (!blob) return { recentTrackIds: [], recentTrackKeys: initialTrackKeys };
+    if (!blob) return { recentTrackIds: [], recentTrackKeys: initialTrackKeys, feedback: {}, trackMeta: {} };
     const parsed = JSON.parse(await new Response(blob.stream).text());
     return {
       recentTrackIds: Array.isArray(parsed.recentTrackIds) ? parsed.recentTrackIds.map(String) : [],
