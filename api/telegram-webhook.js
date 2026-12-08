@@ -7,13 +7,14 @@ const TELEGRAM_TIMEOUT_MS = 3500;
 const MAX_ITEMS = 8;
 
 function isRelevantMetalNews(item) {
-  const title = String(item.title || "");
-  const text = `${title} ${item.snippet || ""}`.toLocaleLowerCase("ru");
+  const text = (String(item.title || "") + " " + String(item.snippet || "")).toLocaleLowerCase("ru");
   // DARKSIDE is a specialist heavy-music publication; accept its feed directly.
-  if (/^https?:\\/\\/(?:www\\.)?darkside\\.ru\\//i.test(String(item.link || ""))) return true;
+  try {
+    if (new URL(String(item.link || "")).hostname.endsWith("darkside.ru")) return true;
+  } catch {}
 
-  const metalContext = /\\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer)\\b|метал[- ]групп|тяж[её]л(?:ая|ой)\\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
-  const musicContext = /альбом|релиз|концерт|тур\\b|фестивал|сингл|песн|трек|клип|музык|групп|вокал|гитар|барабан|басист|музыкант|исполнител/iu.test(text);
+  const metalContext = /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
+  const musicContext = /альбом|релиз|концерт|тур\b|фестивал|сингл|песн|трек|клип|музык|групп|вокал|гитар|барабан|басист|музыкант|исполнител/iu.test(text);
   return metalContext && musicContext;
 }
 
