@@ -521,7 +521,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
     if (/^(?:расширь поиск|расширь жанры|смежные жанры|\/expand)$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env, "adjacent");
     }
-    if (/^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\\/familiar)$/i.test(value)) {
+    if (/^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\/familiar)$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env, "familiar");
     }
     if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
