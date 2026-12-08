@@ -142,7 +142,8 @@ async function getRecommendations(kind = "all", chatId) {
   if (!items.length) return { items: [], unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
   const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))];
   await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() });
-  return { items, unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
+  const nextRecentSet = new Set(nextRecent);
+  return { items, unseenCount: unseen.length, remainingCount: unseen.filter(item => !nextRecentSet.has(String(item.kinopoiskId))).length };
 }
 
 async function renderRecommendations(kind = "all", chatId) {
