@@ -18,6 +18,10 @@
     {
       "path": "/api/weekly-metal-digest",
       "schedule": "0 16 * * 5"
+    },
+    {
+      "path": "/api/daily-metal-trends",
+      "schedule": "0 4 * * *"
     }
   ]
 }
