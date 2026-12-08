@@ -351,7 +351,7 @@ export async function handleSpotifyCommand(text) {
       return `Включаю плейлист «${playlist.name}».`;
     }
 
-    const kind = /плейлист/i.test(value) ? "playlist" : /(?:песню|песня|трек|композицию)\\s+/iu.test(value) ? "track" : "artist";
+    const kind = /плейлист/i.test(value) ? "playlist" : /(?:песню|песня|трек|композицию)\s+/iu.test(value) ? "track" : "artist";
     const query = requested.replace(/^(?:плейлист)\s+/i, "").trim();
     if (!query) return "Скажи, какого исполнителя или плейлист включить.";
     const device = await chooseSpotifyDevice(accessToken, false);
