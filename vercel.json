@@ -6,6 +6,12 @@
     },
     "api/weekly-metal-digest.js": {
       "maxDuration": 10
+    },
+    "api/telegram-webhook.js": {
+      "maxDuration": 10
+    },
+    "api/telegram-setup.js": {
+      "maxDuration": 10
     }
   },
   "crons": [
