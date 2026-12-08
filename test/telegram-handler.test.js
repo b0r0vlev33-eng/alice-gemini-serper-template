@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleTelegramWebhook } from "../src/telegram-handler.js";
+import { handleSpotifyCommand } from "../src/spotify-handler.js";
 
 test("Telegram webhook rejects non-POST requests", async () => {
   const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
@@ -34,4 +35,11 @@ test("Telegram webhook requires the bot token after validating the secret", asyn
   }), { CRON_SECRET: secret });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { ok: false });
+});
+
+
+test("Spotify command reports missing Cloudflare credentials without crashing", async () => {
+  const result = await handleSpotifyCommand("мой музыкальный профиль", "123", {});
+  assert.match(result, /SPOTIFY_CLIENT_ID/);
+  assert.match(result, /Cloudflare Worker/);
 });
