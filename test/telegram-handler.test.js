@@ -4,6 +4,7 @@ import { handleTelegramWebhook } from "../src/telegram-handler.js";
 import { handleSpotifyCommand } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
+import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
 
 test("Telegram webhook rejects non-POST requests", async () => {
   const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
@@ -85,4 +86,42 @@ test("Scheduled digest endpoints stay disabled without secrets", async () => {
     method: "POST"
   }), {});
   assert.equal(weekly.status, 503);
+});
+
+
+test("Spotify OAuth endpoints fail closed until secrets are configured", async () => {
+  const login = await handleSpotifyLogin(new Request("https://example.com/api/spotify/login"), {});
+  assert.equal(login.status, 503);
+
+  const callback = await handleSpotifyCallback(new Request("https://example.com/api/spotify/callback?code=x&state=y"), {});
+  assert.equal(callback.status, 503);
+});
+
+test("Telegram Spotify connect command links to the Cloudflare OAuth route", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (_url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "telegram-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://test-worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": signature
+      },
+      body: JSON.stringify({
+        message: { chat: { id: 123, type: "private" }, text: "/spotify_connect" }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentPayload.text, /https:\/\/test-worker\.example\/api\/spotify\/login/);
+    assert.match(sentPayload.text, /SPOTIFY_REFRESH_TOKEN/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
