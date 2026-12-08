@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleTelegramWebhook } from "../src/telegram-handler.js";
+import { handleTelegramWebhook, isWatchedDynamic } from "../src/telegram-handler.js";
 import { handleSpotifyCommand } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
@@ -277,4 +277,12 @@ test("Film recommendation history is committed only after successful Telegram de
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("Film history excludes the same title and year without hiding a different remake", () => {
+  const watched = new Set(["the ninth gate|1999", "the ninth gate|1999"]);
+  assert.equal(isWatchedDynamic({ title: "Девятые врата", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
+  assert.equal(isWatchedDynamic({ title: "The Ninth Gate", originalTitle: "The Ninth Gate", year: "2025" }, watched), false);
+  assert.equal(isWatchedDynamic({ title: "Другое название", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
 });
