@@ -55,7 +55,7 @@ async function getAccessToken(env) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) {
     console.error("Spotify refresh failed", response.status, data.error || "unknown");
-    throw new Error("Не получилось обновить доступ Spotify. Проверь SPOTIFY_REFRESH_TOKEN в Vercel и переподключи аккаунт.");
+    throw new Error("Не получилось обновить доступ Spotify. Проверь SPOTIFY_REFRESH_TOKEN в Cloudflare Worker и переподключи аккаунт.");
   }
   return data.access_token;
 }
