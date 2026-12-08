@@ -1,5 +1,6 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook } from "./telegram-handler.js";
+import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 
@@ -20,6 +21,10 @@ export default {
 
     if (url.pathname === "/api/weekly-metal-digest") {
       return handleWeeklyMetalDigest(request, env);
+    }
+
+    if (url.pathname === "/api" || url.pathname === "/api/alice") {
+      return handleAliceRequest(request, env);
     }
 
     if (url.pathname === "/api/telegram-webhook") {
