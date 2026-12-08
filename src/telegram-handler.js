@@ -384,7 +384,14 @@ async function handler(req, res, env = {}) {
   }
 
   let command = "";
-  if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
+  if (/^\/(?:music_today)(?:\s|$)/i.test(normalized)) command = "music";
+  else if (/^\/(?:cinema_today)(?:\s|$)/i.test(normalized)) command = "cinema";
+  else if (/^\/(?:rock_rostov)(?:\s|$)/i.test(normalized)) command = "rock";
+  else if (/^\/(?:top10)(?:\s|$)/i.test(normalized)) command = "top";
+  else if (/^\/(?:rostov)(?:\s|$)/i.test(normalized)) command = "rostov";
+  else if (/^\/(?:digest)(?:\s|$)/i.test(normalized)) command = "all";
+  else if (/^\/(?:spotify_connect)(?:\s|$)/i.test(normalized)) command = "spotify-connect";
+  else if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
   else if (/^(?:кино сегодня|новости кино|новинки кино|кино)(?:[.!?\s]|$)/i.test(normalized)) command = "cinema";
   else if (/^(?:рок афиша ростов|рок концерты ростов|афиша рок концертов|концерты ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rock";
   else if (/^(?:новости ростова|ростов сегодня|ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rostov";
