@@ -52,8 +52,7 @@ repository source; they are not Vercel Blob objects.
 
 ## Secrets required in the Cloudflare Worker
 
-Add these through Cloudflare Worker Settings → Variables and Secrets, as
-Secrets unless noted otherwise:
+Secrets can be synchronized to the isolated test Worker with the manual GitHub Actions workflow `Configure isolated Cloudflare Worker secrets`. Add the following as GitHub Actions repository secrets first; the workflow uploads only non-empty values to `personal-assistant-migration-test`. It never configures the production Worker:
 
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
