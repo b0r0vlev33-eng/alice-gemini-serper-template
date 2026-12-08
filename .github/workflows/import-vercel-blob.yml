@@ -47,6 +47,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Verify imported D1 object counts
+        run: |
+          npx --yes wrangler@4 d1 execute personal-assistant-db --remote --command "SELECT COUNT(*) AS total_objects, SUM(CASE WHEN key LIKE 'music-trends/%' THEN 1 ELSE 0 END) AS music_trend_objects, SUM(CASE WHEN key LIKE 'music-recommendations/%' THEN 1 ELSE 0 END) AS music_recommendation_objects, SUM(CASE WHEN key LIKE 'recommendations/%' THEN 1 ELSE 0 END) AS recommendation_objects FROM blob_objects;"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Remove temporary export
         if: always()
         run: rm -f blob-import-*.sql
