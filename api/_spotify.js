@@ -302,7 +302,7 @@ function uniqueTracks(items) {
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
 function recommendationTrackKey(track) {
-  const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   return normalize(track?.name) + "|" + normalize(track?.artists?.[0]?.name);
 }
 async function loadMusicRecommendationState(chatId) {
