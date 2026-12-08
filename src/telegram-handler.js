@@ -408,6 +408,23 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   if (command === "recommend") return renderRecommendations("all", chatId, env.DB, env);
   if (command === "film") return renderRecommendations("film", chatId, env.DB, env);
   if (command === "series") return renderRecommendations("series", chatId, env.DB, env);
+  if (command === "news") {
+    const results = await Promise.all([
+      loadToday("world", 80),
+      loadToday("russia", 100),
+      loadToday("rostov", 100)
+    ]);
+    const seen = new Set();
+    const unique = results.flat()
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+      .filter(item => {
+        const key = normalizeTitle(item.title);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    return section("Новости сегодня · мир, Россия и Ростов · " + todayLabel(), unique, 10);
+  }
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
     return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
@@ -512,7 +529,7 @@ async function handler(req, res, env = {}) {
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n• «Подключить Spotify» — связать музыкальный аккаунт\n• «Включи музыку», «включи Gojira», «пауза», «следующий трек» — управление Spotify\n• «Мой музыкальный профиль» — анализ вкуса и истории\n• «Персональные рекомендации», «Ещё», «Расширь поиск», «Знакомые исполнители», «Похожее на Gojira», «Жанр progressive metal» — поиск музыки\n• «Что играет сейчас», «громче», «тише» — статус и громкость Spotify\n\nЕжедневный музыкальный радар приходит около 07:00 МСК. Можешь отправлять боту аудиотреки: если они совпадут с будущими находками, бот приложит сохранённое аудио.\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
+      "<b>Новостной бот готов.</b>\n\nКоманды:\n• /news — новости текущего дня: мир, Россия и Ростов\n• /music_today — тяжёлая музыка\n• /cinema_today — новости кино\n• /rock_rostov — рок-афиша Ростова\n• /top10 — главные новости\n• /rostov — новости Ростова\n• /digest — общий дайджест\n• /recommend, /film, /series — рекомендации\n• /spotify_connect — подключить Spotify\n• /music_profile, /music_recommend, /similar, /genre — музыкальные функции\n\nТекстовые команды также поддерживаются:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n• «Подключить Spotify» — связать музыкальный аккаунт\n• «Включи музыку», «включи Gojira», «пауза», «следующий трек» — управление Spotify\n• «Мой музыкальный профиль» — анализ вкуса и истории\n• «Персональные рекомендации», «Ещё», «Расширь поиск», «Знакомые исполнители», «Похожее на Gojira», «Жанр progressive metal» — поиск музыки\n• «Что играет сейчас», «громче», «тише» — статус и громкость Spotify\n\nЕжедневный музыкальный радар приходит около 07:00 МСК. Можешь отправлять боту аудиотреки: если они совпадут с будущими находками, бот приложит сохранённое аудио.\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
     return res.status(200).json({ ok: true });
   }
 
@@ -524,7 +541,8 @@ async function handler(req, res, env = {}) {
   else if (/^\/(?:rostov)(?:\s|$)/i.test(normalized)) command = "rostov";
   else if (/^\/(?:digest)(?:\s|$)/i.test(normalized)) command = "all";
   else if (/^\/(?:spotify_connect)(?:\s|$)/i.test(normalized)) command = "spotify-connect";
-  else if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
+  else if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:новости сегодня|главные новости сегодня)(?:[.!?\s]|$)/i.test(normalized)) command = "news";
+  else if (/^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
   else if (/^(?:кино сегодня|новости кино|новинки кино|кино)(?:[.!?\s]|$)/i.test(normalized)) command = "cinema";
   else if (/^(?:рок афиша ростов|рок концерты ростов|афиша рок концертов|концерты ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rock";
   else if (/^(?:новости ростова|ростов сегодня|ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rostov";
