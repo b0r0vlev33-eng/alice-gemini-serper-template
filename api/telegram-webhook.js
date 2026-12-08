@@ -150,17 +150,17 @@ async function handleCommand(command) {
   if (command === "all") {
     const [music, cinema, rock, world, russia, rostov] = await Promise.all([
       loadToday("music", 100), loadToday("cinema", 100),
-      fetchDigestCategory("rock", { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 720, maxFutureHours: 2, limit: 80 }),
+      fetchRostovRockAgenda(),
       loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)
     ]);
     const metal = music.filter(isRelevantMetalNews);
-    const gigs = rock.filter(isRelevantRockEvent);
+    const gigs = rock;
     const combined = [...world, ...russia, ...rostov].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 4);
     return [
       "<b>Дайджест дня · " + escapeHtml(todayLabel()) + "</b>",
       section("Тяжёлая музыка", metal, 2),
       section("Кино и премьеры", cinema, 2),
-      section("Рок-афиша Ростова", gigs, 2),
+      "<b>Рок-афиша Ростова</b>\n" + renderRockAgenda(gigs.slice(0, 2)),
       section("Главные новости: мир, Россия, Ростов", combined, 4)
     ].join("\n\n");
   }
