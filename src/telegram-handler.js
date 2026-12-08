@@ -335,12 +335,12 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     const cardLabel = item.kinopoiskId ? "Карточка на Кинопоиске" : "Карточка TMDB";
     const rating = isTmdb ? item.tmdbRating : Number(item.kpRating || 0);
     const ratingLabel = isTmdb ? "TMDB" : "Кинопоиск";
-    const imdbLink = item.id ? '\\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
+    const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
     return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
       "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
       "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
       escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-      '\\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
+      '\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
   }).join("\n\n");
   const attribution = items.some(item => item.ratingSource === "TMDB")
     ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
