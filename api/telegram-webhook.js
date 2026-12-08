@@ -6,6 +6,17 @@ const RSS_TIMEOUT_MS = 5200;
 const TELEGRAM_TIMEOUT_MS = 3500;
 const MAX_ITEMS = 8;
 
+function isRelevantMetalNews(item) {
+  const title = String(item.title || "");
+  const text = `${title} ${item.snippet || ""}`.toLocaleLowerCase("ru");
+  // DARKSIDE is a specialist heavy-music publication; accept its feed directly.
+  if (/^https?:\\/\\/(?:www\\.)?darkside\\.ru\\//i.test(String(item.link || ""))) return true;
+
+  const metalContext = /\\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer)\\b|метал[- ]групп|тяж[её]л(?:ая|ой)\\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
+  const musicContext = /альбом|релиз|концерт|тур\\b|фестивал|сингл|песн|трек|клип|музык|групп|вокал|гитар|барабан|басист|музыкант|исполнител/iu.test(text);
+  return metalContext && musicContext;
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
@@ -104,11 +115,11 @@ export default async function handler(req, res) {
         timeoutMs: RSS_TIMEOUT_MS,
         maxAgeHours: 36,
         maxFutureHours: 2,
-        limit: 30
+        limit: 100
       });
       const todayKey = localDateKey();
       const todaysItems = feedItems
-        .filter(item => item.date && localDateKey(new Date(item.date)) === todayKey)
+        .filter(item => item.date && localDateKey(new Date(item.date)) === todayKey && isRelevantMetalNews(item))
         .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       const sent = await sendTelegram(botToken, chatId, buildTodayMessage(todaysItems));
       return res.status(200).json({ ok: sent });
