@@ -70,7 +70,7 @@ async function loadToday(category, limit = 80) {
 }
 function normalizeTitle(value) {
   return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 function getRecommendations(kind = "all") {
@@ -92,13 +92,13 @@ function renderRecommendations(kind = "all") {
   const items = getRecommendations(kind);
   if (!items.length) return "В текущем каталоге закончились неп просмотренные варианты. Добавь свежий экспорт оценок или попроси расширить каталог.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
-  return "<b>" + heading + "</b>\\n" + VIEWING_HISTORY.length + " просмотренных позиций исключено.\\n\\n" +
+  return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length + " просмотренных позиций исключено.\n\n" +
     items.map((item, index) =>
-      (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\\n" +
-      "<i>" + escapeHtml(item.originalTitle) + "</i>\\n" +
-      escapeHtml(item.description) + "\\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-      '\\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>'
-    ).join("\\n\\n");
+      (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+      "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
+      escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+      '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>'
+    ).join("\n\n");
 }
 
 function stripHtml(value) {
