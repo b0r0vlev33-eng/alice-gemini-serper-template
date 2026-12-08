@@ -49,11 +49,11 @@ const statements = [...byPath.values()].map(item => {
 
 const chunkSize = 25;
 if (!statements.length) {
-  await writeFile("blob-import-000.sql", "SELECT 1;\\n", "utf8");
+  await writeFile("blob-import-000.sql", "SELECT 1;\n", "utf8");
 } else {
   for (let offset = 0; offset < statements.length; offset += chunkSize) {
     const index = String(Math.floor(offset / chunkSize)).padStart(3, "0");
-    await writeFile("blob-import-" + index + ".sql", statements.slice(offset, offset + chunkSize).join("\\n") + "\\n", "utf8");
+    await writeFile("blob-import-" + index + ".sql", statements.slice(offset, offset + chunkSize).join("\n") + "\n", "utf8");
   }
 }
 
