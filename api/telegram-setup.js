@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -10,19 +12,13 @@ export default async function handler(req, res) {
   }
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!botToken || !webhookSecret) {
+  if (!botToken) {
     return res.status(503).json({
       ok: false,
-      error: "TELEGRAM_BOT_TOKEN or TELEGRAM_WEBHOOK_SECRET is not configured"
+      error: "TELEGRAM_BOT_TOKEN is not configured"
     });
   }
-  if (!/^[A-Za-z0-9_-]{1,256}$/.test(webhookSecret)) {
-    return res.status(503).json({
-      ok: false,
-      error: "TELEGRAM_WEBHOOK_SECRET must contain only letters, numbers, underscores or hyphens"
-    });
-  }
+  const webhookSecret = createHash("sha256").update(cronSecret).digest("hex");
 
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || "alice-gemini-serper-template-3lmi.vercel.app";
   const webhookUrl = `https://${host}/api/telegram-webhook`;
