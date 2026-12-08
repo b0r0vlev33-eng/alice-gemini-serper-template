@@ -224,25 +224,56 @@ async function playSearch(accessToken, query, type, device) {
 }
 
 
+async function getPagedLibrary(accessToken, path, maxPages = 20) {
+  const all = [];
+  for (let page = 0; page < maxPages; page++) {
+    const separator = path.includes("?") ? "&" : "?";
+    const { response, data } = await spotifyRequest(path + separator + "limit=50&offset=" + (page * 50), accessToken);
+    if (!response.ok) break;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    all.push(...items);
+    if (!data?.next || items.length < 50) break;
+  }
+  return all;
+}
 async function getMusicProfile(accessToken) {
   const paths = [
     "/me/top/artists?time_range=medium_term&limit=20",
     "/me/top/tracks?time_range=medium_term&limit=20",
-    "/me/player/recently-played?limit=20",
-    "/me/tracks?limit=20"
+    "/me/player/recently-played?limit=20"
   ];
   const results = await Promise.all(paths.map(async path => {
     const { response, data } = await spotifyRequest(path, accessToken);
     if (!response.ok) return [];
     return Array.isArray(data?.items) ? data.items : [];
   }));
-  const artists = results[0], tracks = results[1];
-  const recent = results[2].map(x => x.track).filter(Boolean);
-  const saved = results[3].map(x => x.track).filter(Boolean);
+  const [artists, tracksRaw, recentRaw] = results;
+  const [savedTrackItems, savedAlbumItems] = await Promise.all([
+    getPagedLibrary(accessToken, "/me/tracks"),
+    getPagedLibrary(accessToken, "/me/albums")
+  ]);
+  const tracks = tracksRaw;
+  const recent = recentRaw.map(x => x.track).filter(Boolean);
+  const saved = savedTrackItems.map(x => x.track).filter(Boolean);
+  const libraryArtistCounts = new Map();
+  const addLibraryArtist = artist => {
+    if (!artist?.id || !artist?.name) return;
+    const current = libraryArtistCounts.get(artist.id) || { ...artist, count: 0 };
+    current.count++;
+    libraryArtistCounts.set(artist.id, current);
+  };
+  for (const track of saved) for (const artist of track.artists || []) addLibraryArtist(artist);
+  for (const entry of savedAlbumItems) for (const artist of entry.album?.artists || []) addLibraryArtist(artist);
+  const libraryArtists = [...libraryArtistCounts.values()].sort((a,b)=>b.count-a.count);
+  const genreResults = await Promise.all(libraryArtists.slice(0, 25).map(async artist => {
+    const { response, data } = await spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken);
+    return response.ok && Array.isArray(data?.genres) ? data.genres : [];
+  }));
   const counts = new Map();
-  for (const artist of artists) for (const genre of artist.genres || []) counts.set(genre, (counts.get(genre) || 0) + 1);
-  const genres = [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>x[0]);
-  return { artists, tracks, recent, saved, genres };
+  for (const artist of artists) for (const genre of artist.genres || []) counts.set(genre, (counts.get(genre) || 0) + 2);
+  for (const genres of genreResults) for (const genre of genres) counts.set(genre, (counts.get(genre) || 0) + 1);
+  const genres = [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0]);
+  return { artists, tracks, recent, saved, genres, libraryArtists, savedAlbumCount: savedAlbumItems.length };
 }
 
 
@@ -297,8 +328,9 @@ async function renderTrackList(accessToken, title, tracks, note="") {
 }
 async function personalizedMusic(accessToken) {
   const p = await getMusicProfile(accessToken);
-  const familiarArtists = new Set(p.artists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
-  const excluded = new Set([...p.tracks, ...p.recent].map(t => t.id));
+  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
+  const libraryGenres = (p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
   // Expand the user's actual top artists into adjacent scenes instead of searching
   // broad genre terms that tend to return the same popular local artist repeatedly.
@@ -313,7 +345,7 @@ async function personalizedMusic(accessToken) {
     "architects": ["While She Sleeps", "Northlane", "Silent Planet", "Spiritbox"]
   };
   const candidates = [];
-  for (const artist of p.artists) {
+  for (const artist of [...p.artists, ...(p.libraryArtists || []).slice(0, 40)]) {
     const key = String(artist.name || "").toLocaleLowerCase("ru");
     for (const name of neighbors[key] || []) {
       if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
@@ -324,7 +356,8 @@ async function personalizedMusic(accessToken) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
   }
 
-  const batches = await Promise.all(candidates.slice(0, 12).map(async name => {
+  const genreBatches = await Promise.all(libraryGenres.slice(0, 5).map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 20).catch(() => [])));
+  const batches = await Promise.all(candidates.slice(0, 16).map(async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 10);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
@@ -333,7 +366,7 @@ async function personalizedMusic(accessToken) {
 
   const artistCounts = new Map();
   const picks = [];
-  for (const track of uniqueTracks(batches.flat())) {
+  for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
     if (excluded.has(track.id)) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || ""));
     if (trackArtists.some(name => familiarArtists.has(name.toLocaleLowerCase("ru")))) continue;
@@ -349,7 +382,7 @@ async function personalizedMusic(accessToken) {
     accessToken,
     "Персональная подборка по твоему профилю",
     picks,
-    "Новые исполнители из metalcore, groove metal, progressive metal, nu metal, post-hardcore и deathcore; один трек на исполнителя, прослушанное и твои топ-исполнители исключены."
+    "Подборка учитывает топ Spotify и артистов из твоей медиатеки (сохранённые треки и альбомы); прослушанное и все знакомые исполнители исключены."
   );
 }
 async function similarMusic(accessToken, query) {
