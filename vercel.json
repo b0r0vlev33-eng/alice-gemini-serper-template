@@ -14,7 +14,7 @@
       "maxDuration": 10
     },
     "api/daily-metal-trends.js": {
-      "maxDuration": 10
+      "maxDuration": 30
     }
   },
   "crons": [
