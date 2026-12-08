@@ -238,6 +238,12 @@ export async function handleSpotifyCommand(text) {
       return `Сейчас играет ${item.name} — ${(item.artists || []).map(a => a.name).join(", ")}.`;
     }
 
+    if (/^(?:включи музыку|запусти музыку|проиграй музыку)$/i.test(value)) {
+      const device = await chooseSpotifyDevice(accessToken, false);
+      if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере.";
+      return await playLikedSongs(accessToken, device);
+    }
+
     const volumeRequest = parseVolume(value);
     if (volumeRequest) {
       const device = await chooseSpotifyDevice(accessToken, true);
