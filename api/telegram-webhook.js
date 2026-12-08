@@ -216,8 +216,8 @@ function renderRockAgenda(items) {
 
 async function handleCommand(command, chatId) {
   if (command === "spotify-connect") {
-    const authUrl = "https://alice-gemini-serper-template-3lmi.vercel.app/api/spotify-auth?chat_id=" + encodeURIComponent(String(chatId));
-    return '<b>Подключение Spotify</b>\nНажми ссылку ниже и разреши доступ к музыкальному профилю. Бот сможет читать топ треков и исполнителей, недавние прослушивания и сохранённую музыку.\n\n<a href="' + authUrl + '">Подключить Spotify</a>';
+    const authUrl = "https://alice-gemini-serper-template-3lmi.vercel.app/api/spotify/login";
+    return '<b>Подключение Spotify</b>\nНажми ссылку ниже и разреши доступ. После авторизации скопируй Refresh Token со страницы и добавь его в Vercel как SPOTIFY_REFRESH_TOKEN. Не отправляй токен в Telegram.\n\n<a href="' + authUrl + '">Подключить Spotify</a>';
   }
   if (command === "recommend") return renderRecommendations("all", chatId);
   if (command === "film") return renderRecommendations("film", chatId);
@@ -289,7 +289,7 @@ export default async function handler(req, res) {
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
+      "<b>Новостной бот готов.</b>\n\nКоманды:\n• «Музыка сегодня» — тяжёлая музыка\n• «Кино сегодня» — новости кино, премьеры и трейлеры\n• «Рок афиша Ростов» — рок-концерты Ростова-на-Дону\n• «Топ 10» — главные новости мира, России и Ростова\n• «Новости Ростова» — местные новости\n• «Всё» — общий дайджест\n• «Что посмотреть?» — персональные фильмы и сериал без просмотренных повторов\n• «Фильм на вечер» — 5 фильмов\n• «Посоветуй сериал» — 5 сериалов\n• «Подключить Spotify» — связать музыкальный аккаунт\n\nЕженедельный обзор тяжёлой музыки по пятницам остаётся включён.");
     return res.status(200).json({ ok: true });
   }
 
