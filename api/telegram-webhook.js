@@ -56,15 +56,54 @@ async function sendTelegram(botToken, chatId, message) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
   try {
+    const payload = typeof message === "string" ? { text: message } : message;
     const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML", disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, ...payload }),
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data?.ok !== true) { console.error("Telegram reply failed:", data?.description || response.status); return false; }
     return true;
   } finally { clearTimeout(timer); }
+}
+async function answerTelegramCallback(botToken, callbackQueryId, message) {
+  try {
+    await fetch("https://api.telegram.org/bot" + botToken + "/answerCallbackQuery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callback_query_id: callbackQueryId, text: message, show_alert: false })
+    });
+  } catch (error) {
+    console.warn("Telegram callback acknowledgement failed:", error?.name || "Error");
+  }
+}
+async function recordMusicFeedback(chatId, trackId, vote) {
+  const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
+  let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
+  try {
+    const blob = await get(pathname, { access: "private", useCache: false });
+    if (blob) state = { ...state, ...JSON.parse(await new Response(blob.stream).text()) };
+  } catch (error) {
+    console.warn("Could not load music feedback state:", error?.name || "Error");
+  }
+  const meta = state.trackMeta?.[trackId] || {};
+  if (!meta.name) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
+  state.feedback = state.feedback && typeof state.feedback === "object" ? state.feedback : {};
+  state.feedback[trackId] = {
+    vote,
+    name: meta.name,
+    artists: meta.artists || "",
+    primaryArtist: meta.primaryArtist || "",
+    updatedAt: new Date().toISOString()
+  };
+  await put(pathname, JSON.stringify(state), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json"
+  });
+  return { ok: true, message: vote === "like" ? "Учту: такие рекомендации тебе нравятся 👍" : "Понял. Буду реже предлагать похожее 👎" };
 }
 async function loadToday(category, limit = 80) {
   const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 48, maxFutureHours: 2, limit });
@@ -280,13 +319,34 @@ export default async function handler(req, res) {
   if (!expectedSecret || req.headers["x-telegram-bot-api-secret-token"] !== expectedSecret) return res.status(401).json({ ok: false });
 
   const update = req.body && typeof req.body === "object" ? req.body : {};
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return res.status(503).json({ ok: false });
+
+  const callback = update.callback_query;
+  if (callback) {
+    const callbackChatId = callback.message?.chat?.id;
+    const callbackChatType = callback.message?.chat?.type;
+    const match = String(callback.data || "").match(/^mf:(l|d):([A-Za-z0-9]+)$/);
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || !match) {
+      await answerTelegramCallback(botToken, callback.id, "Не удалось распознать оценку.");
+      return res.status(200).json({ ok: true, ignored: true });
+    }
+    try {
+      const result = await recordMusicFeedback(callbackChatId, match[2], match[1] === "l" ? "like" : "dislike");
+      await answerTelegramCallback(botToken, callback.id, result.message);
+      return res.status(200).json({ ok: result.ok });
+    } catch (error) {
+      console.error("Music feedback save failed:", error?.name || "Error");
+      await answerTelegramCallback(botToken, callback.id, "Не удалось сохранить оценку. Попробуй ещё раз.");
+      return res.status(200).json({ ok: true });
+    }
+  }
+
   const message = update.message;
   const chatId = message?.chat?.id;
   const chatType = message?.chat?.type;
   const text = String(message?.text || "").trim();
   if (!chatId || chatType !== "private" || !text) return res.status(200).json({ ok: true, ignored: true });
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  if (!botToken) return res.status(503).json({ ok: false });
 
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
