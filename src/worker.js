@@ -1,4 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
+import { handleTelegramWebhook } from "./telegram-handler.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -10,6 +11,10 @@ import { deleteObject, getJson, putJson } from "./d1-store.js";
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/telegram-webhook") {
+      return handleTelegramWebhook(request, env);
+    }
 
     if (url.pathname === "/health") {
       if (request.method !== "GET") {
