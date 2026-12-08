@@ -15,7 +15,9 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: "music_profile", description: "Мой музыкальный профиль" },
   { command: "music_recommend", description: "Персональная музыка" },
   { command: "similar", description: "Найти похожую музыку" },
-  { command: "genre", description: "Подборка по жанру" }
+  { command: "genre", description: "Подборка по жанру" },
+  { command: "expand", description: "Расширить поиск смежными жанрами" },
+  { command: "familiar", description: "Новые треки знакомых исполнителей" }
 ];
 
 async function sha256Hex(value) {
