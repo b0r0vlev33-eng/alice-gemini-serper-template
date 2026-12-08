@@ -239,12 +239,11 @@ function trackKey(track) {
   return normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
 }
 
-export function filterPreviouslyOfferedTracks(items, offered = [], now = Date.now(), retentionDays = 30) {
-  const cutoff = now - retentionDays * 86400000;
-  const recent = new Set((Array.isArray(offered) ? offered : [])
-    .filter(entry => entry?.key && Date.parse(entry.offeredAt) >= cutoff)
+export function filterPreviouslyOfferedTracks(items, offered = []) {
+  const seen = new Set((Array.isArray(offered) ? offered : [])
+    .filter(entry => entry?.key && Number.isFinite(Date.parse(entry.offeredAt)))
     .map(entry => entry.key));
-  return items.filter(track => !recent.has(trackKey(track)));
+  return items.filter(track => !seen.has(trackKey(track)));
 }
 
 async function loadOfferedTracks(db) {
@@ -259,9 +258,8 @@ async function loadOfferedTracks(db) {
 
 async function saveOfferedTracks(db, existing, tracks) {
   const now = new Date();
-  const cutoff = now.getTime() - 30 * 86400000;
   const next = new Map((Array.isArray(existing) ? existing : [])
-    .filter(entry => entry?.key && Date.parse(entry.offeredAt) >= cutoff)
+    .filter(entry => entry?.key && Number.isFinite(Date.parse(entry.offeredAt)))
     .map(entry => [entry.key, entry]));
   for (const track of tracks) next.set(trackKey(track), { key: trackKey(track), offeredAt: now.toISOString() });
   try {
@@ -428,7 +426,7 @@ async function handler(req, res, env = {}) {
     await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
     const freshTracks = filterPreviouslyOfferedTracks(selected, offeredHistory);
-    const noRepeatNote = note + " Повторно предложенные треки исключены; срок исключения — 30 дней.";
+    const noRepeatNote = note + " Ранее предложенные треки исключены из всех следующих выпусков.";
     const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
