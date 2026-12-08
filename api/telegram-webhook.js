@@ -80,7 +80,7 @@ async function loadRecommendationState(chatId) {
   if (!blob) return { recentIds: ["712745", "5121669"] };
   const raw = await new Response(blob.stream).text();
   const parsed = JSON.parse(raw);
-  return { recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String).slice(-25) : [] };
+  return { recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String) : [] };
 }
 
 async function saveRecommendationState(chatId, state) {
@@ -113,34 +113,24 @@ async function getRecommendations(kind = "all", chatId) {
   const recent = new Set(state.recentIds);
   const pick = (type, count) => {
     const pool = unseen.filter(item => item.type === type);
-    const fresh = pool.filter(item => !recent.has(String(item.kinopoiskId)));
-    const chosen = fresh.slice(0, count);
-    if (chosen.length < count) {
-      const fallback = pool
-        .filter(item => !chosen.includes(item))
-        .sort((a, b) => {
-          const ai = state.recentIds.indexOf(String(a.kinopoiskId));
-          const bi = state.recentIds.indexOf(String(b.kinopoiskId));
-          return (ai < 0 ? -1 : ai) - (bi < 0 ? -1 : bi);
-        });
-      chosen.push(...fallback.slice(0, count - chosen.length));
-    }
-    return chosen;
+    return pool
+      .filter(item => !recent.has(String(item.kinopoiskId)))
+      .slice(0, count);
   };
   let items;
   if (kind === "film") items = pick("film", 5);
   else if (kind === "series") items = pick("series", 5);
   else items = [...pick("film", 4), ...pick("series", 1)];
   if (!items.length) return { items: [], unseenCount: unseen.length };
-  const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))].slice(-25);
+  const nextRecent = [...state.recentIds, ...items.map(item => String(item.kinopoiskId))];
   await saveRecommendationState(chatId, { recentIds: nextRecent, updatedAt: new Date().toISOString() });
-  return { items, unseenCount: unseen.length };
+  return { items, unseenCount: unseen.length, remainingCount: unseen.filter(item => !recent.has(String(item.kinopoiskId))).length };
 }
 
 async function renderRecommendations(kind = "all", chatId) {
   const result = await getRecommendations(kind, chatId);
   const items = result.items;
-  if (!items.length) return "В каталоге пока не осталось непросмотренных вариантов. Обнови экспорт оценок или попроси расширить подборку.";
+  if (!items.length) return "Все непросмотренные варианты из текущего каталога уже были предложены. Чтобы получить новые без повторов, нужно расширить каталог.";
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
   return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
     "В каталоге найдено непросмотренных вариантов: " + result.unseenCount + ".\n\n" +
