@@ -324,24 +324,28 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
       : "Все непросмотренные варианты текущего каталога уже предложены. Чтобы расширить каталог, нужно подключить бесплатный API-ключ TMDB.";
   }
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
-  return "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
-    "В каталоге ещё не предлагалось: " + result.remainingCount + " из " + result.unseenCount + " непросмотренных вариантов.\n\n" +
-    items.map((item, index) => {
-      const isTmdb = item.ratingSource === "TMDB";
-      const kpSection = item.type === "series" ? "series" : "film";
-      const cardUrl = item.kinopoiskId
-        ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/"
-        : item.tmdbUrl;
-      const cardLabel = item.kinopoiskId ? "Карточка на Кинопоиске" : "Карточка TMDB";
-      const rating = isTmdb ? item.tmdbRating : Number(item.kpRating || 0);
-      const ratingLabel = isTmdb ? "TMDB" : "Кинопоиск";
-      const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
-      return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
-        "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
-        "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
-        escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-        '\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
-    }).join("\n\n");
+  const header = "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
+    "В каталоге ещё не предлагалось: " + result.remainingCount + " из " + result.unseenCount + " непросмотренных вариантов.\n\n";
+  const rendered = items.map((item, index) => {
+    const isTmdb = item.ratingSource === "TMDB";
+    const kpSection = item.type === "series" ? "series" : "film";
+    const cardUrl = item.kinopoiskId
+      ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/"
+      : item.tmdbUrl;
+    const cardLabel = item.kinopoiskId ? "Карточка на Кинопоиске" : "Карточка TMDB";
+    const rating = isTmdb ? item.tmdbRating : Number(item.kpRating || 0);
+    const ratingLabel = isTmdb ? "TMDB" : "Кинопоиск";
+    const imdbLink = item.id ? '\\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
+    return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+      "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
+      "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
+      escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+      '\\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
+  }).join("\n\n");
+  const attribution = items.some(item => item.ratingSource === "TMDB")
+    ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+    : "";
+  return header + rendered + attribution;
 }
 
 function stripHtml(value) {
