@@ -149,14 +149,11 @@ async function saveRecommendationState(chatId, state, db) {
 function getUnseenRecommendations() {
   const watchedImdbIds = new Set(VIEWING_HISTORY.map(item => item.imdbId).filter(Boolean));
   const watchedKinopoiskIds = new Set(VIEWING_HISTORY.map(item => String(item.kinopoiskId || "")).filter(Boolean));
-  const watchedTitles = new Set(VIEWING_HISTORY.flatMap(item =>
-    [normalizeTitle(item.title), normalizeTitle(item.originalTitle)]
-  ).filter(Boolean));
+  const watchedKeys = watchedTitleKeys();
   return RECOMMENDATION_CATALOG.filter(item =>
     (!item.id || !watchedImdbIds.has(item.id)) &&
     !watchedKinopoiskIds.has(String(item.kinopoiskId)) &&
-    !watchedTitles.has(normalizeTitle(item.title)) &&
-    !watchedTitles.has(normalizeTitle(item.originalTitle))
+    !isWatchedDynamic(item, watchedKeys)
   );
 }
 
@@ -171,7 +168,7 @@ function watchedTitleKeys() {
   ]).filter(Boolean));
 }
 
-function isWatchedDynamic(item, watchedKeys) {
+export function isWatchedDynamic(item, watchedKeys) {
   const year = String(item.year || "");
   return [
     normalizeTitle(item.title) + "|" + year,
