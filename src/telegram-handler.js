@@ -270,7 +270,9 @@ function renderRockAgenda(items) {
 async function handleCommand(command, chatId, originalText = "", env = {}) {
   if (command === "spotify") return handleSpotifyCommand(originalText, chatId, env);
   if (command === "spotify-connect") {
-    return "Подключение Spotify уже настроено в действующем боте. Перенос повторной OAuth-авторизации будет выполнен отдельно; действующий аккаунт и рабочий бот не затрагиваются.";
+    const baseUrl = String(env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
+    if (!baseUrl) return "Не удалось определить адрес Cloudflare Worker. Повтори команду позже.";
+    return '<b>Подключение Spotify</b>\n<a href="' + escapeHtml(baseUrl + "/api/spotify/login") + '">Открыть авторизацию Spotify</a>\nПосле входа Spotify покажет токен, который нужно сохранить в Cloudflare Worker как секрет SPOTIFY_REFRESH_TOKEN. Старый бот и его подключение не затрагиваются.';
   }
   if (command === "recommend") return renderRecommendations("all", chatId, env.DB);
   if (command === "film") return renderRecommendations("film", chatId, env.DB);
@@ -450,6 +452,7 @@ export async function handleTelegramWebhook(request, env) {
     body
   };
   const res = createResponseAdapter();
-  await handler(req, res, env);
+  const runtimeEnv = { ...env, PUBLIC_BASE_URL: new URL(request.url).origin };
+  await handler(req, res, runtimeEnv);
   return res.toResponse();
 }
