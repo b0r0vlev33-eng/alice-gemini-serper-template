@@ -62,23 +62,23 @@ function tagValue(block, names) {
 
 function plainText(value) {
   return decodeXml(value)
-    .replace(/<script\\b[\\s\\S]*?<\\/script>/gi, " ")
-    .replace(/<style\\b[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
 function entryLink(block) {
-  const atom = block.match(/<link\\b[^>]*href=["']([^"']+)["'][^>]*\\/?>/i);
+  const atom = block.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
   if (atom) return decodeXml(atom[1]).trim();
   return tagValue(block, ["link", "guid"]).trim();
 }
 
 function normalizeTitle(value) {
   return plainText(value).toLocaleLowerCase("ru")
-    .replace(/\\s+[—–-]\\s+[^—–-]{2,60}$/u, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/\s+[—–-]\s+[^—–-]{2,60}$/u, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .slice(0, 100);
 }
@@ -87,7 +87,7 @@ export function parseRssXml(xml, source = "Источник", options = {}) {
   const now = Number(options.now ?? Date.now());
   const maxAgeHours = Number(options.maxAgeHours ?? 168);
   const maxFutureHours = Number(options.maxFutureHours ?? 6);
-  const blocks = [...String(xml || "").matchAll(/<(?:item|entry)\\b[^>]*>[\\s\\S]*?<\\/(?:item|entry)\\s*>/gi)].map(match => match[0]);
+  const blocks = [...String(xml || "").matchAll(/<(?:item|entry)\b[^>]*>[\s\S]*?<\/(?:item|entry)\s*>/gi)].map(match => match[0]);
   const output = [];
 
   for (const block of blocks) {
@@ -98,7 +98,7 @@ export function parseRssXml(xml, source = "Источник", options = {}) {
     if (!title || !Number.isFinite(timestamp)) continue;
     const age = now - timestamp;
     if (age > maxAgeHours * 60 * 60 * 1000 || age < -maxFutureHours * 60 * 60 * 1000) continue;
-    if (!/^https?:\\/\\//i.test(link)) continue;
+    if (!/^https?:\/\//i.test(link)) continue;
 
     const description = plainText(tagValue(block, ["description", "summary", "content:encoded", "content"]));
     const sourceTag = plainText(tagValue(block, ["source"]));
