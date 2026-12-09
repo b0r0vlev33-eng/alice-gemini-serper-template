@@ -75,13 +75,15 @@ export default {
         stage: "integration-readiness",
         database,
         integrations: {
-          telegram: configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID"),
+          telegramWebhook: configured("TELEGRAM_BOT_TOKEN"),
+          telegramDigest: configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID"),
           gemini: configured("GEMINI_API_KEY"),
           ozonSearch: configured("SERPER_API_KEY"),
           cinema: configured("TMDB_API_KEY"),
           spotifyOAuth: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REDIRECT_URI"),
           spotifyApi: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REFRESH_TOKEN"),
-          scheduledDigests: configured("CRON_SECRET")
+          cronSecret: configured("CRON_SECRET"),
+          scheduledDigests: configured("CRON_SECRET") && configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID")
         }
       });
     }
