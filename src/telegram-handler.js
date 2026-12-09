@@ -84,11 +84,12 @@ function renderNewsDetails(items) {
     const group = String(item.newsGroup || "");
     const groupHeading = group && group !== previousGroup ? (previousGroup ? "\n\n" : "") + "<b>" + escapeHtml(group) + "</b>\n" : "";
     if (group) previousGroup = group;
-    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 360));
+    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 220));
     const source = escapeHtml(item.source || "Источник");
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
+    const details = snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
     return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>\n" +
-      snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
+      "<blockquote expandable>" + details + "</blockquote>";
   }).join("\n\n");
 }
 function newsReply(title, items, limit = MAX_ITEMS) {
