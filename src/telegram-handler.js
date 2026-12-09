@@ -33,7 +33,8 @@ function isRelevantRockEvent(item) {
 }
 
 const ROSTOV_REGION_PATTERN = /ростов|донск|таганрог|шахт(?:ы|ах|инск|инске|инска)|новочеркас|волгодон|батайск|азов(?:е|а)?|аксай|новошахтин|сальск|миллеров|каменск-шахтин|белая калитва|морозовск|зерноград|неклинов|усть-донец|чертков|шолохов|верхнедон|красный сулин/iu;
-const MAJOR_NATIONAL_PATTERN = /президент|правительств|госдум|государственн(?:ая|ой) дума|кремл|центральн(?:ый|ого) банк|\bцб\b|бензин|нефт|тариф|налог|пенси|социальн(?:ые|ых) выплат|инфляц|ключев(?:ая|ую) ставк|федеральн(?:ый|ого) закон|орви|грипп|здравоохран/iu;
+const MAJOR_NATIONAL_PATTERN = /президент|правительств|госдум|государственн(?:ая|ой) дума|кремл|центральн(?:ый|ого) банк|\bцб\b|бензин|нефт|тариф|налог|пенси(?:я|и|й|ями|ях)|социальн(?:ые|ых) выплат|инфляц|ключев(?:ая|ую) ставк|федеральн(?:ый|ого) закон|орви|грипп|здравоохран/iu;
+const OTHER_REGION_PATTERN = /ураль|екатеринбург|краснояр|москв|петербург|волгоград|кубан|сибир|примор|нижегород|казан|новосибир|челябин|омск|перм|самар|воронеж/iu;
 
 function isRostovRegionNews(item) {
   return ROSTOV_REGION_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
@@ -46,7 +47,8 @@ function rostovNewsScore(item) {
     (/ростов|таганрог|шахт|новочеркас|волгодон|батайск|азов|аксай/iu.test(title) ? 2 : 0);
 }
 function isMajorNationalNews(item) {
-  return MAJOR_NATIONAL_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
+  const text = String(item.title || "") + " " + String(item.snippet || "");
+  return MAJOR_NATIONAL_PATTERN.test(text) && !OTHER_REGION_PATTERN.test(text);
 }
 
 function escapeHtml(value) {
