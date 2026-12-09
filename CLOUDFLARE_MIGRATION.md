@@ -19,7 +19,7 @@ Last reviewed: 9 December 2026.
   - `0 16 * * 5` UTC = 19:00 Europe/Moscow, Friday metal + free-cinema digests.
 - The Vercel `vercel.json` no longer defines Cron Jobs, and the user confirmed disabling Vercel Cron Jobs in project settings. Vercel is retained as a rollback/reference deployment; it must not send scheduled digests.
 
-Production cutover and schedule activation were explicitly approved. Do not change the live Telegram webhook, production Worker secrets, production D1, or schedule expressions during test work.
+Production cutover and schedule activation were explicitly approved. A tested code-only production deployment has also completed: it preserved the existing Worker secrets and Telegram webhook, retained both Cron Triggers, and passed production health and Alice smoke checks. Do not change the live Telegram webhook, production Worker secrets, production D1, or schedule expressions during test work.
 
 ## Isolated test Worker — separate resources
 
@@ -28,7 +28,7 @@ Production cutover and schedule activation were explicitly approved. Do not chan
 - Test and production D1 IDs are different. A regression test (`test/config-isolation.test.js`) prevents them from being accidentally made equal.
 - `MIGRATION_TEST_MODE = "true"`. Test Cron expressions mirror production only to validate configuration; the scheduled handler exits before delivery or scheduled D1 writes.
 - All test migrations, table checks, D1 probes, and test Worker deployments use `wrangler.test.toml`. Never apply test migrations with `wrangler.toml`.
-- The isolated Worker intentionally has no production Telegram bot token or production chat destination. Do not copy the legacy production bot secret into the test Worker.
+- The isolated Worker intentionally has no production Telegram bot token or production chat destination; the secret-bulk sync verified both keys were deleted. Do not copy the legacy production bot secret into the test Worker.
 
 The production bot credential is currently stored in the GitHub Actions secret named `TEST_TELEGRAM_BOT_TOKEN` for historical compatibility with the production cutover workflow. Despite its legacy name, it is the live production bot credential. Never use it as a test bot token.
 
@@ -53,7 +53,7 @@ The manual/marker-gated workflow `Configure isolated Cloudflare Worker secrets` 
 - `TEST_CRON_SECRET` — separate from the production CRON secret.
 - `ISOLATED_TEST_TELEGRAM_BOT_TOKEN` and `ISOLATED_TEST_TELEGRAM_CHAT_ID` — only after creating a genuinely separate test bot.
 
-Spotify's refresh-token and read-only profile API smoke check has passed on the test Worker. Spotify catalog search can still return HTTP 429; in that case the recommendation handler uses the Deezer fallback when the listening profile is available, and safely refuses to recommend blindly if profile/history endpoints are unavailable. Deezer fallback tracks now enrich album release year and artist genre when the public catalog provides them.
+Spotify token refresh succeeded on the test Worker. The latest profile API check returned HTTP 429 with `Retry-After: 73050` seconds (about 20 hours); this is rate limiting, not `invalid_client`. Avoid further Spotify profile/catalog probes until the retry window clears. When the listening profile is available, the recommendation handler uses the Deezer fallback and now enriches album year and artist genre; it safely refuses to recommend blindly if profile/history endpoints are unavailable. Deezer fallback tracks now enrich album release year and artist genre when the public catalog provides them.
 
 ## Implemented modules
 
@@ -75,7 +75,7 @@ Spotify's refresh-token and read-only profile API smoke check has passed on the 
 - Isolated Worker deployment, separate D1 migration application, table checks, health endpoint, and D1 read/write/delete probe passed.
 - Read-only provider smoke checks verified Spotify API, Serper/Ozon search, TMDB, and Kinopoisk card/rating lookup.
 - A complete isolated Alice/Gemini webhook smoke test passed.
-- A live Spotify recommendation smoke test previously produced a Deezer-backed personalized list. A later run was rate-limited and had no profile/history data available; this is an external Spotify API limitation, not a production deployment failure.
+- A live Spotify recommendation smoke test previously produced a Deezer-backed personalized list. Later profile calls were rate-limited; the CI now classifies HTTP 429 separately and skips only the Spotify recommendation probe while continuing D1, Alice/Gemini, and protected-route checks.
 - Ozon review evidence is best-effort: the live smoke test has returned both matches and no matches depending on the search response. The bot must not invent review summaries.
 
 Useful protected test endpoints:
