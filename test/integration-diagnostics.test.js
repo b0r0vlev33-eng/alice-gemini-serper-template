@@ -42,13 +42,13 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         telegram: { status: "ok", botUsername: "test_bot", webhookHost: "personal-assistant-migration-test.b0r0vlev33.workers.dev" },
         ozon: { status: "ok", ozonProductResults: 1, searchMode: "strict_product_path", reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
-        gemini: { status: "ok", model: "gemini-3.5-flash-lite", latencyMs: 0, answer: "ГОТОВО" },
+        gemini: { status: "ok", model: "gemini-3.5-flash-lite", answer: "ГОТОВО" },
         kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
         spotify: { status: "ok", oauthReady: false, apiVerified: true }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 9);
     assert.equal(calls.some(url => url.includes("api.spotify.com/v1/me")), true);
   } finally {
     globalThis.fetch = originalFetch;
