@@ -3,3 +3,5 @@ Approved production cutover retry 2 (user confirmed SPOTIFY_REFRESH_TOKEN was co
 Retry production cutover after correcting the Spotify secret-name mismatch: use repository Actions secret SPOTIFY_REFRESH_TOKEN. Deploy without cron, validate production integrations, run read-only checks, then switch the existing Telegram webhook only after all checks pass.
 
 Retry after fixing Cloudflare gradual-version secret mutation: deploy Worker and all secrets atomically via wrangler --secrets-file; no cron; validate integrations and Alice; only then switch existing Telegram webhook.
+
+Retry production cutover with safe Spotify rejection diagnostics identifying token-refresh versus profile failure. Keep webhook unchanged until all checks pass.
