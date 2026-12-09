@@ -4,7 +4,20 @@ on:
   push:
     branches:
       - "cloudflare/migration-foundation"
+    paths:
+      - "src/**"
+      - "test/**"
+      - "migrations/**"
+      - "wrangler.toml"
+      - "wrangler.test.toml"
+      - "package.json"
+      - "package-lock.json"
+      - ".cloudflare/**"
   workflow_dispatch:
+
+concurrency:
+  group: cloudflare-migration-check-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
