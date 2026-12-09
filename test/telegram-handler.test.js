@@ -772,3 +772,5 @@ test("One-tap cinema feedback marks a title watched and excludes it from later b
     globalThis.fetch = originalFetch;
   }
 });
+
+// Ensure the multi-lane catalogue cursor remains covered by the CI suite.
