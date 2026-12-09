@@ -209,8 +209,8 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
     assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
-    assert.match(sentMessage, /<blockquote expandable>Краткое описание новости\\.\\nИсточник: /);
-    assert.match(sentMessage, /<a href="https:\\/\\/news\\.example\\/story">Читать источник<\\/a><\\/blockquote>/);
+    assert.match(sentMessage, /<blockquote expandable>Краткое описание новости\.\nИсточник: /);
+    assert.match(sentMessage, /<a href="https:\/\/news\.example\/story">Читать источник<\/a><\/blockquote>/);
     assert.match(sentMessage, /Краткое описание новости\./);
     assert.match(sentMessage, /Читать источник/);
     assert.match(sentMessage, /news\.example\/story/);
