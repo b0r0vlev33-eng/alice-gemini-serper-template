@@ -60,8 +60,10 @@ function extractCodes(text) {
   const found = [];
   const pattern = /(?:промокод(?:ом|у)?|промо[ -]?код|код(?:ом)?)(?:\s+(?:на|для)\s+(?:доп\.?\s*)?скидк[уыи]?(?:\s+\d{1,2}\s*%)?)?\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})|(?:активируй(?:те)?|вводи(?:те)?)\s+(?:промокод|код)\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/giu;
   for (const match of text.matchAll(pattern)) {
-    const code = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
-    if (code && !/^(ПРОМОКОД|СКИДКА|АКЦИЯ|КУПОН|БЕСПЛАТНО|WELCOME)$/i.test(code)) {
+    const rawCode = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "");
+    const code = rawCode.toUpperCase();
+    const looksLikeCode = /\\d/.test(rawCode) || /^[A-Z][A-Z0-9_-]{3,23}$/.test(rawCode);
+    if (looksLikeCode && !/^(ПРОМОКОД|СКИДКА|АКЦИЯ|КУПОН|БЕСПЛАТНО|WELCOME)$/i.test(code)) {
       found.push({ code, index: match.index || 0 });
     }
   }
