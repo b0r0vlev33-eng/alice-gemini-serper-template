@@ -119,6 +119,37 @@ test("comparison searches both marketplaces and reports a provisional winner", a
   }
 });
 
+test("comparison retries with broader marketplace queries when narrow search misses cards", async () => {
+  const originalFetch = globalThis.fetch;
+  const queries = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    queries.push(query);
+    if (query.startsWith("site:")) return Response.json({ organic: [] });
+    if (query.includes("market.yandex.ru")) {
+      return Response.json({ organic: [{
+        title: "Sony WH-1000XM5 беспроводные наушники",
+        snippet: "Цена 32 400 ₽",
+        link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 беспроводные наушники",
+      snippet: "Цена 31 990 ₽",
+      link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.equal(queries.length, 4);
+    assert.match(result, /Sony WH-1000XM5/);
+    assert.match(result, /Ozon/);
+    assert.match(result, /Яндекс Маркет/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comparison refuses to name a winner when requested product variants differ", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_url, options = {}) => {
