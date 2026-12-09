@@ -211,14 +211,37 @@ async function getMusicProfile(accessToken) {
   for (const track of saved) for (const artist of track.artists || []) addLibraryArtist(artist);
   for (const entry of savedAlbumItems) for (const artist of entry.album?.artists || []) addLibraryArtist(artist);
   const libraryArtists = [...libraryArtistCounts.values()].sort((a,b)=>b.count-a.count);
-  const genreResults = await Promise.all(libraryArtists.slice(0, 10).map(async artist => {
-    const { response, data } = await spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken);
-    return response.ok && Array.isArray(data?.genres) ? data.genres : [];
+  // Spotify has recently returned empty genre arrays for some accounts.
+  // Enrich the profile with exact-name matches from independent music catalogs.
+  const genreArtists = [...artists.slice(0, 8), ...libraryArtists]
+    .filter((artist, index, all) => artist?.name &&
+      all.findIndex(item => (item?.id && artist.id && item.id === artist.id) ||
+        String(item?.name || "").toLocaleLowerCase("ru") === String(artist.name).toLocaleLowerCase("ru")) === index)
+    .slice(0, 8);
+  const genreResults = await Promise.all(genreArtists.map(async artist => {
+    const [deezer, lastfm] = await Promise.all([
+      getDeezerGenres(artist.name),
+      getLastFmGenres(artist.name, {})
+    ]);
+    return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], deezer, lastfm };
   }));
-  const counts = new Map();
-  for (const artist of artists) for (const genre of artist.genres || []) counts.set(genre, (counts.get(genre) || 0) + 2);
-  for (const genres of genreResults) for (const genre of genres) counts.set(genre, (counts.get(genre) || 0) + 1);
-  const genres = [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0]);
+  const genreCounts = new Map();
+  for (const result of genreResults) {
+    for (const [source, values] of [["Spotify", result.spotify], ["Deezer", result.deezer], ["Last.fm", result.lastfm]]) {
+      for (const raw of values || []) {
+        const name = String(raw || "").trim();
+        const key = normalizeGenre(name);
+        if (!key || key.length < 3) continue;
+        const item = genreCounts.get(key) || { name, artists: new Set(), sources: new Set() };
+        item.artists.add(result.artist);
+        item.sources.add(source);
+        genreCounts.set(key, item);
+      }
+    }
+  }
+  const genres = [...genreCounts.values()]
+    .sort((a, b) => b.artists.size - a.artists.size || b.sources.size - a.sources.size || a.name.localeCompare(b.name))
+    .slice(0, 12).map(item => item.name);
   return { artists, tracks, recent, saved, genres, libraryArtists, savedAlbumCount: savedAlbumItems.length, topTracksAvailable };
 }
 
@@ -230,8 +253,8 @@ function renderMusicProfile(profile) {
   const artists = profile.artists.slice(0,8).map((a,i)=>(i+1)+". "+escapeTelegram(a.name)).join("\n") || "Пока нет списка исполнителей.";
   const tracks = profile.tracks.slice(0,8).map((t,i)=>(i+1)+". "+escapeTelegram(t.name)+" — "+escapeTelegram((t.artists||[]).map(a=>a.name).join(", "))).join("\n") || "Пока нет списка треков.";
   const tracksHeading = profile.topTracksAvailable ? "Топ треков" : "Треки из недавних и любимых";
-  const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Жанры не предоставлены Spotify.";
-  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
+  const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
+  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры по Spotify и музыкальным каталогам</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
 async function getListenedTrackIds(accessToken) {
   const paths = [
