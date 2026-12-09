@@ -37,3 +37,31 @@ test("cinema scoring penalizes supernatural content and rewards crime genres", (
   });
   assert.ok(crime > supernatural);
 });
+
+test("cinema scoring prioritizes serial-killer and investigation themes", () => {
+  const tailored = scoreCinemaCandidate({
+    tmdbRating: 7.1, voteCount: 900, popularity: 22,
+    genreIds: [53, 80, 9648],
+    title: "Охотник",
+    overview: "A detective investigates a serial killer and reopens a cold case."
+  });
+  const generic = scoreCinemaCandidate({
+    tmdbRating: 7.1, voteCount: 900, popularity: 22,
+    genreIds: [53, 80, 9648],
+    title: "Ночной город",
+    overview: "A man returns home and meets old friends."
+  });
+  assert.ok(tailored > generic);
+});
+
+test("cinema scoring gives horror a modest bonus without overriding supernatural penalties", () => {
+  const groundedHorror = scoreCinemaCandidate({
+    tmdbRating: 7.0, voteCount: 700, popularity: 18,
+    genreIds: [27, 53], overview: "A tense psychological thriller."
+  });
+  const supernatural = scoreCinemaCandidate({
+    tmdbRating: 7.0, voteCount: 700, popularity: 18,
+    genreIds: [27, 14], overview: "A ghost haunts a house."
+  });
+  assert.ok(groundedHorror > supernatural);
+});
