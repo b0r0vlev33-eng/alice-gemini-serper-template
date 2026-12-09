@@ -156,3 +156,16 @@ test("Spotify OAuth remains unavailable until its credentials are configured", a
   const response = await worker.fetch(new Request("https://worker.test/api/spotify/login"), {});
   assert.equal(response.status, 503);
 });
+
+test("provider smoke-test route is protected by CRON_SECRET", async () => {
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/integration-smoke-test", {
+    method: "POST"
+  }), { CRON_SECRET: "right" });
+  assert.equal(unauthorized.status, 401);
+
+  const wrongMethod = await worker.fetch(new Request("https://worker.test/api/integration-smoke-test"), {
+    CRON_SECRET: "right"
+  });
+  assert.equal(wrongMethod.status, 405);
+});
+
