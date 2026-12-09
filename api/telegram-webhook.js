@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+import { get, put } from "@vercel/blob";
+import { fetchDigestCategory } from "./_rss.js";
+import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "./_viewing-data.js";
+import { handleSpotifyCommand } from "./_spotify.js";
+
 const TELEGRAM_REPLY_KEYBOARD = {
   keyboard: [
     [{ text: "Музыка сегодня" }, { text: "Кино сегодня" }, { text: "Рок афиша Ростов" }],
@@ -14,13 +20,6 @@ const TELEGRAM_REPLY_KEYBOARD = {
   one_time_keyboard: false,
   input_field_placeholder: "Выбери команду или напиши свой запрос"
 };
-
-import { createHash } from "node:crypto";
-import { get, put } from "@vercel/blob";
-import { fetchDigestCategory } from "./_rss.js";
-import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "./_viewing-data.js";
-import { handleSpotifyCommand } from "./_spotify.js";
-
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 4200;
 const TELEGRAM_TIMEOUT_MS = 3500;
