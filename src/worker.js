@@ -2,7 +2,7 @@ import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
-import { handleSpotifyCommand } from "./spotify-handler.js";
+import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
@@ -56,6 +56,20 @@ export default {
 
     if (url.pathname === "/api/telegram-webhook") {
       return handleTelegramWebhook(request, env);
+    }
+
+    if (url.pathname === "/api/spotify/catalog-diagnostic") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false }, { status: 401 });
+      }
+      try {
+        const diagnostic = await diagnoseSpotifyCatalog(env);
+        return Response.json({ ok: diagnostic.ok, readOnly: true, ...diagnostic }, { status: diagnostic.ok ? 200 : 502 });
+      } catch (error) {
+        return Response.json({ ok: false, readOnly: true, error: String(error?.message || error).slice(0, 240) }, { status: 502 });
+      }
     }
 
     if (url.pathname === "/api/spotify/recommendation-test") {
