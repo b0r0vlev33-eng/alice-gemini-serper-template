@@ -57,6 +57,12 @@ test("public coupon sync reads four public previews and persists deduplicated co
       };
     }
   };
+  rows.set("market-coupons/public-sources.json", JSON.stringify({
+    items: [
+      { code: "ОДИН", merchant: "Ozon", expiresAt: NOW + 86400000, sourcePostedAt: NOW, sourceUrl: "https://t.me/poblat/1" },
+      { code: "OLD123", merchant: "Ozon", expiresAt: NOW + 86400000, sourcePostedAt: NOW - 8 * 86400000, sourceUrl: "https://t.me/poblat/2" }
+    ]
+  }));
   globalThis.fetch = async url => {
     const target = String(url);
     if (target.endsWith("/poblat")) return new Response(post("poblat", 123, "Промокод на скидку 20%: D47BFBCFDC70 для всех на Ozon до 13 декабря."));
@@ -74,6 +80,7 @@ test("public coupon sync reads four public previews and persists deduplicated co
     assert.equal(result.sampleCoupons.length, 3);
     const saved = JSON.parse(rows.get("market-coupons/public-sources.json"));
     assert.deepEqual(saved.items.map(item => item.code).sort(), ["D47BFBCFDC70", "OZON20", "YMARKET20"]);
+    assert.equal(saved.items.some(item => item.code === "ОДИН" || item.code === "OLD123"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
