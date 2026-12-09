@@ -23,7 +23,7 @@ is approved.
 - GitHub Actions tests pass (120/120) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
-- The test Worker has no Cron Triggers. The live Telegram bot webhook currently points to this isolated Worker; scheduled digests remain disabled there.
+- The isolated test Worker now has the same two Cron schedules as production for configuration validation. Its `scheduled()` handler exits immediately in `MIGRATION_TEST_MODE`, so it sends no Telegram messages and performs no scheduled D1 writes. The live Telegram bot webhook was later switched to the production Worker; scheduled digests remain disabled in production until the separately gated schedule activation.
 
 ## Ported into the isolated Worker
 
@@ -79,7 +79,7 @@ Add these as GitHub Actions repository secrets (Settings → Secrets and variabl
 
 The workflow uploads only non-empty values and prints secret names only; it does not register or change a Telegram webhook. Keep its separate test-bot secrets isolated from the currently deployed Worker credentials.
 
-The test Worker has no Cron Triggers. The main Worker config retains the Friday 16:00 UTC trigger (19:00 Moscow time), which dispatches both the metal and free-cinema digests. Date formatting in the current handlers is fixed to `Europe/Moscow`. Production Vercel variables and the production Worker remain untouched.
+The test Worker mirrors the production Cron expressions (`0 4 * * *` and `0 16 * * 5`) only to validate Wrangler configuration; `MIGRATION_TEST_MODE` makes its scheduled handler return before any delivery or state change. The production config retains the daily 04:00 UTC trigger (07:00 Moscow time) and Friday 16:00 UTC trigger (19:00 Moscow time), which dispatches both the metal and free-cinema digests. Production schedules are activated only by the separately gated `.cloudflare/schedules.enable` trigger after explicit approval. Date formatting in the current handlers is fixed to `Europe/Moscow`.
 
 Never commit secret values, put them in issue comments, or send them in chat. The viewing-history and recommendation catalogue are already included in repository source; they are not Vercel Blob objects.
 
