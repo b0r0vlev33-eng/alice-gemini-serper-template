@@ -19,11 +19,11 @@ function safeProductUrl(value, marketplace) {
     const url = new URL(String(value || ""));
     const host = url.hostname.toLowerCase();
     if (marketplace === "ozon") {
-      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\//i.test(url.pathname)) return "";
+      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\/[^/]+\/?$/i.test(url.pathname)) return "";
       url.hostname = "www.ozon.ru";
     } else {
       if (!(host === "market.yandex.ru" || host.endsWith(".market.yandex.ru"))) return "";
-      if (!/^\/product--|^\/card\//i.test(url.pathname)) return "";
+      if (!/^\/product--[^/]+\/\d+\/?$/i.test(url.pathname) && !/^\/card\/[^/]+\/?$/i.test(url.pathname)) return "";
       url.hostname = "market.yandex.ru";
     }
     url.search = "";
@@ -226,11 +226,14 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       : "Не сравниваю цены как равнозначные: поисковая выдача не подтвердила одну и ту же модель/модификацию на обеих площадках. Проверь объём памяти, цвет, комплектацию и продавца по ссылкам.";
   if (sameModel && ozonFinal != null && marketFinal != null) {
     const delta = Math.abs(ozonFinal - marketFinal);
+    const ratio = Math.max(ozonFinal, marketFinal) / Math.max(1, Math.min(ozonFinal, marketFinal));
     const winner = ozonFinal < marketFinal ? "Ozon" : marketFinal < ozonFinal ? "Яндекс Маркет" : "одинаковая цена";
-    conclusion = winner === "одинаковая цена"
-      ? "По найденным ценам " + priceBasis + " паритет: " + money(ozonFinal) + "."
-      : "Предварительно выгоднее <b>" + winner + "</b> " + priceBasis + " на " + money(delta) +
-        " (" + (Math.round(delta / Math.max(ozonFinal, marketFinal) * 1000) / 10).toLocaleString("ru-RU") + "%).";
+    conclusion = ratio >= 2.5
+      ? "Не объявляю победителя: разница цен больше чем в 2,5 раза выглядит аномальной для одной модели. Проверь продавца, подлинность, комплект и точную модификацию по карточкам."
+      : winner === "одинаковая цена"
+        ? "По найденным ценам " + priceBasis + " паритет: " + money(ozonFinal) + "."
+        : "Предварительно выгоднее <b>" + winner + "</b> " + priceBasis + " на " + money(delta) +
+          " (" + (Math.round(delta / Math.max(ozonFinal, marketFinal) * 1000) / 10).toLocaleString("ru-RU") + "%).";
   }
   const cardNote = "Цены по картам учитываются только когда поисковый фрагмент явно показывает специальную цену. Итог проверь в корзине: скидка может зависеть от региона, продавца, способа оплаты и аккаунта.";
   const blocks = [];
