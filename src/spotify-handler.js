@@ -47,7 +47,7 @@ async function spotifyRequest(path, accessToken, options = {}) {
     const retryAfterSeconds = Number(response.headers.get("Retry-After"));
     const waitMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
       ? retryAfterSeconds * 1000
-      : 1000 * (attempt + 1);
+      : 5000 * (attempt + 1);
     if (waitMs > 60000) break;
     await new Promise(resolve => setTimeout(resolve, waitMs));
   }
@@ -206,7 +206,8 @@ async function getMusicProfile(accessToken, env = {}, options = {}) {
   // Spotify may return an empty or unavailable top-tracks collection even when
   // the account has listening history. Try all supported periods before fallback.
   let tracksRaw = [];
-  for (const range of ["medium_term", "long_term", "short_term"]) {
+  const topTrackRanges = options.lightweight ? ["medium_term"] : ["medium_term", "long_term", "short_term"];
+  for (const range of topTrackRanges) {
     const { response, data } = await spotifyRequest(
       "/me/top/tracks?time_range=" + range + "&limit=20",
       accessToken
@@ -596,11 +597,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const searchGenres = mode === "adjacent"
     ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
     : libraryGenres.slice(0, 5);
-  const genreBatches = await searchInWaves(searchGenres.slice(0, 4), async genre =>
-    (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(error => { if (error?.status === 429) throw error; return []; }))
-      .map(track => ({ ...track, _discoveryGenre: genre }))
+  // Keep the first pass compact to stay below Spotify's app-wide rate limit.
+  // If the account exposes no genre metadata, use a small set of broad terms.
+  const primarySearchTerms = searchGenres.length
+    ? searchGenres.slice(0, 3).map(genre => ({ genre, query: 'genre:"' + genre + '"' }))
+    : ["metalcore", "progressive metal", "deathcore"].map(genre => ({ genre, query: genre }));
+  const genreBatches = await searchInWaves(primarySearchTerms, async item =>
+    (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
+      .map(track => ({ ...track, _discoveryGenre: item.genre }))
   );
-  const batches = await searchInWaves(candidates.slice(0, 8), async name => {
+  const batches = await searchInWaves(candidates.slice(0, 3), async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
@@ -639,37 +645,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     // Put broad, known Spotify catalog terms first. The profile's genre
     // labels can be niche or unsupported by Spotify's search index; placing
     // them first previously crowded out every reliable fallback term.
-    const fallbackTerms = [...new Set([
-      "metalcore", "deathcore", "progressive metal", "groove metal",
-      "djent", "post-hardcore", "alternative metal", "nu metal",
-      ...searchGenres
-    ])].slice(0, 5);
+    const fallbackTerms = ["metalcore", "deathcore", "progressive metal"];
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
     );
-
-    // Genre searches can be dominated by a few familiar high-popularity acts.
-    // Search a second wave of specific adjacent artists so new-artist mode has
-    // a real discovery pool before concluding that no candidates remain.
-    const discoveryArtists = [
-      "ERRA", "Invent Animate", "Silent Planet", "Thornhill", "Alpha Wolf",
-      "Knocked Loose", "Boundaries", "Dying Wish", "Counterparts", "Loathe",
-      "Void of Vision", "Make Them Suffer", "Polaris", "Currents",
-      "The Devil Wears Prada", "Fit For A King", "Wage War", "LANDMVRKS",
-      "Resolve", "ten56", "Novelists", "The Browning", "Vildhjarta",
-      "Humanity's Last Breath", "Orbit Culture", "Bleed From Within",
-      "Sylosis", "Orbit Culture", "Tesseract", "Rivers of Nihil"
-    ].filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) &&
-      !candidates.some(candidate => candidate.toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")))
-      .slice(0, 8);
-    const artistFallbackBatches = await searchInWaves(discoveryArtists, async name => {
-      try {
-        const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-        return found.filter(track => (track.artists || []).some(artist =>
-          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      } catch (error) { if (error?.status === 429) throw error; return []; }
-    });
-    const fallbackRanked = uniqueTracks([...fallbackBatches.flat(), ...artistFallbackBatches.flat()])
+    const fallbackRanked = uniqueTracks(fallbackBatches.flat())
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
     for (const track of fallbackRanked) {
