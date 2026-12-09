@@ -142,13 +142,39 @@ function normalizeTitle(value) {
 async function loadRecommendationState(chatId, db) {
   const pathname = "recommendations/chat-" + String(chatId) + ".json";
   const parsed = await getJson(db, pathname, null);
-  if (!parsed) return { recentIds: ["712745", "5121669"] };
-  return { recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String) : [] };
+  if (!parsed) return { recentIds: ["712745", "5121669"], watchedKeys: [], dislikedKeys: [], recommendationMeta: {} };
+  return {
+    recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String) : [],
+    watchedKeys: Array.isArray(parsed.watchedKeys) ? parsed.watchedKeys.map(String) : [],
+    dislikedKeys: Array.isArray(parsed.dislikedKeys) ? parsed.dislikedKeys.map(String) : [],
+    recommendationMeta: parsed.recommendationMeta && typeof parsed.recommendationMeta === "object" ? parsed.recommendationMeta : {}
+  };
 }
 
 async function saveRecommendationState(chatId, state, db) {
   const pathname = "recommendations/chat-" + String(chatId) + ".json";
   await putJson(db, pathname, state);
+}
+
+function recommendationTitleKey(item) {
+  return normalizeTitle(item?.title) + "|" + String(item?.year || "");
+}
+
+async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  const state = await loadRecommendationState(chatId, db);
+  const meta = state.recommendationMeta?.[recommendationId];
+  if (!meta?.title) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
+  const key = recommendationTitleKey(meta);
+  if (vote === "watched") state.watchedKeys = [...new Set([...(state.watchedKeys || []), key])];
+  else state.dislikedKeys = [...new Set([...(state.dislikedKeys || []), key])];
+  state.recentIds = [...new Set([...(state.recentIds || []), recommendationId])];
+  state.updatedAt = new Date().toISOString();
+  await putJson(db, pathname, state);
+  return {
+    ok: true,
+    message: vote === "watched" ? "Отметил просмотренным — больше не предложу этот фильм или сериал." : "Понял — исключу этот вариант из будущих рекомендаций."
+  };
 }
 
 function getUnseenRecommendations() {
@@ -271,8 +297,9 @@ async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
 }
 
 async function getRecommendations(kind = "all", chatId, db, env = {}) {
-  const staticUnseen = getUnseenRecommendations();
   const state = await loadRecommendationState(chatId, db);
+  const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
+  const staticUnseen = getUnseenRecommendations().filter(item => !feedbackExcluded.has(recommendationTitleKey(item)));
   const recent = new Set(state.recentIds);
   const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
   const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
@@ -291,7 +318,9 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     catalogue = [...catalogue, ...dynamic];
   }
 
-  const uniqueCatalogue = [...new Map(catalogue.map(item => [recommendationKey(item), item])).values()];
+  const uniqueCatalogue = [...new Map(catalogue
+    .filter(item => !feedbackExcluded.has(recommendationTitleKey(item)))
+    .map(item => [recommendationKey(item), item])).values()];
   const pick = (type, count) => uniqueCatalogue
     .filter(item => item.type === type && !recent.has(recommendationKey(item)))
     .slice(0, count);
@@ -316,9 +345,14 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   // Keep the full history: truncating it would eventually allow old repeats.
   const nextRecent = [...new Set([...state.recentIds, ...items.map(recommendationKey)])];
   const nextRecentSet = new Set(nextRecent);
+  const nextRecommendationMeta = { ...(state.recommendationMeta || {}) };
+  for (const item of items) {
+    nextRecommendationMeta[recommendationKey(item)] = { title: item.title, year: item.year };
+  }
   return {
     items,
     nextRecentIds: nextRecent,
+    nextRecommendationMeta,
     unseenCount: uniqueCatalogue.length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item))).length
   };
@@ -358,8 +392,21 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     : "";
   return {
     text: header + rendered + attribution,
+    reply_markup: {
+      inline_keyboard: items.map(item => {
+        const key = recommendationKey(item);
+        return [
+          { text: "Уже смотрел", callback_data: "cf:w:" + key },
+          { text: "Не интересно", callback_data: "cf:d:" + key }
+        ];
+      })
+    },
     afterSend: () => saveRecommendationState(chatId, {
+      ...result,
       recentIds: result.nextRecentIds,
+      watchedKeys: (await loadRecommendationState(chatId, db)).watchedKeys || [],
+      dislikedKeys: (await loadRecommendationState(chatId, db)).dislikedKeys || [],
+      recommendationMeta: result.nextRecommendationMeta,
       updatedAt: new Date().toISOString()
     }, db)
   };
@@ -526,17 +573,21 @@ async function handler(req, res, env = {}) {
   if (callback) {
     const callbackChatId = callback.message?.chat?.id;
     const callbackChatType = callback.message?.chat?.type;
-    const match = String(callback.data || "").match(/^mf:(l|d):([A-Za-z0-9]+)$/);
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || !match) {
-      await answerTelegramCallback(botToken, callback.id, "Не удалось распознать оценку.");
+    const callbackData = String(callback.data || "");
+    const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9]+)$/);
+    const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch)) {
+      await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
     try {
-      const result = await recordMusicFeedback(callbackChatId, match[2], match[1] === "l" ? "like" : "dislike", env.DB);
+      const result = cinemaMatch
+        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB)
+        : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB);
       await answerTelegramCallback(botToken, callback.id, result.message);
       return res.status(200).json({ ok: result.ok });
     } catch (error) {
-      console.error("Music feedback save failed:", error?.name || "Error");
+      console.error("Recommendation feedback save failed:", error?.name || "Error");
       await answerTelegramCallback(botToken, callback.id, "Не удалось сохранить оценку. Попробуй ещё раз.");
       return res.status(200).json({ ok: true });
     }
