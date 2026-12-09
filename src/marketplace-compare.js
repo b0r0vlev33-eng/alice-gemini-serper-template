@@ -120,44 +120,58 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
       '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
   }
-  let ozonData, marketData;
-  try {
-    [ozonData, marketData] = await Promise.all([
-      serperSearch("site:ozon.ru/product " + cleanQuery + " цена Ozon Карта", env.SERPER_API_KEY),
-      serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY)
-    ]);
-  } catch (error) {
-    const status = String(error?.message || "").match(/HTTP (\d{3})/)?.[1];
-    const reason = status ? "HTTP " + status : error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
-    console.warn("Marketplace comparison unavailable:", reason);
-    return "Не удалось получить обе поисковые выдачи (" + reason + "). Попробуй позже.\n" +
-      '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
-      '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
-  }
+  let ozonData = null, marketData = null;
+  let ozonError = "", marketError = "";
+  const errorReason = error => {
+    const status = String(error?.message || "").match(/HTTP (\\d{3})/)?.[1];
+    return status ? "HTTP " + status :
+      error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
+  };
+  const initialResults = await Promise.allSettled([
+    serperSearch("site:ozon.ru/product " + cleanQuery + " цена Ozon Карта", env.SERPER_API_KEY),
+    serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY)
+  ]);
+  if (initialResults[0].status === "fulfilled") ozonData = initialResults[0].value;
+  else ozonError = errorReason(initialResults[0].reason);
+  if (initialResults[1].status === "fulfilled") marketData = initialResults[1].value;
+  else marketError = errorReason(initialResults[1].reason);
+
   let ozon = parseMarketplaceResults(cleanQuery, ozonData?.organic, "ozon");
   let market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
   // A narrow site: query can miss product pages that Google indexes under alternate paths.
   // Spend extra searches only for a marketplace whose first pass returned no valid cards.
   if (!ozon.length || !market.length) {
-    try {
-      const fallbackQueries = [];
-      if (!ozon.length) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
-      if (!market.length) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
-      const fallbackResults = await Promise.all(fallbackQueries.map(async ([marketplace, searchQuery]) => ({
-        marketplace,
-        data: await serperSearch(searchQuery, env.SERPER_API_KEY)
-      })));
-      for (const result of fallbackResults) {
-        const parsed = parseMarketplaceResults(cleanQuery, result.data?.organic, result.marketplace);
-        if (result.marketplace === "ozon" && parsed.length) ozon = parsed;
-        if (result.marketplace === "yandex" && parsed.length) market = parsed;
+    const fallbackQueries = [];
+    if (!ozon.length) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
+    if (!market.length) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
+    const fallbackResults = await Promise.allSettled(fallbackQueries.map(([, searchQuery]) =>
+      serperSearch(searchQuery, env.SERPER_API_KEY)
+    ));
+    for (let i = 0; i < fallbackResults.length; i += 1) {
+      const marketplace = fallbackQueries[i][0];
+      const result = fallbackResults[i];
+      if (result.status === "rejected") {
+        if (marketplace === "ozon") ozonError = errorReason(result.reason);
+        else marketError = errorReason(result.reason);
+        continue;
       }
-    } catch (error) {
-      console.warn("Marketplace fallback search unavailable:", error?.name || "Error");
+      const parsed = parseMarketplaceResults(cleanQuery, result.value?.organic, marketplace);
+      if (marketplace === "ozon" && parsed.length) {
+        ozon = parsed;
+        ozonError = "";
+      }
+      if (marketplace === "yandex" && parsed.length) {
+        market = parsed;
+        marketError = "";
+      }
     }
   }
   if (!ozon.length && !market.length) {
-    return "Не нашёл подтверждённых карточек товара на обеих площадках. Уточни модель или открой поиск: " +
+    const reasons = [
+      "Ozon: " + (ozonError || "карточки не найдены"),
+      "Яндекс Маркет: " + (marketError || "карточки не найдены")
+    ].join("; ");
+    return "Не удалось получить подтверждённые карточки (" + escapeHtml(reasons) + "). Попробуй позже или открой поиск: " +
       '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
       '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
   }
