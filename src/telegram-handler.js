@@ -7,6 +7,7 @@ import { sendPendingOzonNotifications } from "./ozon-email.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
+import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 8500;
@@ -438,7 +439,10 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
 
 async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   const result = await getRecommendations(kind, chatId, db, env);
-  const items = result.items;
+  let items = result.items;
+  if (items.length && env.SERPER_API_KEY) {
+    items = await attachKinopoiskMetadata(items, env, db);
+  }
   if (!items.length) {
     return {
       text: env.TMDB_API_KEY
@@ -455,12 +459,15 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   const rendered = items.map((item, index) => {
     const isTmdb = item.ratingSource === "TMDB";
     const kpSection = item.type === "series" ? "series" : "film";
-    const cardUrl = item.kinopoiskId
+    const cardUrl = item.kinopoiskUrl || (item.kinopoiskId
       ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/"
-      : item.tmdbUrl;
-    const cardLabel = item.kinopoiskId ? "Карточка на Кинопоиске" : "Карточка TMDB";
-    const rating = isTmdb ? item.tmdbRating : Number(item.kpRating || 0);
-    const ratingLabel = isTmdb ? "TMDB" : "Кинопоиск";
+      : item.tmdbUrl);
+    const hasKinopoiskCard = Boolean(item.kinopoiskUrl || item.kinopoiskId);
+    const cardLabel = hasKinopoiskCard ? "Карточка на Кинопоиске" : "Карточка TMDB";
+    const kpRating = Number(item.kpRating || 0);
+    const hasKinopoiskRating = Number.isFinite(kpRating) && kpRating >= 1 && kpRating <= 10;
+    const rating = hasKinopoiskRating ? kpRating : Number(item.tmdbRating || 0);
+    const ratingLabel = hasKinopoiskRating ? "Кинопоиск" : isTmdb ? "TMDB" : "Кинопоиск";
     const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
     return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
       "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
