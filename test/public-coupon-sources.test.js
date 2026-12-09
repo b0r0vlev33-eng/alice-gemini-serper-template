@@ -77,3 +77,5 @@ test("public coupon sync reads four public previews and persists deduplicated co
     globalThis.fetch = originalFetch;
   }
 });
+
+// Trigger validation with the new bounded Cloudflare auth workflow.
