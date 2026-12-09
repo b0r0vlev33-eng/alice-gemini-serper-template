@@ -150,6 +150,42 @@ test("comparison retries with broader marketplace queries when narrow search mis
   }
 });
 
+test("comparison preserves a successful marketplace result when the other provider request fails", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    if (query.startsWith("site:ozon.ru") || query.startsWith("ozon.ru ")) {
+      return Response.json({ error: "Too many requests" }, { status: 429 });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 беспроводные наушники",
+      snippet: "Цена 32 400 ₽",
+      link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /Sony WH-1000XM5/);
+    assert.match(result, /Яндекс Маркет/);
+    assert.match(result, /Ozon \(HTTP 429\)/);
+    assert.doesNotMatch(result, /Предварительно выгоднее/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comparison reports both marketplace provider error codes when all searches fail", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ error: "Too many requests" }, { status: 429 });
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /Ozon: HTTP 429/);
+    assert.match(result, /Яндекс Маркет: HTTP 429/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comparison refuses to name a winner when requested product variants differ", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_url, options = {}) => {
