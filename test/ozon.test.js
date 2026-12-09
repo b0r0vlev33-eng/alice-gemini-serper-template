@@ -81,9 +81,9 @@ function rawEmail({
     body
   ].join("\r\n");
 }
-function emailMessage(raw) {
+function emailMessage(raw, from = "noreply@ozon.ru") {
   return {
-    from: "noreply@ozon.ru",
+    from,
     raw: new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(raw));
@@ -141,7 +141,7 @@ test("Ozon pickup email is queued and delivered to Telegram exactly once", async
 });
 
 test("Ozon email is ignored when sender is not Ozon", async () => {
-  const result = await handleOzonEmail(emailMessage(rawEmail({ from: "Fake <orders@fake.example>" })), {});
+  const result = await handleOzonEmail(emailMessage(rawEmail({ from: "Fake <orders@fake.example>" }), "orders@fake.example"), {});
   assert.deepEqual(result, { ignored: true, reason: "sender" });
 });
 
