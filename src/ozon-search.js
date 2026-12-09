@@ -23,7 +23,7 @@ function extractRating(value) {
   return match ? match[1].replace(",", ".") + "/5" : "";
 }
 function extractReviewCount(value) {
-  const match = String(value || "").match(/([\d\s\u00a0]+)\s*(?:отзыв(?:а|ов)?|оцен(?:ка|ок|ки))/i);
+  const match = String(value || "").match(/(?:^|\s)(\d[\d\s\u00a0]{0,12}?)\s*(?:отзыв(?:а|ов)?|оцен(?:ка|ок|ки))/i);
   return match ? Number(match[1].replace(/[\s\u00a0]/g, "")) || null : null;
 }
 function safeOzonUrl(value) {
