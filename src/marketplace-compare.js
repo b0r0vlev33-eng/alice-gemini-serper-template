@@ -127,7 +127,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   let ozonData = null, marketData = null;
   let ozonError = "", marketError = "";
   const errorReason = error => {
-    const match = String(error?.message || "").match(/HTTP (\d{3})(?:: ([^\\n]{1,100}))?/);
+    const match = String(error?.message || "").match(/HTTP (\d{3})(?:: ([^\n]{1,100}))?/);
     return match ? "HTTP " + match[1] + (match[2] ? ": " + match[2] : "") :
       error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
   };
