@@ -611,7 +611,11 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   const ap=new URLSearchParams({q,type:"artist",limit:"5"});
   const tp=new URLSearchParams({q,type:"track",limit:"5"});
   const [a,t]=await Promise.all([spotifyRequest("/search?"+ap,accessToken),spotifyRequest("/search?"+tp,accessToken)]);
-  const artist=a.data?.artists?.items?.[0], track=t.data?.tracks?.items?.[0], seed=artist||track?.artists?.[0];
+  const artist = a.data?.artists?.items?.[0];
+  const track = t.data?.tracks?.items?.[0];
+  const normalizeQuery = input => String(input || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const exactTrackMatch = track && normalizeQuery(track.name) === normalizeQuery(q);
+  const seed = exactTrackMatch ? track.artists?.[0] : artist || track?.artists?.[0];
   const verified = seed?.name ? await getVerifiedArtistGenres(accessToken, seed, env) : { genres: [] };
   const genres = [...new Set([...(seed?.genres || []), ...(verified.genres || []).map(item => item.name)])];
   const queries = genres.slice(0, 5).map(g => 'genre:"' + g + '"');
@@ -699,6 +703,9 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       const mapped = moodQueries.find(([pattern]) => pattern.test(mood))?.[1] || moodMatch[1].trim();
       return await genreMusic(accessToken, mapped, chatId, env.DB, env);
     }
+    if (/^\/similar$/i.test(value)) return "Укажи исполнителя или трек. Например: /similar Gojira";
+    if (/^\/genre$/i.test(value)) return "Укажи жанр. Например: /genre progressive metal";
+
     const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
     const similarPrefix = similarPrefixes.find(prefix => lowerValue.startsWith(prefix));
     const similarMatch = similarPrefix ? value.slice(similarPrefix.length).trim() : (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
