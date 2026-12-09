@@ -127,7 +127,7 @@ export async function parseOzonEmail(message) {
   const raw = await readRawEmail(message);
   const split = splitHeadersAndBody(raw);
   const headers = split.headers;
-  const from = String(message?.from || headers.from || "");
+  const from = String(headers.from || message?.from || "");
   const subject = decodeMimeHeader(headers.subject || message?.subject || "");
   const body = extractMimeText(headers, split.body);
   const messageId = String(headers["message-id"] || message?.headers?.get?.("Message-ID") || "").trim();
