@@ -29,6 +29,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
   try {
     const result = await runIntegrationSmokeTest({
       TELEGRAM_BOT_TOKEN: "telegram-secret",
+      GEMINI_API_KEY: "gemini-secret",
       SERPER_API_KEY: "serper-secret",
       TMDB_API_KEY: "tmdb-secret",
       SPOTIFY_CLIENT_ID: "spotify-id",
@@ -64,7 +65,7 @@ test("provider smoke test reports missing integrations without attempting networ
       telegram: { status: "not_configured" },
       ozon: { status: "not_configured" },
       cinema: { status: "not_configured" },
-      gemini: { status: "not_configured", model: "gemini-3.5-flash-lite", latencyMs: 0, errorCode: "MISSING_GEMINI_KEY" },
+      gemini: { status: "not_configured", model: "gemini-3.5-flash-lite", errorCode: "MISSING_GEMINI_KEY" },
       kinopoisk: { status: "not_configured" },
       spotify: { status: "not_configured", oauthReady: false }
     });
