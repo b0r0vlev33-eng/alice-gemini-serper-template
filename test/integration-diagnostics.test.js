@@ -8,7 +8,8 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push(target);
-    if (target.includes("api.telegram.org")) return Response.json({ ok: true, result: { username: "test_bot" } });
+    if (target.includes("api.telegram.org") && target.endsWith("/getMe")) return Response.json({ ok: true, result: { username: "test_bot" } });
+    if (target.includes("api.telegram.org") && target.endsWith("/getWebhookInfo")) return Response.json({ ok: true, result: { url: "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook" } });
     if (target.includes("google.serper.dev")) {
       const query = JSON.parse(options.body).q;
       return Response.json({ organic: [query.includes("отзывы")
@@ -34,14 +35,14 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
       ok: true,
       readOnly: true,
       checks: {
-        telegram: { status: "ok" },
+        telegram: { status: "ok", botUsername: "test_bot", webhookHost: "personal-assistant-migration-test.b0r0vlev33.workers.dev" },
         ozon: { status: "ok", ozonProductResults: 1, reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
         spotify: { status: "configured_not_verified", oauthReady: false }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   } finally {
     globalThis.fetch = originalFetch;
   }
