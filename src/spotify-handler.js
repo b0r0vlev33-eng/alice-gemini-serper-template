@@ -245,7 +245,12 @@ async function getMusicProfile(accessToken, env = {}) {
   const genres = [...genreCounts.values()]
     .sort((a, b) => b.artists.size - a.artists.size || b.sources.size - a.sources.size || a.name.localeCompare(b.name))
     .slice(0, 12).map(item => item.name);
-  return { artists, tracks, recent, saved, genres, libraryArtists, savedAlbumCount: savedAlbumItems.length, topTracksAvailable };
+  // Keep broad umbrella labels visible, but do not let "rock" or "metal"
+  // dominate the genre signals used to find genuinely new music.
+  const broadGenrePattern = /^(?:rock|metal|alternative rock|hard rock)$/i;
+  const primaryGenres = genres.filter(name => !broadGenrePattern.test(name)).slice(0, 8);
+  const broadGenres = genres.filter(name => broadGenrePattern.test(name)).slice(0, 4);
+  return { artists, tracks, recent, saved, genres, primaryGenres, broadGenres, libraryArtists, savedAlbumCount: savedAlbumItems.length, topTracksAvailable };
 }
 
 
@@ -256,7 +261,11 @@ function renderMusicProfile(profile) {
   const artists = profile.artists.slice(0,8).map((a,i)=>(i+1)+". "+escapeTelegram(a.name)).join("\n") || "Пока нет списка исполнителей.";
   const tracks = profile.tracks.slice(0,8).map((t,i)=>(i+1)+". "+escapeTelegram(t.name)+" — "+escapeTelegram((t.artists||[]).map(a=>a.name).join(", "))).join("\n") || "Пока нет списка треков.";
   const tracksHeading = profile.topTracksAvailable ? "Топ треков" : "Треки из недавних и любимых";
-  const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
+  const primaryGenres = profile.primaryGenres || profile.genres || [];
+  const broadGenres = profile.broadGenres || [];
+  const genres = primaryGenres.length
+    ? primaryGenres.map(escapeTelegram).join(", ") + (broadGenres.length ? "\\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
+    : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
   return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры по Spotify и музыкальным каталогам</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
 async function getListenedTrackIds(accessToken) {
@@ -500,13 +509,17 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const likedArtistNames = [...new Set(Object.values(feedback).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean))];
   const dislikedArtistNames = new Set(Object.values(feedback).filter(v => v?.vote === "dislike").map(v => String(v.primaryArtist || "").toLocaleLowerCase("ru")));
   const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
-  const libraryGenres = (p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
+  const libraryGenres = (p.primaryGenres || p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
   // Expand the user's actual top artists into adjacent scenes instead of searching
   // broad genre terms that tend to return the same popular local artist repeatedly.
   const neighbors = {
     "amatory": ["Stigmata", "Jane Air", "Слот", "Tracktor Bowling", "Нуки"],
     "black veil brides": ["Motionless In White", "Falling In Reverse", "Ice Nine Kills", "Asking Alexandria"],
+    "parkway drive": ["August Burns Red", "As I Lay Dying", "While She Sleeps", "Miss May I", "The Ghost Inside"],
+    "asking alexandria": ["The Word Alive", "Memphis May Fire", "Blessthefall", "From First To Last", "We Came As Romans"],
+    "deadlands": ["If Not For Me", "VCTMS", "The Gloom In The Corner", "Dying Wish", "Darkmatter"],
+    "jane air": ["Louna", "Tracktor Bowling", "Слот", "Психея", "Wildways"],
     "bring me the horizon": ["Bad Omens", "I Prevail", "Dayseeker", "Sleep Token"],
     "the plot in you": ["Thousand Below", "Caskets", "Holding Absence", "Dayseeker"],
     "gradience": ["Currents", "Polaris", "ERRA", "Invent Animate"],
