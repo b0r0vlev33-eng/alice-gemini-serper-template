@@ -6,7 +6,6 @@ on:
       - "cloudflare/migration-foundation"
     paths:
       - ".cloudflare/test-d1-isolation.trigger"
-      - ".github/workflows/isolate-test-d1.yml"
 
 permissions:
   contents: write
@@ -28,10 +27,7 @@ jobs:
       - name: Require the one-time isolation marker
         run: |
           set -euo pipefail
-          if [[ ! -f .cloudflare/test-d1-isolation.trigger ]]; then
-            echo "Isolation marker is absent; nothing to do."
-            exit 0
-          fi
+          test -f .cloudflare/test-d1-isolation.trigger || { echo "Isolation marker is missing."; exit 1; }
           expected="CREATE_SEPARATE_TEST_D1_DATABASE"
           actual="$(cat .cloudflare/test-d1-isolation.trigger)"
           if [[ "$actual" != "$expected" ]]; then
@@ -96,13 +92,11 @@ jobs:
 
       - name: Commit isolated test database binding
         env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -f .cloudflare/test-d1-isolation.trigger
-          git add wrangler.test.toml .cloudflare/test-d1-isolation.trigger
+          git add wrangler.test.toml
           if git diff --cached --quiet; then
             echo "No configuration changes to commit."
           else
