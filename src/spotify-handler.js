@@ -427,6 +427,30 @@ async function getDeezerGenres(artistName) {
     return detail?.genre?.name ? [detail.genre.name] : [];
   } catch { return []; }
 }
+
+async function searchDeezerTracks(query, limit = 50) {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, 7000);
+  return (data?.data || []).filter(item => item?.id && item?.title && item?.artist?.name).map(item => {
+    const artist = String(item.artist.name);
+    const title = String(item.title);
+    const spotifySearch = "https://open.spotify.com/search/" + encodeURIComponent(title + " " + artist);
+    return {
+      id: "deezer-" + String(item.id),
+      name: title,
+      artists: [{ id: "deezer-artist-" + String(item.artist.id || artist), name: artist }],
+      album: {
+        name: String(item.album?.title || "Альбом не указан"),
+        release_date: String(item.release_date || ""),
+        external_urls: { spotify: item.album?.link || "" }
+      },
+      external_urls: { spotify: spotifySearch },
+      uri: String(item.link || ""),
+      popularity: Number(item.rank || 0) / 1000,
+      _catalogSource: "deezer"
+    };
+  });
+}
 async function getLastFmGenres(artistName, env) {
   const apiKey = env.LASTFM_API_KEY;
   if (!apiKey || !artistName) return [];
@@ -463,6 +487,7 @@ async function enrichTrackMetadata(accessToken, tracks, env) {
   const cache = new Map();
   const empty = { genres: [], sources: [], sourceCount: 0 };
   return Promise.all(tracks.slice(0, 8).map(async track => {
+    if (track._catalogSource === "deezer") return { ...track, genreInfo: empty };
     const artist = track.artists?.[0];
     if (!artist?.name) return { ...track, genreInfo: empty };
     const key = artist.id || artist.name.toLocaleLowerCase("ru");
@@ -606,17 +631,33 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ? []
     : (searchGenres.length ? searchGenres.slice(0, 3) : ["metalcore", "progressive metal", "deathcore"])
       .map(genre => ({ genre, query: genre }));
-  const genreBatches = await searchInWaves(primarySearchTerms, async item =>
-    (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
-      .map(track => ({ ...track, _discoveryGenre: item.genre }))
-  );
-  const batches = mode === "russian" || mode === "familiar"
-    ? await searchInWaves(candidates.slice(0, 8), async name => {
-        try {
-          const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-          return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-        } catch (error) { if (error?.status === 429) throw error; return []; }
-      })
+  let spotifyRateLimited = false;
+  let genreBatches = [];
+  let batches = [];
+  try {
+    genreBatches = await searchInWaves(primarySearchTerms, async item =>
+      (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
+        .map(track => ({ ...track, _discoveryGenre: item.genre }))
+    );
+    batches = mode === "russian" || mode === "familiar"
+      ? await searchInWaves(candidates.slice(0, 8), async name => {
+          try {
+            const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+            return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+          } catch (error) { if (error?.status === 429) throw error; return []; }
+        })
+      : [];
+  } catch (error) {
+    if (error?.status !== 429) throw error;
+    spotifyRateLimited = true;
+  }
+  if (spotifyRateLimited && (!p.artists.length || (!p.recent.length && !p.saved.length && !p.tracks.length))) {
+    return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
+  }
+  const deezerFallback = spotifyRateLimited
+    ? uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+        searchDeezerTracks(term, 50).catch(() => [])
+      ))).flat())
     : [];
 
   // A recommendation can contain several credited artists. Reserve every
@@ -625,7 +666,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const usedArtistNames = new Set();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
-  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat()])
+  const rankedTracks = (spotifyRateLimited
+    ? deezerFallback
+    : uniqueTracks([...genreBatches.flat(), ...batches.flat()]))
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
   for (const track of rankedTracks) {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
@@ -647,7 +690,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // inconsistent for some accounts/markets. If the personalized first pass
   // yields nothing, retry with plain catalog terms while keeping every
   // listening-history, feedback, language and one-artist-per-list safeguards.
-  if (!picks.length && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+  if (!picks.length && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     // Put broad, known Spotify catalog terms first. The profile's genre
     // labels can be niche or unsupported by Spotify's search index; placing
     // them first previously crowded out every reliable fallback term.
@@ -686,8 +729,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (mode === "adjacent") return "Даже в смежных направлениях пока не нашлось новых подходящих треков без повторов.";
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
   }
-  const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка";
-  const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
+  const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка" + (spotifyRateLimited ? " · резервный каталог" : "");
+  const note = (spotifyRateLimited
+      ? "Spotify временно ограничил поиск. Подборка собрана по Deezer; ссылки открывают поиск трека в Spotify."
+      : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
