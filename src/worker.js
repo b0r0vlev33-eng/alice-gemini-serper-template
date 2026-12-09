@@ -10,6 +10,7 @@ import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
 import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
+import { syncPublicCouponSources } from "./public-coupon-sources.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -104,6 +105,16 @@ export default {
         trackCount,
         recommendationText: recommendationText.slice(0, 1800)
       }, { status: trackCount > 0 ? 200 : 502 });
+    }
+
+    if (url.pathname === "/_internal/coupon-source-check") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false }, { status: 401 });
+      }
+      const result = await syncPublicCouponSources(env.DB);
+      return Response.json({ readOnly: false, ...result }, { status: result.ok ? 200 : 502 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
@@ -241,6 +252,12 @@ export default {
         headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
       });
       if (isDaily) {
+        try {
+          const coupons = await syncPublicCouponSources(env.DB);
+          console.log("Public coupon sources synchronized", coupons);
+        } catch (error) {
+          console.warn("Public coupon source sync failed", error?.name || "Error");
+        }
         const response = await handleDailyMetalTrends(request, env);
         const body = await response.text();
         if (!response.ok) console.error("Daily music radar failed", { status: response.status, body });
