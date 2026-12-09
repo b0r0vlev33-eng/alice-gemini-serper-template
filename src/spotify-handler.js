@@ -195,7 +195,7 @@ async function getMusicProfile(accessToken) {
   for (const track of saved) for (const artist of track.artists || []) addLibraryArtist(artist);
   for (const entry of savedAlbumItems) for (const artist of entry.album?.artists || []) addLibraryArtist(artist);
   const libraryArtists = [...libraryArtistCounts.values()].sort((a,b)=>b.count-a.count);
-  const genreResults = await Promise.all(libraryArtists.slice(0, 15).map(async artist => {
+  const genreResults = await Promise.all(libraryArtists.slice(0, 10).map(async artist => {
     const { response, data } = await spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken);
     return response.ok && Array.isArray(data?.genres) ? data.genres : [];
   }));
