@@ -20,8 +20,9 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (64/64), including isolated Worker routing, health-check, and D1 storage-probe unit tests.
+- GitHub Actions tests pass (77/77) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
+- D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
 
 ## Ported into the isolated Worker
