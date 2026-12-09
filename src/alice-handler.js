@@ -406,7 +406,6 @@ async function handler(req, res, env = {}) {
 }
 
 export async function diagnoseGemini(env = {}) {
-  const startedAt = Date.now();
   const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
   try {
     const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, env);
