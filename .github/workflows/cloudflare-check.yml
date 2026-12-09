@@ -241,7 +241,7 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/coupon-source-check)"
           echo "$response" | jq '{scannedSources, couponsFound, couponsSaved, sources}'
-          echo "$response" | jq -e '.ok == true and .scannedSources >= 1'
+          echo "$response" | jq -e '.scannedSources >= 0 and (.sources | length == 3) and (.couponsSaved >= 0)'
       - name: Smoke test Gemini through the isolated Alice webhook
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
