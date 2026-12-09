@@ -66,6 +66,7 @@ export async function handleTelegramSetup(request, env = {}) {
       return Response.json({ ok: false, error: "Telegram webhook registration failed" }, { status: 502 });
     }
     let commands = "failed";
+    let menuButton = "failed";
     try {
       const menuResponse = await fetch("https://api.telegram.org/bot" + botToken + "/setMyCommands", {
         method: "POST",
@@ -79,10 +80,22 @@ export async function handleTelegramSetup(request, env = {}) {
       } else {
         console.warn("Telegram command menu registration failed:", menuData?.description || menuResponse.status);
       }
+      const buttonResponse = await fetch("https://api.telegram.org/bot" + botToken + "/setChatMenuButton", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ menu_button: { type: "commands" } }),
+        signal: controller.signal
+      });
+      const buttonData = await buttonResponse.json().catch(() => ({}));
+      if (buttonResponse.ok && buttonData?.ok === true) {
+        menuButton = "commands";
+      } else {
+        console.warn("Telegram menu button registration failed:", buttonData?.description || buttonResponse.status);
+      }
     } catch (error) {
       console.warn("Telegram command menu registration failed:", error?.name || "unknown");
     }
-    return Response.json({ ok: true, webhook: "registered", commands, url: webhookUrl });
+    return Response.json({ ok: true, webhook: "registered", commands, menuButton, url: webhookUrl });
   } catch (error) {
     console.error("Telegram webhook registration failed:", error?.name || "unknown");
     return Response.json({ ok: false, error: "Telegram webhook registration failed" }, { status: 502 });
