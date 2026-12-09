@@ -19,7 +19,8 @@ function safeProductUrl(value, marketplace) {
     const url = new URL(String(value || ""));
     const host = url.hostname.toLowerCase();
     if (marketplace === "ozon") {
-      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\/[^/]+\/?$/i.test(url.pathname)) return "";
+      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\/[^/]+(?:\/reviews\/?)?$/i.test(url.pathname)) return "";
+      url.pathname = url.pathname.replace(/\/reviews\/?$/i, "/");
       url.hostname = "www.ozon.ru";
     } else {
       if (!(host === "market.yandex.ru" || host.endsWith(".market.yandex.ru"))) return "";
@@ -31,6 +32,66 @@ function safeProductUrl(value, marketplace) {
     return url.toString();
   } catch { return ""; }
 }
+export function extractStructuredProductPrice(html) {
+  const source = String(html || "");
+  const parseValue = value => {
+    const raw = String(value ?? "").replace(/[^\d.,]/g, "");
+    if (!raw) return null;
+    let normalized = raw;
+    if (/[.,]\d{2}$/.test(raw)) {
+      normalized = raw.replace(/[.,](?=\d{3}(?:[.,]|$))/g, "").replace(",", ".");
+    } else {
+      normalized = raw.replace(/[.,]/g, "");
+    }
+    const price = Math.round(Number(normalized));
+    return Number.isFinite(price) && price >= 1 && price <= 10000000 ? price : null;
+  };
+  const metaTags = source.match(/<meta\b[^>]*>/gi) || [];
+  for (const tag of metaTags) {
+    if (!/(?:itemprop|property)=["'](?:price|product:price:amount)["']/i.test(tag)) continue;
+    const content = tag.match(/content=["']([^"']+)["']/i)?.[1];
+    const price = parseValue(content);
+    if (price != null) return price;
+  }
+  const scripts = [...source.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const script of scripts) {
+    try {
+      const parsed = JSON.parse(script[1]);
+      const pending = Array.isArray(parsed) ? [...parsed] : [parsed];
+      while (pending.length) {
+        const value = pending.pop();
+        if (!value || typeof value !== "object") continue;
+        const offers = Array.isArray(value.offers) ? value.offers : value.offers ? [value.offers] : [];
+        const prices = offers
+          .filter(offer => !offer.priceCurrency || String(offer.priceCurrency).toUpperCase() === "RUB")
+          .map(offer => parseValue(offer.price ?? offer.lowPrice))
+          .filter(price => price != null);
+        if (prices.length) return Math.min(...prices);
+        pending.push(...Object.values(value));
+      }
+    } catch { /* ignore malformed JSON-LD */ }
+  }
+  return null;
+}
+
+async function fetchMarketplacePagePrice(url) {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "text/html",
+        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+        "User-Agent": "Mozilla/5.0 (compatible; PersonalAssistant/1.0)"
+      },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!response.ok) return null;
+    const html = await response.text();
+    return extractStructuredProductPrice(html);
+  } catch {
+    return null;
+  }
+}
+
 function extractPrices(text) {
   const source = String(text || "");
   const matches = [...source.matchAll(/(\d[\d\s\u00a0]{0,12})\s*(?:₽|руб(?:\.|лей)?)/gi)];
@@ -71,6 +132,7 @@ export function parseMarketplaceResults(query, organic, marketplace) {
     const candidate = {
       marketplace, title, snippet, link, score,
       price: prices.price,
+      priceSource: prices.price ? "search_snippet" : "",
       cardPrice: prices.cardPrice,
       rating: (title + " " + snippet).match(/(?:рейтинг\s*)?([0-5][,.]\d)\s*(?:из\s*5|\/\s*5|⭐)/i)?.[1]?.replace(",", ".") || ""
     };
@@ -112,7 +174,7 @@ function money(value) {
 function formatMarketplace(item, name) {
   const cardLabel = name === "Ozon" ? "Цена по Ozon Карте" : "Цена при оплате Яндекс Пэй";
   const card = item.cardPrice ? cardLabel + ": " + money(item.cardPrice) : "Спеццена по карте не подтверждена в сниппете";
-  const regular = item.price ? "Цена в выдаче: " + money(item.price) : "Цена не извлечена";
+  const regular = item.price ? (item.priceSource === "product_page" ? "Цена на странице товара: " : "Цена в выдаче: ") + money(item.price) : "Цена не извлечена";
   return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
     regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
 }
@@ -199,8 +261,14 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   const best = list => list.slice().sort((a, b) =>
     (a.cardPrice || a.price || Infinity) - (b.cardPrice || b.price || Infinity)
   )[0];
-  const ozonBest = best(ozon);
-  const marketBest = best(market);
+  let ozonBest = best(ozon);
+  let marketBest = best(market);
+  const [ozonPagePrice, marketPagePrice] = await Promise.all([
+    ozonBest && !ozonBest.price ? fetchMarketplacePagePrice(ozonBest.link) : Promise.resolve(null),
+    marketBest && !marketBest.price ? fetchMarketplacePagePrice(marketBest.link) : Promise.resolve(null)
+  ]);
+  if (ozonPagePrice != null) ozonBest = { ...ozonBest, price: ozonPagePrice, priceSource: "product_page" };
+  if (marketPagePrice != null) marketBest = { ...marketBest, price: marketPagePrice, priceSource: "product_page" };
   const queryTokens = tokenize(cleanQuery).filter(token => token.length > 1);
   const modelTokens = queryTokens.filter(token => /\d/.test(token));
   const titleTokens = item => new Set(tokenize(item.title));
