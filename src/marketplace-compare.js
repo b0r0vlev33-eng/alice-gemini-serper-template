@@ -196,7 +196,13 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   const priceBasis = compareCardPrices ? "по специальным ценам карт" : "по обычным ценам из выдачи";
   let conclusion = sameModel
     ? "Не удалось честно определить победителя: не хватает подтверждённых цен."
-    : "Не сравниваю цены как равнозначные: поисковая выдача не подтвердила одну и ту же модель/модификацию на обеих площадках. Проверь объём памяти, цвет, комплектацию и продавца по ссылкам.";
+    : (!ozonBest || !marketBest)
+      ? "Нет подтверждённой карточки на одной из площадок: " +
+        (!ozonBest ? "Ozon (" + (ozonError || "карточки не найдены") + ")" : "") +
+        (!ozonBest && !marketBest ? "; " : "") +
+        (!marketBest ? "Яндекс Маркет (" + (marketError || "карточки не найдены") + ")" : "") +
+        ". Победителя не определяю."
+      : "Не сравниваю цены как равнозначные: поисковая выдача не подтвердила одну и ту же модель/модификацию на обеих площадках. Проверь объём памяти, цвет, комплектацию и продавца по ссылкам.";
   if (sameModel && ozonFinal != null && marketFinal != null) {
     const delta = Math.abs(ozonFinal - marketFinal);
     const winner = ozonFinal < marketFinal ? "Ozon" : marketFinal < ozonFinal ? "Яндекс Маркет" : "одинаковая цена";
