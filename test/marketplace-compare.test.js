@@ -183,6 +183,22 @@ test("comparison falls back to direct marketplace searches without Serper", asyn
   assert.match(result, /market.yandex.ru\/search/);
 });
 
+test("saved coupons include public source offers alongside forwarded personal coupons", async () => {
+  const db = makeDb();
+  db.objects.set("market-coupons/public-sources.json", JSON.stringify({
+    items: [{
+      code: "OZONPUBLIC20", merchant: "Ozon", description: "Скидка 20%",
+      expiresAt: Date.now() + 86400000, savedAt: Date.now(),
+      source: "По Блату", sourceUrl: "https://t.me/poblat/123", sourceKind: "community"
+    }]
+  }));
+  const items = await listSavedCoupons(db, "42");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].code, "OZONPUBLIC20");
+  assert.match(renderSavedCoupons(items), /По Блату/);
+  assert.match(renderSavedCoupons(items), /t\.me\/poblat\/123/);
+});
+
 test("forwarded coupon text is saved, deduplicated, listed, and expired codes are filtered", async () => {
   const db = makeDb();
   const first = await saveCouponMessage(db, "42", "Промокод: METAL2026 на скидку 15% в Ozon. Действует до 31.12.2099");
