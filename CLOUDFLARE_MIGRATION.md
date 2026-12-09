@@ -83,6 +83,12 @@ The test Worker has no Cron Triggers. The main Worker config retains the Friday 
 
 Never commit secret values, put them in issue comments, or send them in chat. The viewing-history and recommendation catalogue are already included in repository source; they are not Vercel Blob objects.
 
+## Integration readiness diagnostics
+
+After deploying the isolated Worker, open `/health/integrations` to see boolean readiness flags for Telegram webhook delivery, scheduled Telegram digests, Gemini, Ozon/Serper, TMDB cinema, Spotify OAuth, Spotify API access, and the CRON secret. The endpoint never returns credential values. A configured flag confirms only that a value exists; it does not prove that the external provider accepts it.
+
+Dynamic film and series recommendations attempt a best-effort Kinopoisk card/rating lookup through the same `SERPER_API_KEY` used for Ozon. Results are cached in D1 for 30 days. When a reliable Kinopoisk match or rating is unavailable, the bot keeps the TMDB card/rating rather than inventing a Kinopoisk value.
+
 ## Spotify OAuth setup
 
 1. Keep the existing Vercel callback URI in the Spotify Developer Dashboard
