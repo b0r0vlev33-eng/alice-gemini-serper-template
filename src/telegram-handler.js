@@ -77,29 +77,23 @@ function renderItems(items, limit = MAX_ITEMS) {
     return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time + fallbackDate : "") + "\n" + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
   }).join("\n\n");
 }
-function renderNewsDetails(items, expanded = new Set()) {
+function renderNewsDetails(items) {
   let previousGroup = "";
   return items.map((item, index) => {
     const group = String(item.newsGroup || "");
     const groupHeading = group && group !== previousGroup ? (previousGroup ? "\n\n" : "") + "<b>" + escapeHtml(group) + "</b>\n" : "";
     if (group) previousGroup = group;
-    const snippet = escapeHtml(String(item.snippet || "Краткий пересказ пока недоступен.").slice(0, 260));
-    const source = escapeHtml(item.source || "Источник не указан");
+    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 360));
+    const source = escapeHtml(item.source || "Источник");
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
-    return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>" +
-      (expanded.has(index) ? "\n" + snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть публикацию</a>' : "") : "");
+    return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>\n" +
+      snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
   }).join("\n\n");
-}
-function newsDetailsKeyboard(items, expanded = new Set()) {
-  return { inline_keyboard: items.map((item, index) => [{
-    text: (expanded.has(index) ? "▲ Свернуть " : "▼ Подробнее ") + (index + 1),
-    callback_data: "rn:" + index
-  }]) };
 }
 function newsReply(title, items, limit = MAX_ITEMS) {
   const selected = items.slice(0, limit);
   if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\nНет подтверждённых публикаций за выбранный период.";
-  return { text: "<b>" + escapeHtml(title) + "</b>\n\n" + renderNewsDetails(selected), reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
+  return "<b>" + escapeHtml(title) + "</b>\n\n" + renderNewsDetails(selected);
 }
 function section(title, items, limit = MAX_ITEMS) {
   return "<b>" + title + "</b>\n" + renderItems(items, limit);
@@ -627,11 +621,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
       ...national.map(item => ({ ...item, newsGroup: "Важные новости России" }))
     ].slice(0, 10);
-    return {
-      text: "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected),
-      reply_markup: newsDetailsKeyboard(selected),
-      newsDetails: { items: selected, expanded: [] }
-    };
+    return "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected);
   }
   if (command === "top") {
     const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
@@ -682,28 +672,11 @@ async function handler(req, res, env = {}) {
     const newsMatch = callbackData.match(/^rn:(\d{1,2})$/);
     const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9]+)$/);
     const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!newsMatch && !musicMatch && !cinemaMatch)) {
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
     try {
-      if (newsMatch) {
-        const messageId = callback.message?.message_id;
-        const key = "news-details/" + String(callbackChatId) + "/" + String(messageId);
-        const state = await getJson(env.DB, key, null);
-        const index = Number(newsMatch[1]);
-        if (!state || !Array.isArray(state.items) || !state.items[index]) {
-          await answerTelegramCallback(botToken, callback.id, "Данные этой новости уже устарели.");
-          return res.status(200).json({ ok: true });
-        }
-        const expanded = new Set(Array.isArray(state.expanded) ? state.expanded : []);
-        if (expanded.has(index)) expanded.delete(index); else expanded.add(index);
-        state.expanded = [...expanded];
-        await editNewsMessage(botToken, callbackChatId, messageId, renderNewsDetails(state.items, expanded), newsDetailsKeyboard(state.items, expanded));
-        await putJson(env.DB, key, state);
-        await answerTelegramCallback(botToken, callback.id, "");
-        return res.status(200).json({ ok: true });
-      }
       const result = cinemaMatch
         ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB)
         : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB);
@@ -829,16 +802,7 @@ async function handler(req, res, env = {}) {
       text: reply.text,
       ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
     };
-    let sent = false;
-    if (reply?.newsDetails) {
-      const result = await sendTelegramDetailed(botToken, chatId, telegramPayload);
-      sent = Boolean(result);
-      if (result?.message_id && env.DB) {
-        await putJson(env.DB, "news-details/" + String(chatId) + "/" + String(result.message_id), reply.newsDetails);
-      }
-    } else {
-      sent = await sendTelegram(botToken, chatId, telegramPayload);
-    }
+    const sent = await sendTelegram(botToken, chatId, telegramPayload);
     if (sent && typeof reply?.afterSend === "function") {
       try {
         await reply.afterSend();
