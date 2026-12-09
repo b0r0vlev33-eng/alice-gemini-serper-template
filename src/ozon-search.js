@@ -154,9 +154,25 @@ export async function searchOzonProducts(query, env = {}) {
     console.warn("Ozon search unavailable:", error?.name || "Error");
     return "Не удалось получить выдачу Ozon через поисковый сервис. Прямая ссылка на поиск:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
-  const products = parseOzonProductResults(cleanQuery, primary?.organic, reviewSearch?.organic);
+  let products = parseOzonProductResults(cleanQuery, primary?.organic, reviewSearch?.organic);
+  // Strict product-path searches can miss indexed Ozon cards. Retry with a broader
+  // domain query only when the first pass produced no verified product URLs.
   if (!products.length) {
-    return "В открытой поисковой выдаче не нашёл подтверждённых карточек Ozon по этому запросу. Попробуй уточнить модель или открыть поиск напрямую:\n" +
+    for (const fallbackQuery of [
+      "ozon.ru " + cleanQuery + " цена купить",
+      "site:ozon.ru " + cleanQuery + " купить"
+    ]) {
+      try {
+        const fallback = await serperSearch(fallbackQuery, env.SERPER_API_KEY);
+        products = parseOzonProductResults(cleanQuery, fallback?.organic, reviewSearch?.organic);
+        if (products.length) break;
+      } catch (error) {
+        console.warn("Ozon fallback search unavailable:", error?.name || "Error");
+      }
+    }
+  }
+  if (!products.length) {
+    return "В открытой поисковой выдаче не нашёл подтверждённых карточек Ozon по этому запросу. Попробуй уточнить модель или открыть поиск напрямую:\\n" +
       '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
   const items = products.map((product, index) => {
