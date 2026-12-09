@@ -10,7 +10,7 @@ import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 4200;
-const TELEGRAM_TIMEOUT_MS = 3500;
+const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_ITEMS = 10;
 
 async function sha256Hex(value) {
