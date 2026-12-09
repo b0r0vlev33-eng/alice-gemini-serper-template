@@ -252,7 +252,10 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости Ростова-на-Дону/);
-    assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);\n    assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);\n    assert.match(sentMessage, /<b>Важные новости России<\/b>/);\n    assert.doesNotMatch(sentMessage, /Краткий пересказ|Коммунальные службы Ростова работали/);
+    assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);
+    assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);
+    assert.match(sentMessage, /<b>Важные новости России<\/b>/);
+    assert.doesNotMatch(sentMessage, /Краткий пересказ|Коммунальные службы Ростова работали/);
     assert.equal(sentPayload.reply_markup.inline_keyboard.length, 2);
     assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
