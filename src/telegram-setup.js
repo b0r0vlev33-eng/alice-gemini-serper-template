@@ -3,8 +3,6 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: "help", description: "Справка и список команд" },
   { command: "news", description: "Новости дня: мир, Россия, Ростов" },
   { command: "music_today", description: "Новости тяжёлой музыки" },
-  { command: "music_ru", description: "Русская музыка" },
-  { command: "music_foreign", description: "Зарубежная музыка" },
   { command: "cinema_today", description: "Новости кино и премьеры" },
   { command: "rock_rostov", description: "Рок-афиша Ростова-на-Дону" },
   { command: "top10", description: "Топ-10 новостей дня" },
