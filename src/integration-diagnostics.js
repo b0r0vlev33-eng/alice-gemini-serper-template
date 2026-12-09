@@ -1,6 +1,7 @@
 const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const TMDB_ENDPOINT = "https://api.themoviedb.org/3";
 const SPOTIFY_AUTH = "https://accounts.spotify.com";
+import { parseOzonProductResults } from "./ozon-search.js";
 
 function statusForMissing(required) {
   return required.every(Boolean) ? null : "not_configured";
@@ -31,15 +32,29 @@ async function checkTelegram(env) {
 async function checkSerper(env) {
   if (!env.SERPER_API_KEY) return { status: "not_configured" };
   try {
-    const result = await requestJson(SERPER_ENDPOINT, {
-      method: "POST",
-      headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 5 })
-    });
-    if (!result.ok) return { status: "rejected", httpStatus: result.status };
-    const products = (Array.isArray(result.data?.organic) ? result.data.organic : [])
-      .filter(item => /^https?:\/\/(?:www\.)?ozon\.ru\/product\//i.test(String(item?.link || ""))).length;
-    return { status: "ok", ozonProductResults: products };
+    const [primary, reviews] = await Promise.all([
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 20 })
+      }),
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 20 })
+      })
+    ]);
+    if (!primary.ok) return { status: "rejected", httpStatus: primary.status };
+    const products = parseOzonProductResults(
+      "робот-пылесос",
+      primary.data?.organic,
+      reviews.ok ? reviews.data?.organic : []
+    );
+    return {
+      status: "ok",
+      ozonProductResults: products.length,
+      reviewEvidenceMatches: products.filter(item => item.reviewEvidenceCount > 0).length
+    };
   } catch {
     return { status: "unreachable" };
   }
