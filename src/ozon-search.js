@@ -102,7 +102,7 @@ async function serperSearch(query, apiKey) {
     const response = await fetch(SERPER_ENDPOINT, {
       method: "POST",
       headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 20 }),
+      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 10 }),
       signal: controller.signal
     });
     if (!response.ok) throw new Error("Serper search returned HTTP " + response.status);
