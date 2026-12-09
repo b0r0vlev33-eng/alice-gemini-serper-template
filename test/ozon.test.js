@@ -116,6 +116,21 @@ test("Ozon email parser reads headers, message id, and order reference", async (
   assert.equal(parsed.orderRef, "123456");
 });
 
+
+test("Ozon email parser trusts the original From header when a mailbox forwards the message", async () => {
+  const raw = rawEmail();
+  const parsed = await parseOzonEmail({
+    from: "forwarder@gmail.com",
+    raw: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(raw));
+        controller.close();
+      }
+    })
+  });
+  assert.equal(isOzonSender(parsed.from), true);
+});
+
 test("Ozon pickup email is queued and delivered to Telegram exactly once", async () => {
   const db = makeDb();
   const originalFetch = globalThis.fetch;
