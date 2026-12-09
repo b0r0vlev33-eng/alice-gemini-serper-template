@@ -105,6 +105,23 @@ Additional music discovery modes:
 - [x] Added direct Ozon search fallback when the search provider is unavailable.
 - [ ] Configure/verify `SERPER_API_KEY` on the isolated Worker and validate live Ozon results. Public search snippets are not a substitute for reading every full review; unavailable review evidence is explicitly marked.
 
+### F.1. Cross-marketplace price comparison and coupon wallet
+
+**Agreed behaviour**
+- Compare the same requested product on Ozon and Yandex Market.
+- Show regular listed price separately from an explicitly identified Ozon Card / Yandex Pay price.
+- Calculate the provisional winner only from observed prices; never assume a card discount from generic marketing rates.
+- Preserve direct product links and explain that final prices can depend on account, region, seller, delivery, and checkout.
+- Accept forwarded/pasted coupon and promo-code messages from other Telegram channels/bots, store them per private chat, deduplicate codes, parse explicit expiry dates, and list still-valid saved codes.
+
+**Status**
+- [x] Added parallel Serper searches for Ozon and Yandex Market product cards, URL host/path validation, relevance ranking, regular/card price extraction, and a provisional comparison summary.
+- [x] Added Telegram keyboard entries and slash commands `/compare` and `/coupon`.
+- [x] Added per-chat D1 coupon storage, duplicate-code replacement, explicit-expiry filtering, and automatic saving when a promo-code message is sent/forwarded to this bot.
+- [ ] Configure `SERPER_API_KEY` in the isolated Worker and validate real card-price extraction against live product pages and checkout.
+- [ ] Validate that cross-market results represent the same exact model/variant, including colour, memory, bundle, seller, delivery, and warranty.
+- [ ] Add a curated external coupon-feed source only after its reliability, expiry handling, and terms are verified. Telegram bots cannot generally read another bot's private messages directly; forwarding a coupon message to this bot is the supported first integration path.
+
 ## G. Ozon pickup notifications through Alice / Yandex smart home
 
 **Agreed concept**
