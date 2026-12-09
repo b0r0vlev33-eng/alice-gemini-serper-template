@@ -83,6 +83,9 @@ Additional music discovery modes:
 - [x] `/help` rewritten as a short guide grouped by task; unknown messages now point users to `/help` and give examples.
 - [x] Telegram delivery timeout increased from 3.5–5 seconds to 8 seconds to reduce transient aborted sends; recommendation state still saves only after confirmed delivery.
 - [x] Spotify profile library scan capped at 150 saved tracks/albums and 10 artist genre lookups to keep profile requests more responsive.
+- [x] Spotify profile genre lookup combines Spotify, MusicBrainz, Deezer, and optional Last.fm tags; genre lookups now include saved-library artists rather than being crowded out by top artists.
+- [x] Personalized recommendations pass configured catalog credentials through correctly; similar-artist/track discovery uses verified catalog genres and a heavy-music fallback when Spotify genre metadata is empty.
+- [x] `/similar` and `/genre` without arguments now return clear usage examples instead of falling through to a playback search.
 - [x] Added natural-language shortcuts «Ещё фильмы» and «Ещё сериалы» for the next unseen batch; «Ещё» remains the next music batch.
 - [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the localized and original title from future batches.
 - [x] Film repeat history now tracks title + year as well as catalogue IDs, preventing duplicate recommendations when the same title appears in both the static and TMDB catalogues.
@@ -163,7 +166,7 @@ Additional music discovery modes:
 - [x] Public-repository security notice added; secrets are excluded from source code and commits.
 - [ ] Transfer test-only credentials into GitHub Actions Secrets and then the isolated Worker Secrets using the secure setup flow.
 - [ ] Create separate Telegram test bot and separate Yandex Dialogs test skill; never reuse production Telegram credentials for tests.
-- [ ] Add the Cloudflare Spotify callback URI alongside the Vercel URI and complete separate Spotify OAuth.
+- [x] Added the isolated-test and future-production Cloudflare Spotify callback URIs alongside the retained Vercel URI; test Worker OAuth refresh and live Spotify `/me` API smoke test verified. Production cutover remains gated by the migration approval.
 - [ ] Validate all endpoints, scheduled jobs, retries, rate limits, logs, D1 data parity, and rollback.
 - [ ] Only after all checks pass, obtain explicit approval before switching production webhook/skill endpoints or disabling Vercel.
 
