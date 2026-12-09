@@ -393,19 +393,30 @@ test("Spotify recommendations retain feedback buttons and commit history only af
         if (url.pathname === "/v1/search") {
           const query = url.searchParams.get("q") || "";
           const artistMatch = query.match(/^artist:"(.+)"$/);
-          if (!artistMatch) return Response.json({ tracks: { items: [] } });
-          const artistName = artistMatch[1];
-          const slug = artistName.toLowerCase().replace(/[^a-z0-9]/g, "");
-          const artistId = "artist" + slug;
+          if (artistMatch) {
+            const artistName = artistMatch[1];
+            const slug = artistName.toLowerCase().replace(/[^a-z0-9]/g, "");
+            const artistId = "artist" + slug;
+            return Response.json({
+              tracks: { items: [{
+                id: "track" + slug,
+                uri: "spotify:track:track" + slug,
+                name: artistName + " test track",
+                artists: [{ id: artistId, name: artistName }],
+                album: { name: "Test album", release_date: "2026-01-01" },
+                external_urls: { spotify: "https://open.spotify.com/track/track" + slug }
+              }] }
+            });
+          }
           return Response.json({
-            tracks: { items: [{
-              id: "track" + slug,
-              uri: "spotify:track:track" + slug,
-              name: artistName + " test track",
-              artists: [{ id: artistId, name: artistName }],
-              album: { name: "Test album", release_date: "2026-01-01" },
-              external_urls: { spotify: "https://open.spotify.com/track/track" + slug }
-            }] }
+            tracks: { items: Array.from({ length: 8 }, (_, index) => ({
+              id: "discovery-track-" + index,
+              uri: "spotify:track:discovery-track-" + index,
+              name: "Discovery test track " + index,
+              artists: [{ id: "discovery-artist-" + index, name: "Discovery Artist " + index }],
+              album: { name: "Discovery album", release_date: "2026-01-01" },
+              external_urls: { spotify: "https://open.spotify.com/track/discovery-track-" + index }
+            })) }
           });
         }
       }
