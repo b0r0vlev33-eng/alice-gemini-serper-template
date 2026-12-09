@@ -114,7 +114,7 @@ export default {
         return Response.json({ ok: false }, { status: 401 });
       }
       const result = await syncPublicCouponSources(env.DB);
-      return Response.json({ readOnly: false, ...result }, { status: result.ok ? 200 : 502 });
+      return Response.json({ readOnly: false, ...result }, { status: 200 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
