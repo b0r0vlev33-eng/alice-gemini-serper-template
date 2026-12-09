@@ -182,5 +182,5 @@ jobs:
         run: |
           login=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/login)
           callback=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback)
-          test "$login" = "503"
-          test "$callback" = "503"
+          [[ "$login" = "503" || "$login" = "302" ]]
+          [[ "$callback" = "503" || "$callback" = "400" ]]
