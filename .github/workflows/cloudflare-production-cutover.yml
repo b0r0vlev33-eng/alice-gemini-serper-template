@@ -108,8 +108,6 @@ jobs:
           '
 
       - name: Run read-only production provider checks
-        env:
-          PROD_CRON_SECRET: ${{ env.PROD_CRON_SECRET }}
         run: |
           set -euo pipefail
           response="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
@@ -138,8 +136,6 @@ jobs:
           echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
 
       - name: Switch the existing Telegram bot webhook to production
-        env:
-          PROD_CRON_SECRET: ${{ env.PROD_CRON_SECRET }}
         run: |
           set -euo pipefail
           response="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
