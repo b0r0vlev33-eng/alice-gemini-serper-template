@@ -427,6 +427,23 @@ async function renderTrackList(accessToken, title, tracks, note="", chatId, db, 
     }, db)
   };
 }
+const RUSSIAN_ARTIST_NAMES = new Set([
+  "слот", "stigmata", "amatory", "louna", "tracktor bowling", "wildways",
+  "the korea", "5diez", "психея", "нуки", "сруб", "маврин", "ария",
+  "catharsis", "оригами", "jane air", "animal джаз", "анимаджаз",
+  "порнофильмы", "пилот", "эпидемия", "анacondaz", "анacondaz",
+  "анакондаз", "киш", "король и шут", "аркона", "слaughter to prevail",
+  "stardown", "яс", "lumen", "конец солнечных дней", "ддт"
+]);
+export function isRussianLanguageTrack(track) {
+  const title = String(track?.name || "");
+  const album = String(track?.album?.name || "");
+  const artists = (track?.artists || []).map(artist => String(artist?.name || ""));
+  const hasCyrillic = /[А-Яа-яЁё]/u.test(title + " " + album + " " + artists.join(" "));
+  const knownRussianAct = artists.some(name => RUSSIAN_ARTIST_NAMES.has(name.toLocaleLowerCase("ru").trim()));
+  return hasCyrillic || knownRussianAct;
+}
+
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const p = await getMusicProfile(accessToken);
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
@@ -458,7 +475,15 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   };
   const candidates = [];
   const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40)];
-  if (mode === "familiar") {
+  const russianArtists = [
+    "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
+    "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
+    "Catharsis", "Оригами", "Jane Air", "Animal ДжаZ", "Порнофильмы",
+    "Пилот", "Эпидемия", "Анакондаз", "Аркона", "Lumen"
+  ];
+  if (mode === "russian") {
+    candidates.push(...russianArtists);
+  } else if (mode === "familiar") {
     for (const artist of profileArtists) {
       const name = String(artist.name || "").trim();
       if (name && !candidates.includes(name)) candidates.push(name);
@@ -474,7 +499,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   for (const name of likedArtistNames) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.unshift(name);
   }
-  const defaults = ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
+  const defaults = mode === "russian" ? [] : ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
   for (const name of defaults) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
   }
@@ -500,6 +525,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat()])
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists));
   for (const track of rankedTracks) {
+    if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
+    if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
     if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track)) || dislikedTrackIds.has(String(track.id))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     if (trackArtists.some(name => dislikedArtistNames.has(name.toLocaleLowerCase("ru")))) continue;
@@ -522,11 +549,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   if (!picks.length) {
     if (mode === "familiar") return "Не нашёл новых треков от знакомых исполнителей, которые ещё не встречались в истории прослушивания.";
+    if (mode === "russian") return "Пока не нашёл новых подходящих треков российских и русскоязычных исполнителей без повторов. Попробуй позже или расширь жанры.";
+    if (mode === "foreign") return "Пока не нашёл новых зарубежных треков без повторов. Попробуй расширить жанры.";
     if (mode === "adjacent") return "Даже в смежных направлениях пока не нашлось новых подходящих треков без повторов.";
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
   }
-  const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : "Персональная подборка";
-  const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : "По твоему профилю.") +
+  const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка";
+  const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
@@ -593,6 +622,12 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
     }
     if (/^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\/familiar)$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env, "familiar");
+    }
+    if (/^(?:русская музыка|российская музыка|русский рок|русский металл|русская подборка|\/music_ru)$/i.test(value)) {
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "russian");
+    }
+    if (/^(?:зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|\/music_foreign)$/i.test(value)) {
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "foreign");
     }
     if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
