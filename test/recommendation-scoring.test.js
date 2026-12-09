@@ -65,3 +65,17 @@ test("cinema scoring gives horror a modest bonus without overriding supernatural
   });
   assert.ok(groundedHorror > supernatural);
 });
+
+test("music discovery rewards a preferred metal subgenre and a nearby artist", async () => {
+  const { scoreMusicDiscoveryTrack } = await import("../src/recommendation-scoring.js");
+  const track = { popularity: 42, album: { release_date: "2025-01-01" }, artists: [{ name: "Currents" }], _discoveryGenre: "metalcore" };
+  const unrelated = { ...track, artists: [{ name: "Unknown Artist" }], _discoveryGenre: "pop" };
+  assert.ok(scoreMusicDiscoveryTrack(track, ["Currents"], ["metalcore"]) > scoreMusicDiscoveryTrack(unrelated, ["Currents"], ["metalcore"]));
+});
+
+test("music discovery does not give a genre bonus to unrelated search lanes", async () => {
+  const { scoreMusicDiscoveryTrack } = await import("../src/recommendation-scoring.js");
+  const track = { popularity: 42, album: { release_date: "2025-01-01" }, artists: [{ name: "Unknown Artist" }], _discoveryGenre: "pop" };
+  const sameTrack = { ...track, _discoveryGenre: "deathcore" };
+  assert.ok(scoreMusicDiscoveryTrack(sameTrack, [], ["deathcore"]) > scoreMusicDiscoveryTrack(track, [], ["deathcore"]));
+});
