@@ -200,7 +200,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
     ? "\n\n<b>Сохранённые промокоды — проверь перед оплатой:</b>\n" + applicableCoupons.map(item =>
         "• <b>" + escapeHtml(item.code) + "</b>" +
         (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
-        (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "") +
+        (item.expiresAt ? " · " + (item.expiryInferred ? "ориентировочно до " : "до ") + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "") +
         (item.source ? " · " + escapeHtml(item.source) : "") + (item.sourceUrl ? ' · <a href="' + escapeHtml(item.sourceUrl) + '">пост</a>' : "")
       ).join("\n") +
       "\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
@@ -264,7 +264,7 @@ export function renderSavedCoupons(items) {
   if (!items.length) return "Пока нет сохранённых купонов. Перешли мне сообщение из бота со скидкой или промокодом — сохраню его здесь.";
   return "<b>Сохранённые купоны</b>\n\n" + items.slice(0, 20).map(item =>
     "• <b>" + escapeHtml(item.code) + "</b>" + (item.merchant ? " · " + escapeHtml(item.merchant) : "") +
-    (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : " · срок не указан") +
+    (item.expiresAt ? " · " + (item.expiryInferred ? "ориентировочно до " : "до ") + new Date(item.expiresAt).toLocaleDateString("ru-RU") : " · срок не указан") +
     (item.source ? " · " + escapeHtml(item.source) : "") + (item.sourceUrl ? ' · <a href="' + escapeHtml(item.sourceUrl) + '">пост</a>' : "") +
     "\n" + escapeHtml(item.description)
   ).join("\n\n");
