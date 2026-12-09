@@ -3,3 +3,4 @@ Multi-lane TMDB catalogue expansion validated in isolated Worker; 143 tests pass
 Cloudflare smoke-test workflow exit handling corrected.
 Expandable Telegram news summaries validated in isolated Worker; 143 tests passed.
 Cinema recommendations now send one message per title with its own watched/dislike buttons; isolated Worker check and unit suite passed.
+Yandex Music read-only Device Flow integration, encrypted token storage, history/likes import, and cross-catalog deduplication validated in isolated Worker; 148 tests passed.
