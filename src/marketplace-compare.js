@@ -200,7 +200,8 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
     ? "\n\n<b>Сохранённые промокоды — проверь перед оплатой:</b>\n" + applicableCoupons.map(item =>
         "• <b>" + escapeHtml(item.code) + "</b>" +
         (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
-        (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "")
+        (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "") +
+        (item.sourceUrl ? " · <a href=\\""+escapeHtml(item.sourceUrl)+"\\">источник</a>" : "")
       ).join("\n") +
       "\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
     : "";
@@ -245,15 +246,26 @@ export async function saveCouponMessage(db, chatId, text) {
 }
 export async function listSavedCoupons(db, chatId) {
   if (!db) return [];
-  const state = await getJson(db, "market-coupons/chat-" + String(chatId) + ".json", { items: [] });
+  const [state, publicState] = await Promise.all([
+    getJson(db, "market-coupons/chat-" + String(chatId) + ".json", { items: [] }),
+    getJson(db, "market-coupons/public-sources.json", { items: [] })
+  ]);
   const now = Date.now();
-  return (Array.isArray(state?.items) ? state.items : []).filter(item => !item.expiresAt || item.expiresAt >= now);
+  const combined = [...(Array.isArray(state?.items) ? state.items : []), ...(Array.isArray(publicState?.items) ? publicState.items : [])];
+  const unique = new Map();
+  for (const item of combined) {
+    if (item.expiresAt && item.expiresAt < now) continue;
+    const key = String(item.merchant || "") + ":" + String(item.code || "").toUpperCase();
+    if (key !== ":" && !unique.has(key)) unique.set(key, item);
+  }
+  return [...unique.values()].sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
 }
 export function renderSavedCoupons(items) {
   if (!items.length) return "Пока нет сохранённых купонов. Перешли мне сообщение из бота со скидкой или промокодом — сохраню его здесь.";
   return "<b>Сохранённые купоны</b>\n\n" + items.slice(0, 20).map(item =>
     "• <b>" + escapeHtml(item.code) + "</b>" + (item.merchant ? " · " + escapeHtml(item.merchant) : "") +
     (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : " · срок не указан") +
+    (item.sourceUrl ? " · <a href=\\""+escapeHtml(item.sourceUrl)+"\\">источник</a>" : "") +
     "\n" + escapeHtml(item.description)
   ).join("\n\n");
 }
