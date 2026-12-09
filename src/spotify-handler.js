@@ -166,7 +166,7 @@ async function getPagedLibrary(accessToken, path, maxPages = 3) {
   }
   return all;
 }
-async function getMusicProfile(accessToken) {
+async function getMusicProfile(accessToken, env = {}) {
   const paths = [
     "/me/top/artists?time_range=medium_term&limit=20",
     "/me/player/recently-played?limit=20"
@@ -221,7 +221,7 @@ async function getMusicProfile(accessToken) {
   const genreResults = await Promise.all(genreArtists.map(async artist => {
     const [deezer, lastfm] = await Promise.all([
       getDeezerGenres(artist.name),
-      getLastFmGenres(artist.name, {})
+      getLastFmGenres(artist.name, env)
     ]);
     return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], deezer, lastfm };
   }));
@@ -651,7 +651,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
 
     const value = String(text || "").trim();
     if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль)$/i.test(value) || value.toLowerCase() === "/music_profile") {
-      return renderMusicProfile(await getMusicProfile(accessToken));
+      return renderMusicProfile(await getMusicProfile(accessToken, env));
     }
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
