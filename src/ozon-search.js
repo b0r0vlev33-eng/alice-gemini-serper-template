@@ -164,7 +164,7 @@ export async function searchOzonProducts(query, env = {}) {
       ? "\nПлюсы по доступным фрагментам отзывов: " + escapeHtml(product.positiveSignals.join(" / ").slice(0, 260))
       : "";
     const negative = product.negativeSignals.length
-      ? "\nПовторяющиеся замечания в доступных фрагментах: " + escapeHtml(product.negativeSignals.join(" / ").slice(0, 320))
+      ? "\nЗамечания в доступных фрагментах отзывов: " + escapeHtml(product.negativeSignals.join(" / ").slice(0, 320))
       : "\nМинусы: открытых фрагментов отзывов недостаточно для надёжного вывода";
     const snippet = product.snippet ? "\nХарактеристики/описание: " + escapeHtml(product.snippet.slice(0, 260)) : "";
     return (index + 1) + ". <b>" + escapeHtml(product.title) + "</b>\n" + details.join(" · ") +
