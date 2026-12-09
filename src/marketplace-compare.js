@@ -104,7 +104,8 @@ function money(value) {
   return value == null ? "" : new Intl.NumberFormat("ru-RU").format(value) + " ₽";
 }
 function formatMarketplace(item, name) {
-  const card = item.cardPrice ? "Цена с картой/акцией: " + money(item.cardPrice) : "Спеццена по карте не подтверждена в сниппете";
+  const cardLabel = name === "Ozon" ? "Цена по Ozon Карте" : "Цена при оплате Яндекс Пэй";
+  const card = item.cardPrice ? cardLabel + ": " + money(item.cardPrice) : "Спеццена по карте не подтверждена в сниппете";
   const regular = item.price ? "Цена в выдаче: " + money(item.price) : "Цена не извлечена";
   return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
     regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
@@ -141,15 +142,17 @@ export async function compareMarketplacePrices(query, env = {}) {
   )[0];
   const ozonBest = best(ozon);
   const marketBest = best(market);
-  const ozonFinal = ozonBest?.cardPrice || ozonBest?.price || null;
-  const marketFinal = marketBest?.cardPrice || marketBest?.price || null;
+  const compareCardPrices = ozonBest?.cardPrice != null && marketBest?.cardPrice != null;
+  const ozonFinal = (compareCardPrices ? ozonBest?.cardPrice : ozonBest?.price) ?? null;
+  const marketFinal = (compareCardPrices ? marketBest?.cardPrice : marketBest?.price) ?? null;
+  const priceBasis = compareCardPrices ? "по специальным ценам карт" : "по обычным ценам из выдачи";
   let conclusion = "Не удалось честно определить победителя: не хватает подтверждённых цен.";
   if (ozonFinal != null && marketFinal != null) {
     const delta = Math.abs(ozonFinal - marketFinal);
     const winner = ozonFinal < marketFinal ? "Ozon" : marketFinal < ozonFinal ? "Яндекс Маркет" : "одинаковая цена";
     conclusion = winner === "одинаковая цена"
-      ? "По найденным ценам паритет: " + money(ozonFinal) + "."
-      : "Предварительно выгоднее <b>" + winner + "</b> на " + money(delta) +
+      ? "По найденным ценам " + priceBasis + " паритет: " + money(ozonFinal) + "."
+      : "Предварительно выгоднее <b>" + winner + "</b> " + priceBasis + " на " + money(delta) +
         " (" + (Math.round(delta / Math.max(ozonFinal, marketFinal) * 1000) / 10).toLocaleString("ru-RU") + "%).";
   }
   const cardNote = "Цены по картам учитываются только когда поисковый фрагмент явно показывает специальную цену. Итог проверь в корзине: скидка может зависеть от региона, продавца, способа оплаты и аккаунта.";
