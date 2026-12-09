@@ -5,6 +5,7 @@ import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
+import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
 
 /**
@@ -32,6 +33,10 @@ export default {
 
     if (url.pathname === "/api/weekly-metal-digest") {
       return handleWeeklyMetalDigest(request, env);
+    }
+
+    if (url.pathname === "/api/weekly-free-cinema") {
+      return handleWeeklyFreeCinema(request, env);
     }
 
     if (url.pathname === "/api/spotify/login") {
@@ -132,15 +137,23 @@ export default {
         method: "POST",
         headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
       });
-      const response = isDaily
-        ? await handleDailyMetalTrends(request, env)
-        : await handleWeeklyMetalDigest(request, env);
-      const body = await response.text();
-      if (!response.ok) {
-        console.error("Scheduled digest failed", { cron: controller.cron, status: response.status, body });
+      if (isDaily) {
+        const response = await handleDailyMetalTrends(request, env);
+        const body = await response.text();
+        if (!response.ok) console.error("Daily music radar failed", { status: response.status, body });
+        else console.log("Daily music radar completed", { result: body });
         return;
       }
-      console.log("Scheduled digest completed", { cron: controller.cron, result: body });
+
+      const metalResponse = await handleWeeklyMetalDigest(request, env);
+      const metalBody = await metalResponse.text();
+      if (!metalResponse.ok) console.error("Weekly metal digest failed", { status: metalResponse.status, body: metalBody });
+      else console.log("Weekly metal digest completed", { result: metalBody });
+
+      const cinemaResponse = await handleWeeklyFreeCinema(request, env);
+      const cinemaBody = await cinemaResponse.text();
+      if (!cinemaResponse.ok) console.error("Weekly free cinema digest failed", { status: cinemaResponse.status, body: cinemaBody });
+      else console.log("Weekly free cinema digest completed", { result: cinemaBody });
     };
 
     if (ctx?.waitUntil) ctx.waitUntil(run());
