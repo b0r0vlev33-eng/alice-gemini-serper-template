@@ -124,6 +124,12 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
+    // Keep scheduled notifications disabled on the isolated migration test Worker.
+    if (env.MIGRATION_TEST_MODE === "true") {
+      console.log("Scheduled trigger skipped in migration test mode", controller.cron);
+      return;
+    }
+
     const run = async () => {
       const isDaily = controller.cron === "0 4 * * *";
       const isWeekly = controller.cron === "0 16 * * 5";
