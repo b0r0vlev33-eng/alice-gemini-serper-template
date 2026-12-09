@@ -39,6 +39,40 @@ function fakeD1() {
   };
 }
 
+test("integration readiness reports configured integrations without exposing secret values", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/health/integrations"), {
+    DB: fakeD1(),
+    TELEGRAM_BOT_TOKEN: "telegram-secret",
+    TELEGRAM_CHAT_ID: "123",
+    GEMINI_API_KEY: "gemini-secret",
+    SERPER_API_KEY: "serper-secret",
+    TMDB_API_KEY: "tmdb-secret",
+    SPOTIFY_CLIENT_ID: "spotify-id",
+    SPOTIFY_CLIENT_SECRET: "spotify-secret",
+    SPOTIFY_REDIRECT_URI: "https://worker.test/api/spotify/callback",
+    SPOTIFY_REFRESH_TOKEN: "refresh-secret",
+    CRON_SECRET: "cron-secret"
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.integrations, {
+    telegram: true,
+    gemini: true,
+    ozonSearch: true,
+    cinema: true,
+    spotifyOAuth: true,
+    spotifyApi: true,
+    scheduledDigests: true
+  });
+  assert.equal(body.database, "connected");
+  assert.equal(JSON.stringify(body).includes("secret"), false);
+});
+
+test("integration readiness rejects non-GET methods", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/health/integrations", { method: "POST" }), {});
+  assert.equal(response.status, 405);
+});
+
 test("health endpoint confirms a working D1 binding", async () => {
   const response = await worker.fetch(new Request("https://worker.test/health"), { DB: fakeD1() });
   assert.equal(response.status, 200);
