@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cloudflare-migration-check-v2-${{ github.ref }}
+  group: cloudflare-migration-check-v3-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -47,7 +47,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: List accessible D1 databases
-        run: timeout 60s npx --yes wrangler@4 d1 list
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")"
+          echo "$response" | jq '{success, result: [.result[] | {name, uuid}]}'
+          echo "$response" | jq -e '.success == true and ([.result[] | select(.name == "personal-assistant-db")][0].uuid != [.result[] | select(.name == "personal-assistant-test-db")][0].uuid)'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
