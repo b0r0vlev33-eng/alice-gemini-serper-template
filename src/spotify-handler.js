@@ -599,19 +599,22 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     : libraryGenres.slice(0, 5);
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
-  const primarySearchTerms = searchGenres.length
-    ? searchGenres.slice(0, 2).map(genre => ({ genre, query: 'genre:"' + genre + '"' }))
-    : ["metalcore", "progressive metal", "deathcore"].map(genre => ({ genre, query: genre }));
+  const primarySearchTerms = mode === "russian" || mode === "familiar"
+    ? []
+    : (searchGenres.length ? searchGenres.slice(0, 3) : ["metalcore", "progressive metal", "deathcore"])
+      .map(genre => ({ genre, query: genre }));
   const genreBatches = await searchInWaves(primarySearchTerms, async item =>
     (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
       .map(track => ({ ...track, _discoveryGenre: item.genre }))
   );
-  const batches = await searchInWaves(candidates.slice(0, 8), async name => {
-    try {
-      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-      return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    } catch (error) { if (error?.status === 429) throw error; return []; }
-  });
+  const batches = mode === "russian" || mode === "familiar"
+    ? await searchInWaves(candidates.slice(0, 8), async name => {
+        try {
+          const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+          return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+        } catch (error) { if (error?.status === 429) throw error; return []; }
+      })
+    : [];
 
   // A recommendation can contain several credited artists. Reserve every
   // credited artist, not only the first one, so collaborations cannot cause
@@ -645,7 +648,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     // Put broad, known Spotify catalog terms first. The profile's genre
     // labels can be niche or unsupported by Spotify's search index; placing
     // them first previously crowded out every reliable fallback term.
-    const fallbackTerms = ["metalcore", "deathcore", "progressive metal"];
+    const fallbackTerms = ["groove metal", "alternative metal", "nu metal"];
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
     );
