@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseTelegramCouponPosts, syncPublicCouponSources } from "../src/public-coupon-sources.js";
+
+const NOW = new Date("2026-12-09T12:00:00.000Z").getTime();
+
+function post(channel, id, body) {
+  return '<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="' +
+    channel + "/" + id + '"><div class="tgme_widget_message_text js-message_text" dir="auto">' +
+    body + "</div></div></div>";
+}
+
+test("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
+  const html = [
+    post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
+    post("yndx_market", 456, "Для Яндекс Маркета действует промокод: <code>YMARKET20</code> — скидка на заказ до 13 декабря."),
+    post("poblat", 124, "Розыгрыш промокодов! Победителю достанется билет. Промокод: PRIZE123.")
+  ].join("");
+  const coupons = parseTelegramCouponPosts(html, "poblat", "По Блату", NOW);
+  assert.equal(coupons.length, 1);
+  assert.equal(coupons[0].code, "D47BFBCFDC70");
+  assert.equal(coupons[0].merchant, "Ozon");
+  assert.equal(coupons[0].sourceKind, "community");
+  assert.equal(coupons[0].sourceUrl, "https://t.me/poblat/123");
+  assert.equal(coupons[0].expiresAt, new Date("2026-12-13T23:59:59.999").getTime());
+
+  const official = parseTelegramCouponPosts(html, "yndx_market", "Яндекс Маркет", NOW);
+  assert.equal(official.length, 1);
+  assert.equal(official[0].code, "YMARKET20");
+  assert.equal(official[0].merchant, "Яндекс Маркет");
+  assert.equal(official[0].sourceKind, "official");
+});
+
+test("public coupon sync reads three public previews and persists deduplicated codes", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare() {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.endsWith("/poblat")) return new Response(post("poblat", 123, "Промокод на скидку 20%: D47BFBCFDC70 для всех на Ozon до 13 декабря."));
+    if (target.endsWith("/ozonru")) return new Response(post("ozonru", 124, "Промокод: OZON20. Скидка для всех покупателей Ozon."));
+    if (target.endsWith("/yndx_market")) return new Response(post("yndx_market", 125, "Промокод: YMARKET20 для Яндекс Маркета."));
+    throw new Error("Unexpected source URL");
+  };
+  try {
+    const result = await syncPublicCouponSources(db, NOW);
+    assert.equal(result.ok, true);
+    assert.equal(result.scannedSources, 3);
+    assert.equal(result.couponsFound, 3);
+    assert.equal(result.couponsSaved, 3);
+    const saved = JSON.parse(rows.get("market-coupons/public-sources.json"));
+    assert.deepEqual(saved.items.map(item => item.code).sort(), ["D47BFBCFDC70", "OZON20", "YMARKET20"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
