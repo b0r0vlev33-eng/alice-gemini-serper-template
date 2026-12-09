@@ -95,11 +95,10 @@ Dynamic film and series recommendations attempt a best-effort Kinopoisk card/rat
    while Vercel remains live.
 2. Add the final Cloudflare Worker callback URI as a second Redirect URI.
 3. Set the exact same URI as `SPOTIFY_REDIRECT_URI` in Cloudflare.
-4. Open `/api/spotify/login` on the final Worker host and complete authorization.
-5. Save the displayed refresh token as the Cloudflare Worker secret
-   `SPOTIFY_REFRESH_TOKEN`.
+4. For initial setup, open `/api/spotify/login` on the isolated Worker host and complete authorization. The isolated callback URI is already declared in `wrangler.test.toml`.
+5. Save the displayed refresh token as the Cloudflare Worker secret `SPOTIFY_REFRESH_TOKEN`. Before production cutover, add the production callback URI to the Spotify app and set the matching `SPOTIFY_REDIRECT_URI` on the production Worker.
 
-Do not point the live Telegram bot or Yandex skill at the test Worker.
+The live Telegram bot currently points to the isolated Worker host shown by `getWebhookInfo`. Do not change that webhook during validation. Do not point the Yandex Dialogs/Station skill at the isolated Worker until its separate voice-skill test has passed.
 
 ## Remaining migration gates
 
@@ -111,11 +110,12 @@ Do not point the live Telegram bot or Yandex skill at the test Worker.
 6. Confirm data parity, retries, rate limits, logs, and rollback steps.
 7. Only after all gates pass, ask for approval before changing production webhook URLs or deploying the production Worker.
 
-## Existing production
+## Existing production and current routing
 
-Vercel remains the active production host. Do not remove its environment
-variables, Blob objects, schedules, webhook, or deployment while this branch
-is being validated.
+- The Vercel project still has a READY production deployment on `main`; its existing daily and Friday Cron Jobs remain configured. Do not remove its environment variables, Blob objects, schedules, or deployment during validation.
+- The Telegram bot `@MyMetalAssistantBot` currently reports its webhook host as `personal-assistant-migration-test.b0r0vlev33.workers.dev`. Its bot token is valid. This isolated Worker is deliberately in `MIGRATION_TEST_MODE` and has no Cron Triggers, so it does not run scheduled digests.
+- The latest private chat ID is saved in D1 and scheduled handlers can resolve it automatically. This avoids requiring a separate `TELEGRAM_CHAT_ID` secret, but it does not activate schedules on the isolated Worker.
+- Do not switch the webhook to the production Worker or disable Vercel schedules until the production Worker has all required secrets, Spotify is connected, and Yandex Dialogs has been validated.
 
 
 ## Ozon integrations (new, isolated)
