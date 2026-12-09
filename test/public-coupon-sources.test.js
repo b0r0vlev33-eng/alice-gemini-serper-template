@@ -62,6 +62,7 @@ test("public coupon sync reads three public previews and persists deduplicated c
     assert.equal(result.scannedSources, 3);
     assert.equal(result.couponsFound, 3);
     assert.equal(result.couponsSaved, 3);
+    assert.equal(result.sampleCoupons.length, 3);
     const saved = JSON.parse(rows.get("market-coupons/public-sources.json"));
     assert.deepEqual(saved.items.map(item => item.code).sort(), ["D47BFBCFDC70", "OZON20", "YMARKET20"]);
   } finally {
