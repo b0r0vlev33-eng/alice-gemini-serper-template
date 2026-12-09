@@ -216,6 +216,24 @@ function renderMusicProfile(profile) {
   const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Жанры не предоставлены Spotify.";
   return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>Топ треков</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
+async function getListenedTrackIds(accessToken) {
+  const paths = [
+    "/me/top/tracks?time_range=medium_term&limit=50",
+    "/me/player/recently-played?limit=50",
+    "/me/tracks?limit=50"
+  ];
+  const batches = await Promise.all(paths.map(async path => {
+    const { response, data } = await spotifyRequest(path, accessToken);
+    return response.ok && Array.isArray(data?.items) ? data.items : [];
+  }));
+  const tracks = [
+    ...batches[0],
+    ...batches[1].map(item => item?.track).filter(Boolean),
+    ...batches[2].map(item => item?.track).filter(Boolean)
+  ];
+  return new Set(tracks.map(track => String(track?.id || "")).filter(Boolean));
+}
+
 async function searchSpotifyTracks(accessToken, query, limit=20) {
   const params = new URLSearchParams({q:query,type:"track",limit:String(limit)});
   const {response,data}=await spotifyRequest("/search?"+params,accessToken);
@@ -520,8 +538,7 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
   if (seed?.name) names.add(String(seed.name).toLowerCase());
   const state = await loadMusicRecommendationState(chatId, db);
-  const profile = await getMusicProfile(accessToken);
-  const listenedIds = new Set([...profile.tracks, ...profile.recent, ...profile.saved].map(item => String(item.id)));
+  const listenedIds = await getListenedTrackIds(accessToken);
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
@@ -539,8 +556,7 @@ async function genreMusic(accessToken, query, chatId, db, env) {
   let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',50).catch(()=>[]);
   if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,50);
   const state = await loadMusicRecommendationState(chatId, db);
-  const profile = await getMusicProfile(accessToken);
-  const listenedIds = new Set([...profile.tracks, ...profile.recent, ...profile.saved].map(item => String(item.id)));
+  const listenedIds = await getListenedTrackIds(accessToken);
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
