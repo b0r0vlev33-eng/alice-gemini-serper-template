@@ -600,13 +600,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
   const primarySearchTerms = searchGenres.length
-    ? searchGenres.slice(0, 3).map(genre => ({ genre, query: 'genre:"' + genre + '"' }))
+    ? searchGenres.slice(0, 2).map(genre => ({ genre, query: 'genre:"' + genre + '"' }))
     : ["metalcore", "progressive metal", "deathcore"].map(genre => ({ genre, query: genre }));
   const genreBatches = await searchInWaves(primarySearchTerms, async item =>
     (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
       .map(track => ({ ...track, _discoveryGenre: item.genre }))
   );
-  const batches = await searchInWaves(candidates.slice(0, 3), async name => {
+  const batches = await searchInWaves(candidates.slice(0, 8), async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
