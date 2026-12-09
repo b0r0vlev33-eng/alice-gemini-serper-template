@@ -62,7 +62,7 @@ function extractCodes(text) {
   for (const match of text.matchAll(pattern)) {
     const rawCode = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "");
     const code = rawCode.toUpperCase();
-    const looksLikeCode = /\\d/.test(rawCode) || /^[A-Z][A-Z0-9_-]{3,23}$/.test(rawCode);
+    const looksLikeCode = /\d/.test(rawCode) || /^[A-Z][A-Z0-9_-]{3,23}$/.test(rawCode);
     if (looksLikeCode && !/^(ПРОМОКОД|СКИДКА|АКЦИЯ|КУПОН|БЕСПЛАТНО|WELCOME)$/i.test(code)) {
       found.push({ code, index: match.index || 0 });
     }
