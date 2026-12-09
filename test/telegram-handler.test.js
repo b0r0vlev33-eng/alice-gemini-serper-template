@@ -208,8 +208,8 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     assert.match(sentMessage, /Новости сегодня/);
     assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
     assert.doesNotMatch(sentMessage, /<tg-spoiler>/);
-    assert.match(sentMessage, /Краткое описание новости/);
-    assert.match(sentMessage, /Открыть источник/);
+    assert.doesNotMatch(sentMessage, /Краткое описание новости/);
+    assert.match(sentMessage, /Подробнее/);
   } finally {
     globalThis.fetch = originalFetch;
   }
