@@ -3,6 +3,7 @@ const TMDB_ENDPOINT = "https://api.themoviedb.org/3";
 const SPOTIFY_AUTH = "https://accounts.spotify.com";
 import { parseOzonProductResults } from "./ozon-search.js";
 import { parseKinopoiskResult } from "./kinopoisk-lookup.js";
+import { diagnoseGemini } from "./alice-handler.js";
 
 function statusForMissing(required) {
   return required.every(Boolean) ? null : "not_configured";
@@ -18,6 +19,10 @@ async function requestJson(url, options = {}, timeoutMs = 7000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function checkGemini(env) {
+  return diagnoseGemini(env);
 }
 
 async function checkTelegram(env) {
@@ -164,16 +169,17 @@ async function checkSpotify(env) {
 }
 
 export async function runIntegrationSmokeTest(env = {}) {
-  const [telegram, ozon, cinema, kinopoisk, spotify] = await Promise.all([
+  const [telegram, ozon, cinema, kinopoisk, spotify, gemini] = await Promise.all([
     checkTelegram(env),
     checkSerper(env),
     checkTmdb(env),
     checkKinopoisk(env),
-    checkSpotify(env)
+    checkSpotify(env),
+    checkGemini(env)
   ]);
   return {
     ok: true,
     readOnly: true,
-    checks: { telegram, ozon, cinema, kinopoisk, spotify }
+    checks: { telegram, ozon, cinema, kinopoisk, spotify, gemini }
   };
 }
