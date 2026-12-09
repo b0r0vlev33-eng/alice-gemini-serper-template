@@ -356,3 +356,5 @@ test("comparison does not announce a winner for an extreme price outlier", async
 });
 
 // Trigger validation with the bounded D1 inventory request.
+
+// Validate the real product-page fallback in the next isolated worker run.
