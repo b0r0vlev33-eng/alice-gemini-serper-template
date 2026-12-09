@@ -397,6 +397,23 @@ test("Film recommendations progressively load and persist TMDB pages", async () 
     assert.ok(Array.isArray(saved.tmdbQueueFilm));
     assert.ok(saved.tmdbQueueFilm.length > 0);
     assert.equal(saved.tmdbTotalPagesFilm, 500);
+
+    rows.set("recommendations/chat-990.json", JSON.stringify({
+      recentIds: [], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {},
+      tmdbQueueFilm: [], tmdbQueueSeries: [], tmdbNextPageFilm: 2, tmdbNextPageSeries: 1,
+      tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500
+    }));
+    const secondResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 990, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TMDB_API_KEY: "tmdb-test-key", DB: db });
+    assert.equal(secondResponse.status, 200);
+    assert.deepEqual(await secondResponse.json(), { ok: true });
+    assert.ok(requestedPages.includes(2));
+    const continued = JSON.parse(rows.get("recommendations/chat-990.json"));
+    assert.equal(continued.tmdbNextPageFilm, 3);
+    assert.ok(continued.tmdbQueueFilm.length > 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
