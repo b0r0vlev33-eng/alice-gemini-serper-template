@@ -57,8 +57,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Retry isolated Telegram setup with diagnostics
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Retry isolated Telegram setup with diagnostics'
+      - name: Retry isolated Telegram setup after DNS propagation
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Retry isolated Telegram setup after DNS propagation'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -73,14 +73,32 @@ jobs:
           me="$(curl --silent --show-error --max-time 10 "https://api.telegram.org/bot$TEST_TELEGRAM_BOT_TOKEN/getMe")"
           echo "$me" | jq '{ok: .ok, username: .result.username}'
           echo "$me" | jq -e '.ok == true'
-          response="$(curl --silent --show-error --max-time 30 \
-            -X POST \
-            -H "Authorization: Bearer $TEST_CRON_SECRET" \
-            -H "Content-Type: application/json" \
-            --data '{}' \
-            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)"
-          echo "$response" | jq .
-          echo "$response" | jq -e '.ok == true and .webhook == "registered" and .commands == "registered" and .menuButton == "commands"'
+          echo "Waiting for the newly deployed workers.dev hostname to propagate..."
+          sleep 45
+          for attempt in 1 2 3; do
+            response="$(curl --silent --show-error --max-time 30 \
+              -X POST \
+              -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              --data '{}' \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)"
+            echo "$response" | jq .
+            if echo "$response" | jq -e '.ok == true and .webhook == "registered" and .commands == "registered" and .menuButton == "commands"' >/dev/null; then
+              echo "Isolated Telegram webhook and command menu are ready."
+              exit 0
+            fi
+            detail="$(echo "$response" | jq -r '.detail // ""')"
+            if [[ "$detail" != *"resolve host"* ]]; then
+              echo "Telegram setup failed for a non-DNS reason; stopping without retry."
+              exit 1
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Telegram DNS is still propagating; retrying in 30 seconds (attempt $((attempt + 1))/3)."
+              sleep 30
+            fi
+          done
+          echo "Telegram could not resolve the test Worker hostname after retries."
+          exit 1
 
       - name: Test Worker health endpoint and D1 binding
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health
