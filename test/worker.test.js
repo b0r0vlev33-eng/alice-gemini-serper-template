@@ -56,12 +56,14 @@ test("integration readiness reports configured integrations without exposing sec
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.integrations, {
-    telegram: true,
+    telegramWebhook: true,
+    telegramDigest: true,
     gemini: true,
     ozonSearch: true,
     cinema: true,
     spotifyOAuth: true,
     spotifyApi: true,
+    cronSecret: true,
     scheduledDigests: true
   });
   assert.equal(body.database, "connected");
