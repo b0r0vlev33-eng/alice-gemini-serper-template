@@ -179,9 +179,11 @@ test("Spotify OAuth state round-trip succeeds with a mocked token exchange", asy
 test("Telegram /news returns current-day headlines across world, Russia and Rostov feeds", async () => {
   const originalFetch = globalThis.fetch;
   let sentMessage = "";
+  let sentPayload;
   globalThis.fetch = async (url, options = {}) => {
     if (String(url).includes("api.telegram.org")) {
       const payload = JSON.parse(options.body || "{}");
+      sentPayload = payload;
       sentMessage = payload.text || "";
       return Response.json({ ok: true, result: { message_id: 1 } });
     }
