@@ -34,18 +34,17 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Verify test D1 is isolated from production
-        shell: bash
         run: |
-          set -euo pipefail
-          test_id="$(sed -n '/\\[\\[d1_databases\\]\\]/,/^\\[/p' wrangler.test.toml | sed -n 's/^[[:space:]]*database_id[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' | head -n 1)"
-          production_id="$(sed -n '/\\[\\[d1_databases\\]\\]/,/^\\[/p' wrangler.toml | sed -n 's/^[[:space:]]*database_id[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' | head -n 1)"
-          test -n "$test_id"
-          test -n "$production_id"
-          if [[ "$test_id" == "$production_id" ]]; then
-            echo "Test and production D1 IDs must never match."
-            exit 1
-          fi
-          echo "Verified separate test D1 database."
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const readId = path => fs.readFileSync(path, "utf8").match(/database_id\\s*=\\s*"([^"]+)"/)?.[1] || "";
+          const testId = readId("wrangler.test.toml");
+          const productionId = readId("wrangler.toml");
+          if (!testId || !productionId || testId === productionId) {
+            throw new Error("Test and production D1 database IDs must both exist and must differ.");
+          }
+          console.log("Verified separate test D1 database.");
+          NODE
 
       - name: Apply pending remote D1 migrations
         run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.test.toml --force
