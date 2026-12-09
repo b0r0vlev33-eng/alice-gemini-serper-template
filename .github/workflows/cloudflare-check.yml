@@ -167,10 +167,10 @@ jobs:
           response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
-          echo "$response" | jq '{readOnly, checks}'
-        if [[ "$(echo "$response" | jq -r '.checks.gemini.status // "unknown"')" == "temporary_error" ]]; then
-          echo "::warning::Gemini returned a temporary server error; deployment checks continue, but Gemini is not considered healthy."
-        fi
+            echo "$response" | jq '{readOnly, checks}'
+          if [[ "$(echo "$response" | jq -r '.checks.gemini.status // "unknown"')" == "temporary_error" ]]; then
+            echo "::warning::Gemini returned a temporary server error; deployment checks continue, but Gemini is not considered healthy."
+          fi
           spotify_status="$(echo "$response" | jq -r '.checks.spotify.status // "unknown"')"
           if [[ "$spotify_status" == "rate_limited" ]]; then
             echo "spotify_rate_limited=true" >> "$GITHUB_OUTPUT"
@@ -232,7 +232,23 @@ jobs:
           test "$status" = "200"
 
       - name: Smoke test Gemini through the isolated Alice webhook
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped live Gemini smoke test: TEST_CRON_SECRET is not configured."
+            exit 0
+          fi
+          smoke="$(curl --fail --silent --show-error --max-time 15 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+          gemini_status="$(echo "$smoke" | jq -r '.checks.gemini.status // "unknown"')"
+          if [[ "$gemini_status" == "temporary_error" ]]; then
+            echo "::warning::Gemini is temporarily unavailable; skipping live Alice generation check without treating the fallback as a model response."
+            exit 0
+          fi
+          echo "$smoke" | jq '{gemini: .checks.gemini}'
+          echo "$smoke" | jq -e '.checks.gemini.status == "ok"'
           response=$(curl --fail --silent --show-error --max-time 10 \
             -X POST \
             -H "Content-Type: application/json" \
