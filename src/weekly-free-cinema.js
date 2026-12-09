@@ -1,3 +1,4 @@
+import { getJson, putJson } from "./d1-store.js";
 const TMDB_API = "https://api.themoviedb.org/3";
 const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_CANDIDATES = 14;
@@ -93,7 +94,7 @@ function renderItem(item, index) {
   const regions = item.availability.map(region => {
     const names = region.providers.map(provider => provider.name + (provider.access === "Бесплатно с рекламой" ? " (с рекламой)" : "")).join(", ");
     const link = region.url ? ' · <a href="' + escapeHtml(region.url) + '">открыть варианты</a>' : "";
-    return region.label + ": " + escapeHtml(names) + link;
+    return region.label + (region.isNew ? " · 🆕 новое" : "") + ": " + escapeHtml(names) + link;
   }).join("\n");
   const title = escapeHtml(item.title);
   const original = item.originalTitle && item.originalTitle !== item.title ? "\n<i>" + escapeHtml(item.originalTitle) + "</i>" : "";
@@ -105,6 +106,23 @@ function renderItem(item, index) {
   return index + ". <b>" + title + "</b>" + year + " · " + type + "\n⭐ TMDB: " + rating + "/10" + original +
     "\n" + overview + "\n<b>Бесплатно доступен:</b> " + regions +
     '\n<a href="' + tmdbUrl + '">Карточка и описание</a>';
+}
+
+export function identifyNewFreeAvailability(items, previousKeys = [], initialized = false) {
+  const previous = new Set(Array.isArray(previousKeys) ? previousKeys : []);
+  const currentKeys = [];
+  const annotated = items.map(item => {
+    let isNewFree = false;
+    const availability = item.availability.map(region => {
+      const key = String(item.kind) + ":" + String(item.id) + ":" + String(region.code);
+      currentKeys.push(key);
+      const isNew = initialized && !previous.has(key);
+      if (isNew) isNewFree = true;
+      return { ...region, isNew };
+    });
+    return { ...item, availability, isNewFree };
+  });
+  return { items: annotated, currentKeys: [...new Set(currentKeys)] };
 }
 
 export function buildWeeklyFreeCinemaMessage(items, now = new Date()) {
@@ -161,11 +179,24 @@ export async function handleWeeklyFreeCinema(request, env = {}) {
       }
     }));
     const available = checked.filter(Boolean).sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind));
-    const selected = available.slice(0, MAX_RESULTS);
+    let previous = { knownKeys: [], initializedAt: "" };
+    if (env.DB) {
+      previous = await getJson(env.DB, "cinema/free-provider-state.json", previous).catch(() => previous);
+    }
+    const comparison = identifyNewFreeAvailability(available, previous.knownKeys, Boolean(previous.initializedAt));
+    const newTitles = comparison.items.filter(item => item.isNewFree);
+    const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, MAX_RESULTS);
     const message = buildWeeklyFreeCinemaMessage(selected);
     const sent = await sendTelegram(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, message);
     if (!sent) return Response.json({ ok: false, error: "Telegram delivery failed" }, { status: 502 });
-    return Response.json({ ok: true, sent: true, candidatesChecked: candidates.length, freeTitles: selected.length });
+    if (env.DB && comparison.currentKeys.length) {
+      await putJson(env.DB, "cinema/free-provider-state.json", {
+        knownKeys: comparison.currentKeys,
+        initializedAt: previous.initializedAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }).catch(error => console.warn("Free cinema history could not be saved:", error?.name || "Error"));
+    }
+    return Response.json({ ok: true, sent: true, candidatesChecked: candidates.length, freeTitles: selected.length, newFreeTitles: newTitles.length });
   } catch (error) {
     console.error("Weekly free cinema digest failed:", error?.name || "Error");
     return Response.json({ ok: false, error: "Cinema digest generation failed" }, { status: 500 });
