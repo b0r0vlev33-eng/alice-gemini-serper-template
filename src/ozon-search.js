@@ -117,30 +117,7 @@ export function isOzonShoppingIntent(value) {
   const text = String(value || "").trim();
   if (!text) return false;
   if (/^\/(?:ozon|products|shop)(?:\s|$)|^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:на\s+)?(?:озон(?:е)?|ozon)(?:\s|$)|^ozon\s*:/iu.test(text)) return true;
-  if (/^(?:товары|товар|подбор(?:ка)?\s+товар(?:а|ов)?|найти\s+товар|найди\s+товар|подбери\s+товар|помоги\s+выбрать(?:\s+товар)?|что\s+купить|покупки)(?:[.!?\s]|$)/iu.test(text)) return true;
-  const product = /ноутбук|смартфон|телефон|наушник|пылесос|робот[- ]пылесос|колонк[аиу]|телевизор|монитор|клавиатур|компьютерн(?:ая|ую)\s+мыш|роутер|ssd|видеокарт|процессор|оперативн(?:ая|ую)\s+памят|дрел[ьи]|шуруповерт|кофемашин|кофевар|мультиварк|чайник|фен\b|утюг|стиральн(?:ая|ую)\s+машин|посудомоечн|кресл[оа]|стол\b|рюкзак|куртк|кроссовк|обув|велосипед|моноблок|планшет|powerbank|пауэрбанк|зарядн(?:ое|ый)\s+устройств/iu.test(text);
-  const shopping = /хочу купить|нужно купить|ищу|подбери|посоветуй|что купить|что лучше взять|сравни|выбери|купить|заказать|для покупки|помоги выбрать/iu.test(text);
-  const budget = /(?:до|не дороже|бюджет|цена|за)\s*\d[\d\s]{2,}\s*(?:₽|руб|р\b)?/iu.test(text);
-  return product && (shopping || budget);
-}
-export function extractOzonQuery(value) {
-  const text = String(value || "").trim();
-  if (/^(?:товары|товар|подбор(?:ка)?\s+товар(?:а|ов)?|найти\s+товар|найди\s+товар|подбери\s+товар|помоги\s+выбрать(?:\s+товар)?|что\s+купить|покупки)(?:[.!?\s]|$)/iu.test(text)) return "";
-  return text
-    .replace(/^\/(?:ozon|products|shop)(?:@\w+)?\s*/i, "")
-    .replace(/^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:товар\s+)?(?:на\s+)?(?:озон(?:е)?|ozon)\s*/iu, "")
-    .replace(/^(?:найти|найди|подбери|ищу)\s+(?:мне\s+)?товар\s+/iu, "")
-    .replace(/^помоги\s+выбрать\s+/iu, "")
-    .replace(/^ozon\s*:\s*/i, "")
-    .replace(/^озон\s*:\s*/iu, "")
-    .trim().slice(0, 180);
-}
-export async function searchOzonProducts(query, env = {}) {
-  const cleanQuery = String(query || "").trim().slice(0, 180);
-  if (!cleanQuery) return "Опиши товар, бюджет и важные характеристики. Например: «робот-пылесос для квартиры до 15000 рублей».";
-  const searchUrl = buildOzonSearchUrl(cleanQuery);
-  if (!env.SERPER_API_KEY) {
-    return "Поиск по карточкам Ozon пока не подключён: в Cloudflare Worker отсутствует SERPER_API_KEY. Пока можно открыть прямую выдачу Ozon:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
+  if (/^(?:товары|товар|подбор(?:ка)?\\s+товар(?:а|ов)?|найти\\s+товар|найди\\s+товар|подбери\\s+товар|помоги\\s+выбрать(?:\\s+товар)?|что\\s+купить|покупки)[.!?]*$/iu.test(text)) return "";\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
   }
   let primary;
   let reviewSearch;
