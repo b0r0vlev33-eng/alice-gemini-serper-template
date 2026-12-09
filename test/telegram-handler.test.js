@@ -209,10 +209,9 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
     assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
-    assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
-    assert.match(sentMessage, /Краткое описание новости\\./);
+    assert.match(sentMessage, /Краткое описание новости\./);
     assert.match(sentMessage, /Читать источник/);
-    assert.match(sentMessage, /news\\.example\\/story/);
+    assert.match(sentMessage, /news\.example\/story/);
     assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
   } finally {
     globalThis.fetch = originalFetch;
@@ -257,11 +256,10 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);
     assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);
     assert.match(sentMessage, /<b>Важные новости России<\/b>/);
-    assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\\./);
+    assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\./);
     assert.match(sentMessage, /Источник:/);
     assert.match(sentMessage, /Читать источник/);
     assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
-    assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
   } finally {
     globalThis.fetch = originalFetch;
