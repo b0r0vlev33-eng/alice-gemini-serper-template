@@ -442,7 +442,19 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   }
 
   const remaining = uniqueCatalogue.filter(item => !isAlreadyRecommended(item));
-  if (!items.length) return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
+  if (!items.length) {
+    await saveRecommendationState(chatId, {
+      ...state,
+      tmdbQueueFilm: queueFilm,
+      tmdbQueueSeries: queueSeries,
+      tmdbNextPageFilm: nextFilmPage,
+      tmdbNextPageSeries: nextSeriesPage,
+      tmdbTotalPagesFilm: totalFilmPages,
+      tmdbTotalPagesSeries: totalSeriesPages,
+      updatedAt: new Date().toISOString()
+    }, db).catch(error => console.warn("TMDB catalogue cursor could not be saved:", error?.name || "Error"));
+    return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
+  }
   // Do not consume recommendations until Telegram confirms delivery.
   // Keep the full history: truncating it would eventually allow old repeats.
   const nextRecent = [...new Set([...state.recentIds, ...items.map(recommendationKey)])];
