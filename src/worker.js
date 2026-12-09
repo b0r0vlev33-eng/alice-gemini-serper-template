@@ -135,8 +135,8 @@ export default {
         configured,
         query,
         savedCouponsAvailable: coupons.length,
-        ozonCardFound: /<a href="https?:\\/\\/(?:www\\.)?ozon\\.ru\\/product\\//i.test(comparison),
-        yandexCardFound: /<a href="https?:\\/\\/market\\.yandex\\.ru\\/(?:product--|card\\/)/i.test(comparison),
+        ozonCardFound: comparison.includes('href="https://www.ozon.ru/product/') || comparison.includes('href="https://ozon.ru/product/'),
+        yandexCardFound: comparison.includes('href="https://market.yandex.ru/product--') || comparison.includes('href="https://market.yandex.ru/card/'),
         comparison: String(comparison).slice(0, 3500)
       }, { status: configured ? 200 : 503 });
     }
