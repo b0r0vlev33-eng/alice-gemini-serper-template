@@ -1,4 +1,5 @@
 import { getJson, putJson } from "./d1-store.js";
+import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -421,7 +422,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     "gradience": ["Currents", "Polaris", "ERRA", "Invent Animate"],
     "trivium": ["Killswitch Engage", "Lamb of God", "Sylosis", "Machine Head"],
     "carnifex": ["Shadow of Intent", "Whitechapel", "Fit For An Autopsy", "Lorna Shore"],
-    "architects": ["While She Sleeps", "Northlane", "Silent Planet", "Spiritbox"]
+    "architects": ["While She Sleeps", "Northlane", "Silent Planet", "Spiritbox"],
+    "gojira": ["Orbit Culture", "Fit For An Autopsy", "Mastodon", "Rivers of Nihil", "The Ocean", "Decapitated", "Car Bomb"],
+    "meshuggah": ["Vildhjarta", "Humanity's Last Breath", "Car Bomb", "Frontierer", "Tesseract", "Animals as Leaders"],
+    "lamb of god": ["Machine Head", "Sylosis", "DevilDriver", "Chimaira", "Trivium", "Sepultura"],
+    "jinjer": ["Spiritbox", "Unprocessed", "Twelve Foot Ninja", "VOLA", "Sicksense", "Tesseract"]
   };
   const candidates = [];
   const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40)];
@@ -463,7 +468,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // the same artist to appear again later in the list.
   const usedArtistNames = new Set();
   const picks = [];
-  for (const track of uniqueTracks([...genreBatches.flat(), ...batches.flat()])) {
+  const preferredDiscoveryArtists = candidates.slice(0, 40);
+  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat()])
+    .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists));
+  for (const track of rankedTracks) {
     if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track)) || dislikedTrackIds.has(String(track.id))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     if (trackArtists.some(name => dislikedArtistNames.has(name.toLocaleLowerCase("ru")))) continue;
