@@ -20,7 +20,7 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (78/78) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
+- GitHub Actions tests pass (90/90) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
@@ -28,10 +28,10 @@ is approved.
 ## Ported into the isolated Worker
 
 - D1-backed compatibility storage for former Vercel Blob JSON objects.
-- Telegram webhook, feedback buttons, audio file-id history, and command routing.
+- Telegram webhook, feedback buttons, audio file-id history, command routing, a compact six-row reply keyboard, and a grouped `/help` guide.
 - Telegram webhook setup endpoint, protected by `CRON_SECRET`.
 - Yandex Alice webhook at `/api` and `/api/alice`.
-- Spotify playback, profile and recommendation commands using D1 state.
+- Spotify playback, profile and recommendation commands using D1 state; music discovery excludes played/saved/rejected tracks and profile library scans are bounded for responsiveness.
 - Spotify OAuth login and callback at `/api/spotify/login` and `/api/spotify/callback`.
 - Daily music radar and Friday weekly metal digest handlers.
 - Scheduled handler dispatch for the existing UTC schedules.
