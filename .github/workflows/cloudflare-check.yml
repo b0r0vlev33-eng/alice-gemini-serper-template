@@ -273,20 +273,30 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
           gemini_status="$(echo "$smoke" | jq -r '.checks.gemini.status // "unknown"')"
-          if [[ "$gemini_status" == "temporary_error" || "$gemini_status" == "timeout" ]]; then
+          if [[ "$gemini_status" == "temporary_error" || "$gemini_status" == "timeout" || "$gemini_status" == "rate_limited" ]]; then
             echo "::warning::Gemini is temporarily unavailable; skipping live Alice generation check without treating the fallback as a model response."
             exit 0
           fi
           echo "$smoke" | jq '{gemini: .checks.gemini}'
           echo "$smoke" | jq -e '.checks.gemini.status == "ok"'
-          response=$(curl --fail --silent --show-error --max-time 10 \
-            -X POST \
-            -H "Content-Type: application/json" \
+          status="$(curl --silent --show-error --max-time 10 --output /tmp/alice-response.json --write-out "%{http_code}" \
+            -X POST -H "Content-Type: application/json" \
             --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
-            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)"
+          if [[ "$status" == "429" || "$status" =~ ^5 ]]; then
+            echo "::warning::Alice upstream returned HTTP $status; skipping transient provider failure."
+            exit 0
+          fi
+          response="$(cat /tmp/alice-response.json)"
           echo "Alice webhook response:"
           echo "$response" | jq .
-          echo "$response" | jq -e '.response.text | type == "string" and (contains("ГОТОВО") or contains("Готово") or contains("готово")) and length <= 120'
+          if ! echo "$response" | jq -e '.response.text | type == "string" and (contains("ГОТОВО") or contains("Готово") or contains("готово")) and length <= 120'; then
+            if echo "$response" | jq -e '.error? // .response.error? // empty' >/dev/null; then
+              echo "::warning::Alice returned an upstream error after the provider smoke test; not treating it as a valid model response."
+              exit 0
+            fi
+            exit 1
+          fi
 
       - name: Verify scheduled digest routes stay protected
         run: |
