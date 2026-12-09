@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractFreeProviders, buildWeeklyFreeCinemaMessage, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
+import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
 import worker from "../src/worker.js";
 
 test("free cinema availability includes only free and ad-supported providers", () => {
@@ -23,6 +23,21 @@ test("free cinema availability includes only free and ad-supported providers", (
   assert.deepEqual(regions[0].providers.map(item => item.name), ["ARD Mediathek", "Pluto TV"]);
   assert.deepEqual(regions[1].providers.map(item => item.name), ["VK Видео"]);
   assert.equal(regions[0].url, "https://www.justwatch.com/de/film/example");
+});
+
+test("weekly report detects new free availability compared with the previous Friday", () => {
+  const item = { kind: "movie", id: 42, availability: [
+    { code: "DE", label: "Германия", providers: [{ name: "ARD Mediathek", access: "Бесплатно" }] },
+    { code: "RU", label: "Россия", providers: [{ name: "VK Видео", access: "Бесплатно с рекламой" }] }
+  ] };
+  const first = identifyNewFreeAvailability([item], [], false);
+  assert.equal(first.items[0].isNewFree, false);
+  assert.deepEqual(first.currentKeys, ["movie:42:DE", "movie:42:RU"]);
+  const second = identifyNewFreeAvailability([item], ["movie:42:DE"], true);
+  assert.equal(second.items[0].isNewFree, true);
+  assert.equal(second.items[0].availability[0].isNew, false);
+  assert.equal(second.items[0].availability[1].isNew, true);
+  assert.match(buildWeeklyFreeCinemaMessage(second.items), /Новые бесплатные поступления/);
 });
 
 test("weekly free cinema report states when no legal free title was confirmed", () => {
