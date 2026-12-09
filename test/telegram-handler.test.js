@@ -780,3 +780,28 @@ test("One-tap cinema feedback marks a title watched and excludes it from later b
 });
 
 // Ensure the multi-lane catalogue cursor remains covered by the CI suite.
+
+
+test("Telegram routes /yandex_sync to the music handler instead of the unsupported-intent fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (_url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "yandex-sync-route-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 123, type: "private" }, text: "/yandex_sync" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(sentPayload.text, /Не совсем понял запрос/);
+    assert.match(sentPayload.text, /Яндекс Музыка|синхрониз/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
