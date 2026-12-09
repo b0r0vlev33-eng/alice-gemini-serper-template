@@ -14,7 +14,7 @@ async function requestJson(url, options = {}, timeoutMs = 7000) {
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     const data = await response.json().catch(() => ({}));
-    return { ok: response.ok, status: response.status, data };
+    return { ok: response.ok, status: response.status, data, retryAfter: response.headers.get("Retry-After") || "" };
   } finally {
     clearTimeout(timer);
   }
@@ -121,10 +121,11 @@ async function checkSpotify(env) {
     });
     if (!token.ok || !token.data?.access_token) {
       return {
-        status: "rejected",
+        status: token.status === 429 ? "rate_limited" : "rejected",
         oauthReady,
         stage: "token_refresh",
         httpStatus: token.status,
+        ...(token.retryAfter ? { retryAfter: token.retryAfter } : {}),
         error: String(token.data?.error || "unknown").slice(0, 80),
         errorDescription: String(token.data?.error_description || "").slice(0, 160)
       };
@@ -135,10 +136,11 @@ async function checkSpotify(env) {
     });
     if (!profile.ok || !profile.data?.id) {
       return {
-        status: "rejected",
+        status: profile.status === 429 ? "rate_limited" : "rejected",
         oauthReady,
         stage: "profile",
         httpStatus: profile.status,
+        ...(profile.retryAfter ? { retryAfter: profile.retryAfter } : {}),
         error: String(profile.data?.error?.message || profile.data?.error || "unknown").slice(0, 160)
       };
     }
