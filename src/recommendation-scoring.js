@@ -1,0 +1,37 @@
+// Explainable recommendation scoring shared by the film and music selectors.
+// Scores are intentionally deterministic so they can be covered by offline tests.
+const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е");
+
+export function scoreMusicDiscoveryTrack(track, preferredArtists = []) {
+  const popularity = Math.max(0, Math.min(100, Number(track?.popularity || 0)));
+  const release = String(track?.album?.release_date || "");
+  const year = Number(release.slice(0, 4));
+  const currentYear = new Date().getUTCFullYear();
+  const age = Number.isFinite(year) && year > 1900 ? Math.max(0, currentYear - year) : 20;
+  const artistNames = (track?.artists || []).map(artist => normalize(artist?.name));
+  const preferred = new Set(preferredArtists.map(normalize));
+  const artistMatch = artistNames.some(name => preferred.has(name));
+  // Prefer credible discoveries: avoid both ultra-obscure results and obvious mega-hits.
+  const popularityFit = Math.max(0, 14 - Math.abs(popularity - 48) * 0.22);
+  const freshness = Math.max(0, 7 - age * 0.7);
+  const collaborationPenalty = artistNames.length > 2 ? 1.5 : 0;
+  return Math.round((popularityFit + freshness + (artistMatch ? 18 : 0) - collaborationPenalty) * 100) / 100;
+}
+
+export function scoreCinemaCandidate(item) {
+  const rating = Math.max(0, Math.min(10, Number(item?.voteAverage || 0)));
+  const votes = Math.max(0, Number(item?.voteCount || 0));
+  const popularity = Math.max(0, Number(item?.popularity || 0));
+  const genres = new Set((item?.genreIds || []).map(Number));
+  const overview = normalize(item?.overview);
+  // Bayesian rating dampens titles with very few votes.
+  const prior = 6.8;
+  const priorVotes = 250;
+  const bayesian = votes > 0 ? (votes / (votes + priorVotes)) * rating + (priorVotes / (votes + priorVotes)) * prior : prior;
+  const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4 : 0) +
+    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 0.5 : 0);
+  const supernaturalPenalty = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим/iu.test(overview) ? 5 : 0;
+  const sciFiPenalty = genres.has(878) || genres.has(14) || genres.has(10765) ? 8 : 0;
+  const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
+  return Math.round((bayesian * 2 + genreFit + popularitySignal - supernaturalPenalty - sciFiPenalty) * 100) / 100;
+}
