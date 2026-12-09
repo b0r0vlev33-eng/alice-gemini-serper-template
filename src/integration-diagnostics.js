@@ -22,8 +22,16 @@ async function requestJson(url, options = {}, timeoutMs = 7000) {
 async function checkTelegram(env) {
   if (!env.TELEGRAM_BOT_TOKEN) return { status: "not_configured" };
   try {
-    const result = await requestJson("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
-    return { status: result.ok && result.data?.ok ? "ok" : "rejected" };
+    const base = "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/";
+    const [identity, webhook] = await Promise.all([
+      requestJson(base + "getMe"),
+      requestJson(base + "getWebhookInfo")
+    ]);
+    if (!identity.ok || !identity.data?.ok) return { status: "rejected" };
+    const webhookUrl = String(webhook.data?.result?.url || "");
+    let webhookHost = "not_registered";
+    try { if (webhookUrl) webhookHost = new URL(webhookUrl).hostname; } catch {}
+    return { status: "ok", botUsername: String(identity.data?.result?.username || ""), webhookHost };
   } catch {
     return { status: "unreachable" };
   }
