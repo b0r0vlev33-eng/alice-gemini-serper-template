@@ -502,7 +502,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : "Персональная подборка";
   const note = (mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
-    (picks.length < 8 ? "\\nНашлось только " + picks.length + " подходящих треков." : "");
+    (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
@@ -518,13 +518,18 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   if(!queries.length)return "Не нашёл ориентир в Spotify. Уточни название.";
   const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
+  if (seed?.name) names.add(String(seed.name).toLowerCase());
   const state = await loadMusicRecommendationState(chatId, db);
+  const profile = await getMusicProfile(accessToken);
+  const listenedIds = new Set([...profile.tracks, ...profile.recent, ...profile.saved].map(item => String(item.id)));
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
+  const dislikedArtists = new Set(Object.values(state.feedback || {}).filter(vote => vote?.vote === "dislike").map(vote => String(vote.primaryArtist || "").toLowerCase()));
   const picks=uniqueTracks(batches.flat()).filter(x=>
-    (x.artists||[]).every(y=>!names.has(y.name.toLowerCase())) &&
-    !recentIds.has(String(x.id)) && !recentKeys.has(recommendationTrackKey(x)) && !dislikedIds.has(String(x.id))
+    (x.artists||[]).every(y=>!names.has(y.name.toLowerCase()) && !dislikedArtists.has(y.name.toLowerCase())) &&
+    !listenedIds.has(String(x.id)) && !recentIds.has(String(x.id)) &&
+    !recentKeys.has(recommendationTrackKey(x)) && !dislikedIds.has(String(x.id))
   ).slice(0,8);
   return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId,db,env,state);
 }
@@ -534,11 +539,16 @@ async function genreMusic(accessToken, query, chatId, db, env) {
   let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',50).catch(()=>[]);
   if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,50);
   const state = await loadMusicRecommendationState(chatId, db);
+  const profile = await getMusicProfile(accessToken);
+  const listenedIds = new Set([...profile.tracks, ...profile.recent, ...profile.saved].map(item => String(item.id)));
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
+  const dislikedArtists = new Set(Object.values(state.feedback || {}).filter(vote => vote?.vote === "dislike").map(vote => String(vote.primaryArtist || "").toLowerCase()));
   tracks = uniqueTracks(tracks).filter(track =>
-    !recentIds.has(String(track.id)) && !recentKeys.has(recommendationTrackKey(track)) && !dislikedIds.has(String(track.id))
+    !listenedIds.has(String(track.id)) && !recentIds.has(String(track.id)) &&
+    !recentKeys.has(recommendationTrackKey(track)) && !dislikedIds.has(String(track.id)) &&
+    (track.artists || []).every(artist => !dislikedArtists.has(String(artist.name || "").toLowerCase()))
   );
   return renderTrackList(accessToken, "Подборка: "+q,tracks.slice(0,8),"Новые варианты без уже предложенных треков.",chatId,db,env,state);
 }
