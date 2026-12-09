@@ -13,6 +13,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".cloudflare/**"
+      - ".github/workflows/cloudflare-check.yml"
   workflow_dispatch:
 
 concurrency:
