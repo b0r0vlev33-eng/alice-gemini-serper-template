@@ -150,6 +150,33 @@ test("comparison retries with broader marketplace queries when narrow search mis
   }
 });
 
+test("comparison retries broad search when cards are found but prices are missing", async () => {
+  const originalFetch = globalThis.fetch;
+  const queries = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    queries.push(query);
+    const yandex = query.includes("market.yandex.ru");
+    const broad = !query.startsWith("site:");
+    const link = yandex
+      ? "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+      : "https://www.ozon.ru/product/sony-wh-1000xm5-123/";
+    const title = "Sony WH-1000XM5 беспроводные наушники";
+    const snippet = broad
+      ? (yandex ? "Цена 31 990 ₽" : "Цена 32 990 ₽")
+      : "Официальная карточка товара Sony WH-1000XM5";
+    return Response.json({ organic: [{ title, snippet, link }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.equal(queries.length, 4);
+    assert.match(result, /Цена в выдаче: 31 990 ₽/);
+    assert.match(result, /Предварительно выгоднее: Яндекс Маркет/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comparison preserves a successful marketplace result when the other provider request fails", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_url, options = {}) => {
