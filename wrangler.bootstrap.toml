@@ -15,6 +15,7 @@ migrations_dir = "migrations"
 [vars]
 APP_TIME_ZONE = "Europe/Moscow"
 PUBLIC_BASE_URL = "https://personal-assistant.b0r0vlev33.workers.dev"
+SPOTIFY_REDIRECT_URI = "https://personal-assistant.b0r0vlev33.workers.dev/api/spotify/callback"
 
 # Deliberately no Cron Triggers in this bootstrap deployment.
 # Scheduled jobs are activated only after secrets and integrations are verified.
