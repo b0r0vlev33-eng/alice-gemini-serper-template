@@ -1,4 +1,5 @@
 import { getJson, putJson } from "./d1-store.js";
+import { resolveTelegramChatId } from "./telegram-destination.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 
 const TIME_ZONE = "Europe/Moscow";
@@ -374,7 +375,7 @@ async function handler(req, res, env = {}) {
   if (!secret) return res.status(503).json({ ok: false, error: "CRON_SECRET is not configured" });
   if ((req.headers?.authorization || "") !== "Bearer " + secret) return res.status(401).json({ ok: false, error: "Unauthorized" });
   const botToken = env.TELEGRAM_BOT_TOKEN;
-  const chatId = env.TELEGRAM_CHAT_ID;
+  const chatId = await resolveTelegramChatId(env);
   if (!botToken || !chatId) return res.status(503).json({ ok: false, error: "Telegram configuration is incomplete" });
   try {
     const dateKey = previousMoscowDateKey();
