@@ -934,3 +934,18 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
     return error.message || "Не удалось выполнить команду Spotify.";
   }
 }
+
+export async function diagnoseSpotifyCatalog(env = {}) {
+  const accessToken = await getAccessToken(env);
+  const params = new URLSearchParams({ q: "metalcore", type: "track", limit: "1" });
+  const { response, data } = await spotifyRequest("/search?" + params, accessToken);
+  return {
+    status: response.status,
+    ok: response.ok,
+    error: response.ok ? null : {
+      status: data?.error?.status || null,
+      message: String(data?.error?.message || data?.error || "unknown").slice(0, 240)
+    },
+    returnedTracks: Array.isArray(data?.tracks?.items) ? data.tracks.items.length : 0
+  };
+}
