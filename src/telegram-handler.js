@@ -204,7 +204,13 @@ async function loadRecommendationState(chatId, db) {
     recentTitleKeys: Array.isArray(parsed.recentTitleKeys) ? parsed.recentTitleKeys.map(String) : [],
     watchedKeys: Array.isArray(parsed.watchedKeys) ? parsed.watchedKeys.map(String) : [],
     dislikedKeys: Array.isArray(parsed.dislikedKeys) ? parsed.dislikedKeys.map(String) : [],
-    recommendationMeta: parsed.recommendationMeta && typeof parsed.recommendationMeta === "object" ? parsed.recommendationMeta : {}
+    recommendationMeta: parsed.recommendationMeta && typeof parsed.recommendationMeta === "object" ? parsed.recommendationMeta : {},
+    tmdbQueueFilm: Array.isArray(parsed.tmdbQueueFilm) ? parsed.tmdbQueueFilm : [],
+    tmdbQueueSeries: Array.isArray(parsed.tmdbQueueSeries) ? parsed.tmdbQueueSeries : [],
+    tmdbNextPageFilm: Math.max(1, Number(parsed.tmdbNextPageFilm) || 1),
+    tmdbNextPageSeries: Math.max(1, Number(parsed.tmdbNextPageSeries) || 1),
+    tmdbTotalPagesFilm: Math.max(1, Number(parsed.tmdbTotalPagesFilm) || 500),
+    tmdbTotalPagesSeries: Math.max(1, Number(parsed.tmdbTotalPagesSeries) || 500)
   };
 }
 
@@ -275,7 +281,7 @@ async function getTmdbPage(kind, page, env, db) {
   const cacheKey = "cinema/tmdb-cache/" + kind + "/" + page + ".json";
   const cached = await getJson(db, cacheKey, null).catch(() => null);
   if (cached?.expiresAt && cached.expiresAt > Date.now() && Array.isArray(cached.results)) {
-    return cached.results;
+    return { results: cached.results, totalPages: Math.min(500, Math.max(1, Number(cached.totalPages) || 500)) };
   }
 
   const params = new URLSearchParams({
@@ -303,61 +309,53 @@ async function getTmdbPage(kind, page, env, db) {
     if (!response.ok) throw new Error("TMDB HTTP " + response.status);
     const data = await response.json();
     const results = Array.isArray(data.results) ? data.results : [];
+    const totalPages = Math.min(500, Math.max(1, Number(data.total_pages) || 1));
     await putJson(db, cacheKey, {
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      totalPages,
       results
     });
-    return results;
+    return { results, totalPages };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
-  if (!env.TMDB_API_KEY) return [];
-  const types = kind === "film" ? ["film"] : kind === "series" ? ["series"] : ["film", "series"];
+async function getTmdbPageCandidates(kind, page, env, db) {
+  if (!env.TMDB_API_KEY) return { items: [], totalPages: 0 };
+  const pageData = await getTmdbPage(kind, page, env, db);
+  const isFilm = kind === "film";
   const watchedKeys = watchedTitleKeys();
-  const groups = await Promise.all(types.map(async type => {
-    const pagesData = await Promise.all(pages.map(page => getTmdbPage(type, page, env, db).catch(error => {
-      console.warn("TMDB catalogue page unavailable:", type, page, error?.name || "Error");
-      return [];
-    })));
-    return pagesData.flat().map(item => {
-      const isFilm = type === "film";
-      const title = String(isFilm ? item.title || "" : item.name || "");
-      const originalTitle = String(isFilm ? item.original_title || "" : item.original_name || "");
-      const date = String(isFilm ? item.release_date || "" : item.first_air_date || "");
-      const year = date.slice(0, 4);
-      const id = String(item.id || "");
-      return {
-        recommendationId: "tmdb:" + type + ":" + id,
-        tmdbId: id,
-        tmdbUrl: "https://www.themoviedb.org/" + (isFilm ? "movie/" : "tv/") + id,
-        id: null,
-        title,
-        originalTitle,
-        year: year || "—",
-        type,
-        tmdbRating: Number(item.vote_average || 0),
-        ratingSource: "TMDB",
-        genreIds: Array.isArray(item.genre_ids) ? item.genre_ids : [],
-        voteCount: Number(item.vote_count || 0),
-        popularity: Number(item.popularity || 0),
-        overview: String(item.overview || ""),
-        description: String(item.overview || "Описание пока отсутствует."),
-        why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
-      };
-    }).filter(item =>
-      item.tmdbId && item.title && item.tmdbRating >= 6.5 && item.voteCount >= 100 &&
-      !isWatchedDynamic(item, watchedKeys)
-    ).map(item => ({ ...item, recommendationScore: scoreCinemaCandidate(item) }))
-      .sort((a, b) => b.recommendationScore - a.recommendationScore);
-  }));
-  const unique = new Map();
-  for (const item of groups.flat()) {
-    if (!unique.has(item.recommendationId)) unique.set(item.recommendationId, item);
-  }
-  return [...unique.values()];
+  const items = pageData.results.map(item => {
+    const title = String(isFilm ? item.title || "" : item.name || "");
+    const originalTitle = String(isFilm ? item.original_title || "" : item.original_name || "");
+    const date = String(isFilm ? item.release_date || "" : item.first_air_date || "");
+    const year = date.slice(0, 4);
+    const id = String(item.id || "");
+    return {
+      recommendationId: "tmdb:" + kind + ":" + id,
+      tmdbId: id,
+      tmdbUrl: "https://www.themoviedb.org/" + (isFilm ? "movie/" : "tv/") + id,
+      id: null,
+      title,
+      originalTitle,
+      year: year || "—",
+      type: kind,
+      tmdbRating: Number(item.vote_average || 0),
+      ratingSource: "TMDB",
+      genreIds: Array.isArray(item.genre_ids) ? item.genre_ids : [],
+      voteCount: Number(item.vote_count || 0),
+      popularity: Number(item.popularity || 0),
+      overview: String(item.overview || ""),
+      description: String(item.overview || "Описание пока отсутствует."),
+      why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
+    };
+  }).filter(item =>
+    item.tmdbId && item.title && item.tmdbRating >= 6.5 && item.voteCount >= 100 &&
+    !isWatchedDynamic(item, watchedKeys)
+  ).map(item => ({ ...item, recommendationScore: scoreCinemaCandidate(item) }))
+    .sort((a, b) => b.recommendationScore - a.recommendationScore);
+  return { items, totalPages: pageData.totalPages };
 }
 
 async function getRecommendations(kind = "all", chatId, db, env = {}) {
@@ -373,25 +371,54 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const staticFilms = staticUnseen.filter(item => item.type === "film" && !isAlreadyRecommended(item)).length;
   const staticSeries = staticUnseen.filter(item => item.type === "series" && !isAlreadyRecommended(item)).length;
 
-  let catalogue = staticUnseen;
-  if (env.TMDB_API_KEY && (staticFilms < requestedFilmCount || staticSeries < requestedSeriesCount)) {
-    let dynamic = await getTmdbRecommendations(kind, env, db, [1, 2, 3]);
-    const initial = [...catalogue, ...dynamic];
-    const filmAvailable = initial.filter(item => item.type === "film" && !recent.has(recommendationKey(item))).length;
-    const seriesAvailable = initial.filter(item => item.type === "series" && !recent.has(recommendationKey(item))).length;
-    if (filmAvailable < requestedFilmCount || seriesAvailable < requestedSeriesCount) {
-      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [4, 5, 6]));
+  let queueFilm = (state.tmdbQueueFilm || []).filter(item =>
+    item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
+    !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
+  );
+  let queueSeries = (state.tmdbQueueSeries || []).filter(item =>
+    item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
+    !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
+  );
+  let nextFilmPage = state.tmdbNextPageFilm || 1;
+  let nextSeriesPage = state.tmdbNextPageSeries || 1;
+  let totalFilmPages = state.tmdbTotalPagesFilm || 500;
+  let totalSeriesPages = state.tmdbTotalPagesSeries || 500;
+
+  // Fetch one page at a time and retain unused candidates in D1. TMDB allows
+  // up to 500 discover pages; we advance only as the user's unseen queue runs low.
+  const replenish = async (type, target) => {
+    if (!env.TMDB_API_KEY) return;
+    let queue = type === "film" ? queueFilm : queueSeries;
+    let nextPage = type === "film" ? nextFilmPage : nextSeriesPage;
+    let totalPages = type === "film" ? totalFilmPages : totalSeriesPages;
+    let loadedThisTurn = 0;
+    while (queue.length < target && nextPage <= totalPages && loadedThisTurn < 3) {
+      try {
+        const pageResult = await getTmdbPageCandidates(type, nextPage, env, db);
+        totalPages = pageResult.totalPages || totalPages;
+        const known = new Set(queue.map(recommendationKey));
+        queue.push(...pageResult.items.filter(item => !known.has(recommendationKey(item))));
+        nextPage += 1;
+        loadedThisTurn += 1;
+      } catch (error) {
+        console.warn("TMDB catalogue page unavailable:", type, nextPage, error?.name || "Error");
+        break;
+      }
     }
-    const expanded = [...catalogue, ...dynamic].filter(item =>
-      !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
-    );
-    const expandedFilms = expanded.filter(item => item.type === "film").length;
-    const expandedSeries = expanded.filter(item => item.type === "series").length;
-    if (expandedFilms < requestedFilmCount || expandedSeries < requestedSeriesCount) {
-      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [7, 8, 9, 10, 11, 12]));
+    if (type === "film") {
+      queueFilm = queue;
+      nextFilmPage = nextPage;
+      totalFilmPages = totalPages;
+    } else {
+      queueSeries = queue;
+      nextSeriesPage = nextPage;
+      totalSeriesPages = totalPages;
     }
-    catalogue = [...catalogue, ...dynamic];
-  }
+  };
+
+  if (kind !== "series") await replenish("film", Math.max(5, requestedFilmCount));
+  if (kind !== "film") await replenish("series", Math.max(5, requestedSeriesCount));
+  let catalogue = [...staticUnseen, ...queueFilm, ...queueSeries];
 
   const uniqueCatalogue = [...new Map(catalogue
     .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
@@ -432,6 +459,12 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     nextRecommendationMeta,
     watchedKeys: state.watchedKeys || [],
     dislikedKeys: state.dislikedKeys || [],
+    nextTmdbQueueFilm: queueFilm.filter(item => !items.some(selected => recommendationKey(selected) === recommendationKey(item))),
+    nextTmdbQueueSeries: queueSeries.filter(item => !items.some(selected => recommendationKey(selected) === recommendationKey(item))),
+    tmdbNextPageFilm: nextFilmPage,
+    tmdbNextPageSeries: nextSeriesPage,
+    tmdbTotalPagesFilm: totalFilmPages,
+    tmdbTotalPagesSeries: totalSeriesPages,
     unseenCount: uniqueCatalogue.length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
@@ -495,6 +528,12 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
       watchedKeys: result.watchedKeys,
       dislikedKeys: result.dislikedKeys,
       recommendationMeta: result.nextRecommendationMeta,
+      tmdbQueueFilm: result.nextTmdbQueueFilm,
+      tmdbQueueSeries: result.nextTmdbQueueSeries,
+      tmdbNextPageFilm: result.tmdbNextPageFilm,
+      tmdbNextPageSeries: result.tmdbNextPageSeries,
+      tmdbTotalPagesFilm: result.tmdbTotalPagesFilm,
+      tmdbTotalPagesSeries: result.tmdbTotalPagesSeries,
       updatedAt: new Date().toISOString()
     }, db)
   };
