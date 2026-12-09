@@ -92,8 +92,8 @@ jobs:
         run: |
           daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
           weekly=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/weekly-metal-digest)
-          test "$daily" = "503"
-          test "$weekly" = "503"
+          test "$daily" = "401"
+          test "$weekly" = "401"
 
       - name: Verify Spotify OAuth routes remain gated without secrets
         run: |
