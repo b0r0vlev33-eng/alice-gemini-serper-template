@@ -632,11 +632,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // yields nothing, retry with plain catalog terms while keeping every
   // listening-history, feedback, language and one-artist-per-list safeguards.
   if (!picks.length && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+    // Put broad, known Spotify catalog terms first. The profile's genre
+    // labels can be niche or unsupported by Spotify's search index; placing
+    // them first previously crowded out every reliable fallback term.
     const fallbackTerms = [...new Set([
-      ...searchGenres,
-      "metalcore", "progressive metal", "groove metal", "deathcore",
-      "djent", "post-hardcore", "alternative metal", "nu metal"
-    ])].slice(0, 4);
+      "metalcore", "deathcore", "progressive metal", "groove metal",
+      "djent", "post-hardcore", "alternative metal", "nu metal",
+      ...searchGenres
+    ])].slice(0, 5);
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(() => [])
     );
