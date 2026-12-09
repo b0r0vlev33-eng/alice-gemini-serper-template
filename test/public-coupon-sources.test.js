@@ -18,6 +18,7 @@ test("public coupon parser extracts Ozon and Yandex codes with source links and 
     post("yndx_market", 456, "Упс, промокод OLDYMARKET на 500 рублей уже полностью использовали."),
     post("promokodi_yandex_market", 457, "Скидка 20% по промокоду: <code>YMARKET20</code> — скидка на Яндекс Маркете до 13 декабря."),
     post("poblat", 124, "Розыгрыш промокодов! Победителю достанется билет. Промокод: PRIZE123."),
+    post("poblat", 125, "С промокодом один заказ дешевле на Ozon."),
     '<div class="tgme_widget_message" data-post="poblat/120"><time datetime="2026-11-20T12:00:00.000Z"></time><div class="tgme_widget_message_text">Промокод: STALE123 скидка 20% на Ozon.</div></div>'
   ].join("");
   const coupons = parseTelegramCouponPosts(html, "poblat", "По Блату", NOW);
