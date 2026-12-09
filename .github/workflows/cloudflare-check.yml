@@ -102,20 +102,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          ISOLATED_TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.ISOLATED_TEST_TELEGRAM_BOT_TOKEN }}
           PRODUCTION_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
           set -euo pipefail
-          test -n "$TEST_TELEGRAM_BOT_TOKEN" || { echo "Missing TEST_TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" || { echo "Missing ISOLATED_TEST_TELEGRAM_BOT_TOKEN"; exit 1; }
           test -n "$TEST_CRON_SECRET" || { echo "Missing TEST_CRON_SECRET"; exit 1; }
-          if [[ -n "$PRODUCTION_TELEGRAM_BOT_TOKEN" && "$TEST_TELEGRAM_BOT_TOKEN" == "$PRODUCTION_TELEGRAM_BOT_TOKEN" ]]; then
+          if [[ -n "$PRODUCTION_TELEGRAM_BOT_TOKEN" && "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" == "$PRODUCTION_TELEGRAM_BOT_TOKEN" ]]; then
             echo "Refusing to register the production Telegram bot on the isolated test Worker."
             exit 1
           fi
-          printf '%s' "$TEST_TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN --config wrangler.test.toml
+          printf '%s' "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN --config wrangler.test.toml
           printf '%s' "$TEST_CRON_SECRET" | npx --yes wrangler@4 secret put CRON_SECRET --config wrangler.test.toml
-          me="$(curl --silent --show-error --max-time 10 "https://api.telegram.org/bot$TEST_TELEGRAM_BOT_TOKEN/getMe")"
+          me="$(curl --silent --show-error --max-time 10 "https://api.telegram.org/bot$ISOLATED_TEST_TELEGRAM_BOT_TOKEN/getMe")"
           echo "$me" | jq '{ok: .ok, username: .result.username}'
           echo "$me" | jq -e '.ok == true'
           echo "Waiting for the newly deployed workers.dev hostname to propagate..."
