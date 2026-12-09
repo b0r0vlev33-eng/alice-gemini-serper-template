@@ -8,8 +8,8 @@ enabled = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "personal-assistant-db"
-database_id = "95e0096a-2a88-40b3-9221-6388c4669f9d"
+database_name = "personal-assistant-test-db"
+database_id = "a4dfd4fd-3f50-46ad-9f25-2515ea7bb67b"
 migrations_dir = "migrations"
 
 [vars]
