@@ -313,3 +313,5 @@ test("comparison does not announce a winner for an extreme price outlier", async
     globalThis.fetch = originalFetch;
   }
 });
+
+// Trigger validation with the bounded D1 inventory request.
