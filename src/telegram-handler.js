@@ -156,8 +156,14 @@ async function saveRecommendationState(chatId, state, db) {
   await putJson(db, pathname, state);
 }
 
-function recommendationTitleKey(item) {
-  return normalizeTitle(item?.title) + "|" + String(item?.year || "");
+function recommendationTitleKeys(item) {
+  const year = String(item?.year || "");
+  return [item?.title, item?.originalTitle]
+    .map(title => normalizeTitle(title) + "|" + year)
+    .filter(key => key !== "|" + year);
+}
+function isCinemaFeedbackExcluded(item, excludedKeys) {
+  return recommendationTitleKeys(item).some(key => excludedKeys.has(key));
 }
 
 async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
@@ -165,9 +171,9 @@ async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
   const state = await loadRecommendationState(chatId, db);
   const meta = state.recommendationMeta?.[recommendationId];
   if (!meta?.title) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
-  const key = recommendationTitleKey(meta);
-  if (vote === "watched") state.watchedKeys = [...new Set([...(state.watchedKeys || []), key])];
-  else state.dislikedKeys = [...new Set([...(state.dislikedKeys || []), key])];
+  const keys = recommendationTitleKeys(meta);
+  if (vote === "watched") state.watchedKeys = [...new Set([...(state.watchedKeys || []), ...keys])];
+  else state.dislikedKeys = [...new Set([...(state.dislikedKeys || []), ...keys])];
   state.recentIds = [...new Set([...(state.recentIds || []), recommendationId])];
   state.updatedAt = new Date().toISOString();
   await putJson(db, pathname, state);
@@ -299,7 +305,7 @@ async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
 async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const state = await loadRecommendationState(chatId, db);
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
-  const staticUnseen = getUnseenRecommendations().filter(item => !feedbackExcluded.has(recommendationTitleKey(item)));
+  const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
   const recent = new Set(state.recentIds);
   const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
   const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
@@ -319,7 +325,7 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   }
 
   const uniqueCatalogue = [...new Map(catalogue
-    .filter(item => !feedbackExcluded.has(recommendationTitleKey(item)))
+    .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
     .map(item => [recommendationKey(item), item])).values()];
   const pick = (type, count) => uniqueCatalogue
     .filter(item => item.type === type && !recent.has(recommendationKey(item)))
@@ -347,7 +353,7 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const nextRecentSet = new Set(nextRecent);
   const nextRecommendationMeta = { ...(state.recommendationMeta || {}) };
   for (const item of items) {
-    nextRecommendationMeta[recommendationKey(item)] = { title: item.title, year: item.year };
+    nextRecommendationMeta[recommendationKey(item)] = { title: item.title, originalTitle: item.originalTitle, year: item.year };
   }
   return {
     items,
