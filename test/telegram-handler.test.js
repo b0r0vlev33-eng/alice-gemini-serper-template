@@ -206,13 +206,55 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
 
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
-    assert.match(sentMessage, /Тестовая новость дня/);
+    assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
+    assert.match(sentMessage, /<tg-spoiler>Краткое описание новости\.<\/tg-spoiler>/);
     assert.match(sentMessage, /Открыть источник/);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
+
+
+test("Telegram Ростов news prioritizes local stories and separates major national additions", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentMessage = "";
+  globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("api.telegram.org")) {
+      sentMessage = JSON.parse(options.body || "{}").text || "";
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    const url = String(input);
+    const entries = url.includes("161.ru/rss")
+      ? [
+          ["В Ростове ночью убрали снег с центральных улиц", "Коммунальные службы Ростова работали всю ночь."],
+          ["В Кремле рассказали о федеральных мерах поддержки", "Правительство объявило о новых выплатах."]
+        ]
+      : [
+          ["Уральская пенсионерка обманула мошенников", "История из Екатеринбурга."]
+        ];
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel>${entries.map(([title, description], i) => `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${description}</description><pubDate>${new Date(Date.now() - i * 60000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const secret = "rostov-news-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 456, type: "private" }, text: "Новости Ростова" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentMessage, /Ростов и Ростовская область/);
+    assert.match(sentMessage, /В Ростове ночью убрали снег/);
+    assert.match(sentMessage, /Важные новости России \(дополнение\)/);
+    assert.match(sentMessage, /В Кремле рассказали/);
+    assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("Film recommendations are not consumed when Telegram delivery fails", async () => {
   const originalFetch = globalThis.fetch;
