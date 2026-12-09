@@ -16,7 +16,7 @@ test("public coupon parser extracts Ozon and Yandex codes with source links and 
   const html = [
     post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
     post("yndx_market", 456, "Упс, промокод OLDYMARKET на 500 рублей уже полностью использовали."),
-    post("promokodi_yandex_market", 457, "Промокод: <code>YMARKET20</code> — скидка на Яндекс Маркете до 13 декабря."),
+    post("promokodi_yandex_market", 457, "Скидка 20% по промокоду: <code>YMARKET20</code> — скидка на Яндекс Маркете до 13 декабря."),
     post("poblat", 124, "Розыгрыш промокодов! Победителю достанется билет. Промокод: PRIZE123."),
     '<div class="tgme_widget_message" data-post="poblat/120"><time datetime="2026-11-20T12:00:00.000Z"></time><div class="tgme_widget_message_text">Промокод: STALE123 скидка 20% на Ozon.</div></div>'
   ].join("");
@@ -59,7 +59,7 @@ test("public coupon sync reads four public previews and persists deduplicated co
     if (target.endsWith("/poblat")) return new Response(post("poblat", 123, "Промокод на скидку 20%: D47BFBCFDC70 для всех на Ozon до 13 декабря."));
     if (target.endsWith("/ozonru")) return new Response(post("ozonru", 124, "Промокод: OZON20. Скидка для всех покупателей Ozon."));
     if (target.endsWith("/yndx_market")) return new Response(post("yndx_market", 125, "Упс, промокод OLDYMARKET уже полностью использовали."));
-    if (target.endsWith("/promokodi_yandex_market")) return new Response(post("promokodi_yandex_market", 126, "Промокод: YMARKET20 для Яндекс Маркета."));
+    if (target.endsWith("/promokodi_yandex_market")) return new Response(post("promokodi_yandex_market", 126, "Скидка 20% по промокоду: YMARKET20 для Яндекс Маркета."));
     throw new Error("Unexpected source URL");
   };
   try {
