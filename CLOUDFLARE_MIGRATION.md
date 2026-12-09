@@ -20,7 +20,7 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (91/91) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
+- GitHub Actions tests pass (96/96) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
@@ -34,6 +34,8 @@ is approved.
 - Spotify playback, profile and recommendation commands using D1 state; music discovery excludes played/saved/rejected tracks and profile library scans are bounded for responsiveness.
 - Spotify OAuth login and callback at `/api/spotify/login` and `/api/spotify/callback`.
 - Daily music radar and Friday weekly metal digest handlers.
+- Friday free-cinema digest: crime/thriller/mystery discovery plus country-specific TMDB/JustWatch provider checks; only explicit free and ad-supported offers are included, never subscription/rent/buy offers.
+- Separate Russian and foreign music recommendation modes, mood/activity phrasing, and no-repeat/feedback exclusions.
 - Scheduled handler dispatch for the existing UTC schedules.
 - Optional TMDB discovery with watched-history exclusions and D1 cache; static
   catalogue remains the fallback when `TMDB_API_KEY` is absent.
@@ -71,13 +73,13 @@ Add these as GitHub Actions repository secrets (Settings → Secrets and variabl
 - `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`.
 - `TEST_SPOTIFY_REDIRECT_URI` — exactly `https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback`; register it in Spotify Developer Dashboard before OAuth testing.
 - `TEST_SPOTIFY_REFRESH_TOKEN` — preferably create a fresh token via the test Worker OAuth flow.
-- `TMDB_API_KEY` — optional; enables dynamic film/series catalogue.
+- `TMDB_API_KEY` — enables dynamic film/series catalogue and is required for the weekly free-cinema report.
 - `TEST_CRON_SECRET` — a newly generated secret, not the production Vercel value.
 - `TEST_TELEGRAM_BOT_TOKEN` and `TEST_TELEGRAM_CHAT_ID` — only after creating a separate test bot. Never use the production bot token here.
 
 The workflow uploads only non-empty values, prints secret names only, and does not register a Telegram webhook. Do not copy production Telegram credentials into the test Worker.
 
-The test Worker has no Cron Triggers. Date formatting in the current handlers is fixed to `Europe/Moscow`. Production Vercel variables and the production Worker remain untouched.
+The test Worker has no Cron Triggers. The main Worker config retains the Friday 16:00 UTC trigger (19:00 Moscow time), which dispatches both the metal and free-cinema digests. Date formatting in the current handlers is fixed to `Europe/Moscow`. Production Vercel variables and the production Worker remain untouched.
 
 Never commit secret values, put them in issue comments, or send them in chat. The viewing-history and recommendation catalogue are already included in repository source; they are not Vercel Blob objects.
 
