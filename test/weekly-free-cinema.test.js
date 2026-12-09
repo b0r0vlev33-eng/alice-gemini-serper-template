@@ -68,3 +68,25 @@ test("Worker mounts the protected weekly free cinema endpoint", async () => {
   const response = await worker.fetch(new Request("https://example.com/api/weekly-free-cinema", { method: "POST" }), {});
   assert.equal(response.status, 503);
 });
+
+test("weekly cinema Telegram message stays within limit and keeps complete HTML tags", () => {
+  const items = Array.from({ length: 14 }, (_, index) => ({
+    kind: "movie",
+    id: index + 1,
+    title: "Детективный триллер " + (index + 1),
+    originalTitle: "Crime thriller " + (index + 1),
+    year: "2025",
+    vote_average: 7.1,
+    overview: "Расследование серийного убийства. ".repeat(18),
+    availability: [{
+      code: "RU",
+      label: "Россия",
+      providers: [{ name: "Бесплатная платформа", access: "Бесплатно с рекламой" }],
+      url: "https://www.justwatch.com/ru"
+    }]
+  }));
+  const message = buildWeeklyFreeCinemaMessage(items);
+  assert.ok(message.length <= 3900);
+  assert.equal((message.match(/<b>/g) || []).length, (message.match(/<\\/b>/g) || []).length);
+  assert.equal((message.match(/<a href=/g) || []).length, (message.match(/<\\/a>/g) || []).length);
+});
