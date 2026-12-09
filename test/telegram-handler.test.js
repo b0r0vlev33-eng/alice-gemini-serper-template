@@ -765,11 +765,13 @@ test("One-tap cinema feedback marks a title watched and excludes it from later b
       body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: "/film" } })
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
     assert.equal(filmResponse.status, 200);
-    assert.equal(sent.length, 1);
-    assert.doesNotMatch(sent[0].text, /Трудный день/);
-    assert.equal(sent[0].reply_markup.inline_keyboard.length, 5);
-    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].text, "Уже смотрел");
-    assert.equal(sent[0].reply_markup.inline_keyboard[0][1].text, "Не интересно");
+    assert.equal(sent.length, 5);
+    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard.length === 1));
+    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0].length === 2));
+    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0][0].text === "Уже смотрел"));
+    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0][1].text === "Не интересно"));
+    assert.ok(sent.every(payload => /<b>/.test(payload.text)));
+    assert.doesNotMatch(sent.map(payload => payload.text).join("\\n"), /Трудный день/);
   } finally {
     globalThis.fetch = originalFetch;
   }
