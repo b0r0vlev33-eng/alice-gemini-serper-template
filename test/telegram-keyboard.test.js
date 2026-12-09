@@ -9,7 +9,7 @@ test("persistent Telegram keyboard keeps the main actions easy to find", () => {
     "Музыка сегодня", "Русская музыка", "Зарубежная музыка", "Кино сегодня", "Рок афиша Ростов",
     "Топ 10", "Новости Ростова", "Всё", "Персональные рекомендации",
     "Мой музыкальный профиль", "Подключить Spotify", "Включи музыку",
-    "Найти на Ozon", "Сравнить цены", "Мои купоны"
+    "Товары", "Сравнить цены", "Мои купоны"
   ]) assert.ok(labels.includes(expected), "Missing keyboard button: " + expected);
   assert.equal(TELEGRAM_REPLY_KEYBOARD.keyboard.length, 6);
   assert.equal(TELEGRAM_REPLY_KEYBOARD.is_persistent, true);
