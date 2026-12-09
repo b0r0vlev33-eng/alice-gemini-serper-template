@@ -68,28 +68,28 @@ export default {
       if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
-      const commands = [
-        ["personal", "персональные рекомендации"],
-        ["adjacent", "расширь поиск"],
-        ["familiar", "знакомые исполнители"],
-        ["foreign", "зарубежная музыка"],
-        ["metalcore", "жанр metalcore"],
-        ["progressiveMetal", "жанр progressive metal"],
-        ["similarGojira", "похожее на Gojira"]
-      ];
-      const checks = [];
-      for (const [name, command] of commands) {
-        const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
-        const recommendationText = typeof result === "string" ? result : String(result?.text || "");
-        const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
-        checks.push({ name, trackCount, preview: recommendationText.slice(0, 900) });
-      }
-      const ok = checks.some(check => check.trackCount > 0);
+      const commands = {
+        personal: "персональные рекомендации",
+        adjacent: "расширь поиск",
+        familiar: "знакомые исполнители",
+        foreign: "зарубежная музыка",
+        metalcore: "жанр metalcore",
+        progressiveMetal: "жанр progressive metal",
+        similarGojira: "похожее на Gojira"
+      };
+      const mode = url.searchParams.get("mode") || "personal";
+      const command = commands[mode];
+      if (!command) return Response.json({ ok: false, error: "Unknown test mode" }, { status: 400 });
+      const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
+      const recommendationText = typeof result === "string" ? result : String(result?.text || "");
+      const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
       return Response.json({
-        ok,
+        ok: trackCount > 0,
         readOnly: true,
-        checks
-      }, { status: ok ? 200 : 502 });
+        mode,
+        trackCount,
+        recommendationText: recommendationText.slice(0, 1800)
+      }, { status: trackCount > 0 ? 200 : 502 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
