@@ -144,7 +144,7 @@ jobs:
       - name: Test D1 JSON storage read/write/delete
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
 
-      - name: Verify Telegram webhook route is mounted but not activated
+      - name: Verify Telegram webhook route is mounted and protected
         run: |
           status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST -H "Content-Type: application/json" -d '{}' https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook)
           test "$status" = "401"
