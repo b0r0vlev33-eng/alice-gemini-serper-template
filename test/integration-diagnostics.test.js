@@ -12,6 +12,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
     if (target.includes("api.telegram.org") && target.endsWith("/getWebhookInfo")) return Response.json({ ok: true, result: { url: "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook" } });
     if (target.includes("google.serper.dev")) {
       const query = JSON.parse(options.body).q;
+      if (query.includes("kinopoisk")) return Response.json({ organic: [{ title: "Семь (1995) — фильм — Кинопоиск", snippet: "Рейтинг Кинопоиска: 8,3", link: "https://www.kinopoisk.ru/film/377/" }] });
       return Response.json({ organic: [query.includes("отзывы")
         ? { title: "Отзывы робот-пылесос test item", snippet: "Достоинства: хорошо убирает.", link: "https://www.ozon.ru/product/test-item-123/" }
         : { title: "Робот-пылесос test item", snippet: "Робот-пылесос для дома.", link: "https://www.ozon.ru/product/test-item-123/" }
@@ -38,11 +39,12 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         telegram: { status: "ok", botUsername: "test_bot", webhookHost: "personal-assistant-migration-test.b0r0vlev33.workers.dev" },
         ozon: { status: "ok", ozonProductResults: 1, reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
+        kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
         spotify: { status: "configured_not_verified", oauthReady: false }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 6);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -57,6 +59,7 @@ test("provider smoke test reports missing integrations without attempting networ
       telegram: { status: "not_configured" },
       ozon: { status: "not_configured" },
       cinema: { status: "not_configured" },
+      kinopoisk: { status: "not_configured" },
       spotify: { status: "not_configured", oauthReady: false }
     });
   } finally {
