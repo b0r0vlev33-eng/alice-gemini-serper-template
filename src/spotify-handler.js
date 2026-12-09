@@ -304,11 +304,17 @@ function addGenreVotes(target, values, source) {
     target.set(key, item);
   }
 }
-async function fetchGenreJson(url) {
+async function fetchGenreJson(url, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await spotifyFetch(url, { headers: { "User-Agent": "PersonalMusicBot/1.0 (genre metadata)" } });
+    const response = await fetch(url, {
+      headers: { "User-Agent": "PersonalMusicBot/1.0 (genre metadata)" },
+      signal: controller.signal
+    });
     return response.ok ? await response.json().catch(() => null) : null;
   } catch { return null; }
+  finally { clearTimeout(timer); }
 }
 async function getMusicBrainzGenres(artistName) {
   if (!artistName) return [];
@@ -345,16 +351,14 @@ async function getLastFmGenres(artistName, env) {
   } catch { return []; }
 }
 async function getVerifiedArtistGenres(accessToken, artist, env) {
-  const [spotify, musicbrainz, deezer, lastfm] = await Promise.all([
+  const [spotify, musicbrainz] = await Promise.all([
     artist?.id ? spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
       .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : []).catch(() => []) : [],
-    getMusicBrainzGenres(artist?.name || ""),
-    getDeezerGenres(artist?.name || ""),
-    getLastFmGenres(artist?.name || "", env)
+    getMusicBrainzGenres(artist?.name || "")
   ]);
   const votes = new Map();
   const sources = [];
-  for (const [source, values] of [["Spotify", spotify], ["MusicBrainz", musicbrainz], ["Deezer", deezer], ["Last.fm", lastfm]]) {
+  for (const [source, values] of [["Spotify", spotify], ["MusicBrainz", musicbrainz]]) {
     if (values.length) {
       sources.push(source);
       addGenreVotes(votes, values, source);
@@ -368,11 +372,15 @@ async function getVerifiedArtistGenres(accessToken, artist, env) {
 }
 async function enrichTrackMetadata(accessToken, tracks, env) {
   const cache = new Map();
+  const empty = { genres: [], sources: [], sourceCount: 0 };
   return Promise.all(tracks.slice(0, 8).map(async track => {
     const artist = track.artists?.[0];
-    if (!artist?.name) return { ...track, genreInfo: { genres: [], sources: [], sourceCount: 0 } };
+    if (!artist?.name) return { ...track, genreInfo: empty };
     const key = artist.id || artist.name.toLocaleLowerCase("ru");
-    if (!cache.has(key)) cache.set(key, getVerifiedArtistGenres(accessToken, artist, env));
+    if (!cache.has(key)) {
+      if (cache.size >= 4) return { ...track, genreInfo: empty };
+      cache.set(key, getVerifiedArtistGenres(accessToken, artist, env));
+    }
     return { ...track, genreInfo: await cache.get(key) };
   }));
 }
