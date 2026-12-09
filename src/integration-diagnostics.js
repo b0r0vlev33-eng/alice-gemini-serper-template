@@ -54,14 +54,27 @@ async function checkSerper(env) {
       })
     ]);
     if (!primary.ok) return { status: "rejected", httpStatus: primary.status };
-    const products = parseOzonProductResults(
+    let products = parseOzonProductResults(
       "робот-пылесос",
       primary.data?.organic,
       reviews.ok ? reviews.data?.organic : []
     );
+    let searchMode = "strict_product_path";
+    if (!products.length) {
+      const fallback = await requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "ozon.ru робот-пылесос цена купить", gl: "ru", hl: "ru", num: 10 })
+      });
+      if (fallback.ok) {
+        products = parseOzonProductResults("робот-пылесос", fallback.data?.organic, reviews.ok ? reviews.data?.organic : []);
+        if (products.length) searchMode = "broad_domain_fallback";
+      }
+    }
     return {
       status: "ok",
       ozonProductResults: products.length,
+      searchMode,
       reviewEvidenceMatches: products.filter(item => item.reviewEvidenceCount > 0).length
     };
   } catch {
