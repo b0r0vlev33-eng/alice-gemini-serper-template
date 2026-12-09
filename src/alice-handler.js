@@ -254,7 +254,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
     console.error("Gemini request failed with HTTP", status);
     if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
     if (status === 429) throw new Error("GEMINI_QUOTA");
-    if (status >= 500) throw new Error("GEMINI_TEMPORARY_ERROR");
+    if (status >= 500) throw new Error("GEMINI_HTTP_" + status);
     throw new Error("GEMINI_REQUEST_FAILED");
   }
 
@@ -414,7 +414,9 @@ export async function diagnoseGemini(env = {}) {
   } catch (error) {
     const code = String(error?.message || "UNKNOWN_ERROR").slice(0, 80);
     return {
-      status: code === "MISSING_GEMINI_KEY" ? "not_configured" : code === "GEMINI_QUOTA" ? "rate_limited" : "error",
+      status: code === "MISSING_GEMINI_KEY" ? "not_configured" :
+        code === "GEMINI_QUOTA" ? "rate_limited" :
+        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\\d\\d$/.test(code) ? "temporary_error" : "error",
       model,
       errorCode: code
     };
