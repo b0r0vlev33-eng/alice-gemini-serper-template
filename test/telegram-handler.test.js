@@ -338,6 +338,69 @@ test("Film recommendation history is committed only after successful Telegram de
 });
 
 
+test("Film recommendations progressively load and persist TMDB pages", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const requestedPages = [];
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes("api.themoviedb.org/3/discover/movie")) {
+      const page = Number(new URL(target).searchParams.get("page"));
+      requestedPages.push(page);
+      return Response.json({
+        page, total_pages: 500,
+        results: Array.from({ length: 20 }, (_, i) => ({
+          id: page * 100 + i + 1,
+          title: "Тестовый криминальный фильм " + page + "-" + i,
+          original_title: "Test Crime Film " + page + "-" + i,
+          release_date: "2020-01-01",
+          vote_average: 7.1,
+          vote_count: 500,
+          popularity: 30,
+          genre_ids: [80, 53],
+          overview: "Тестовое описание"
+        }))
+      });
+    }
+    if (target.includes("api.telegram.org")) return Response.json({ ok: true, result: { message_id: 1 } });
+    throw new Error("Unexpected request");
+  };
+  try {
+    const secret = "film-pagination-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 989, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TMDB_API_KEY: "tmdb-test-key", DB: db });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    assert.ok(requestedPages.includes(1));
+    const saved = JSON.parse(rows.get("recommendations/chat-989.json"));
+    assert.equal(saved.tmdbNextPageFilm, 2);
+    assert.ok(Array.isArray(saved.tmdbQueueFilm));
+    assert.ok(saved.tmdbQueueFilm.length > 0);
+    assert.equal(saved.tmdbTotalPagesFilm, 500);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Film history excludes the same title and year without hiding a different remake", () => {
   const watched = new Set(["the ninth gate|1999", "the ninth gate|1999"]);
   assert.equal(isWatchedDynamic({ title: "Девятые врата", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
