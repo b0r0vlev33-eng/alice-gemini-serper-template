@@ -70,7 +70,7 @@ export default {
       }
       const result = await handleSpotifyCommand("персональные рекомендации", "migration-test-spotify", env);
       const recommendationText = typeof result === "string" ? result : String(result?.text || "");
-      const trackCount = (recommendationText.match(/(?:^|\\n)\\d+\\. <b>/g) || []).length;
+      const trackCount = (recommendationText.match(/\\d+\\. <b>/g) || []).length;
       return Response.json({
         ok: trackCount > 0,
         readOnly: true,
