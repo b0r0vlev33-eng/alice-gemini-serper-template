@@ -2,6 +2,7 @@ import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
+import { handleSpotifyCommand } from "./spotify-handler.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
@@ -55,6 +56,27 @@ export default {
 
     if (url.pathname === "/api/telegram-webhook") {
       return handleTelegramWebhook(request, env);
+    }
+
+    if (url.pathname === "/api/spotify/recommendation-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") {
+        return Response.json({ ok: false, error: "Not found" }, { status: 404 });
+      }
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      }
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const result = await handleSpotifyCommand("персональные рекомендации", "migration-test-spotify", env);
+      const recommendationText = typeof result === "string" ? result : String(result?.text || "");
+      const trackCount = (recommendationText.match(/(?:^|\\n)\\d+\\. <b>/g) || []).length;
+      return Response.json({
+        ok: trackCount > 0,
+        readOnly: true,
+        trackCount,
+        recommendationText
+      }, { status: trackCount > 0 ? 200 : 502 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
