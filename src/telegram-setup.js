@@ -17,7 +17,9 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: "similar", description: "Найти похожую музыку" },
   { command: "genre", description: "Подборка по жанру" },
   { command: "expand", description: "Расширить поиск смежными жанрами" },
-  { command: "familiar", description: "Новые треки знакомых исполнителей" }
+  { command: "familiar", description: "Новые треки знакомых исполнителей" },
+  { command: "compare", description: "Сравнить цены Ozon и Яндекс Маркета" },
+  { command: "coupon", description: "Сохранённые промокоды и купоны" }
 ];
 
 async function sha256Hex(value) {
