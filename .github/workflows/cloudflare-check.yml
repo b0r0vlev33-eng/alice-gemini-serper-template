@@ -84,6 +84,8 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
+          echo "Alice webhook response:"
+          echo "$response" | jq .
           echo "$response" | jq -e '.response.text | type == "string" and length > 0 and contains("ГОТОВО")'
 
       - name: Verify scheduled digest routes stay protected
