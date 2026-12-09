@@ -1,5 +1,6 @@
 import { getJson, putJson } from "./d1-store.js";
 import { handleSpotifyCommand } from "./spotify-handler.js";
+import { TELEGRAM_REPLY_KEYBOARD } from "./telegram-keyboard.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
 
@@ -63,7 +64,7 @@ async function sendTelegram(botToken, chatId, message) {
     const payload = typeof message === "string" ? { text: message } : message;
     const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, ...payload }),
+      body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: TELEGRAM_REPLY_KEYBOARD, ...payload }),
       signal: controller.signal
     });
     const data = await response.json().catch(() => ({}));
@@ -560,8 +561,9 @@ async function handler(req, res, env = {}) {
   else if (/^(?:подключить spotify|spotify подключить|\/spotify)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify-connect";
   else if (/^(?:\/expand|расширь поиск|расширь жанры|смежные жанры)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
   else if (/^(?:\/familiar|знакомые исполнители|включи знакомых исполнителей|новые треки знакомых)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
-  else if (/^(?:\/music_profile|\/music_recommend|\/similar(?:\s|$)|\/genre(?:\s|$)|мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль|персональные рекомендации|подбери мне музыку|посоветуй музыку|что мне послушать|ещё|еще|ещё рекомендации|еще рекомендации|ещё музыку|еще музыку|другие варианты|следующую подборку|похожее на|похоже на|музыка похожая на|найди похожее на|в стиле|жанр|подборка по жанру|музыка для настроения|настроение)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
-  else if (/^(?:включи музыку|запусти музыку|проиграй музыку|включи|запусти|поставь|проиграй|пауза|останови|поставь на паузу|продолжи|возобнови|следующий трек|переключи трек|предыдущий трек|перемешай|включи перемешивание|что играет сейчас|громче|тише|громкость|звук|включи плейлист|мой плейлист|мои плейлисты|любимые треки|мои любимые|включи любимые|найди плейлист|поищи плейлист|подбери плейлист|похожее на|в стиле)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:\/music_profile|\/music_recommend|\/similar(?:\s|$)|\/genre(?:\s|$)|мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль|персональные рекомендации|подбери мне музыку|посоветуй музыку|что мне послушать|ещё|еще|ещё рекомендации|еще рекомендации|ещё музыку|еще музыку|другие варианты|следующую подборку)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:(?:похожее на|похоже на|музыка похожая на|найди похожее на|в стиле|жанр|подборка по жанру|музыка для настроения|настроение)\s+.+)$/i.test(normalized)) command = "spotify";
+  else if (/^(?:включи|запусти|поставь|проиграй)\s+.+$/i.test(normalized) || /^(?:включи музыку|запусти музыку|проиграй музыку|пауза|останови|поставь на паузу|продолжи|возобнови|следующий трек|переключи трек|предыдущий трек|перемешай|включи перемешивание|что играет сейчас|громче|тише|громкость|звук|включи плейлист|мой плейлист|мои плейлисты|любимые треки|мои любимые|включи любимые|найди плейлист|поищи плейлист|подбери плейлист)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
   else if (/^(?:\/series|посоветуй сериал|подбери сериал|сериал)(?:[.!?\s]|$)/i.test(normalized)) command = "series";
 
   if (!command) {
