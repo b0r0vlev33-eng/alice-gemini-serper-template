@@ -154,7 +154,7 @@ async function playSearch(accessToken, query, type, device) {
 }
 
 
-async function getPagedLibrary(accessToken, path, maxPages = 6) {
+async function getPagedLibrary(accessToken, path, maxPages = 3) {
   const all = [];
   for (let page = 0; page < maxPages; page++) {
     const separator = path.includes("?") ? "&" : "?";
