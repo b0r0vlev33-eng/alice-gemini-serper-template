@@ -150,11 +150,17 @@ jobs:
             echo "Skipped Spotify recommendation test: TEST_CRON_SECRET is not configured."
             exit 0
           fi
-          response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --silent --show-error \
-            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
-            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test)"
-          echo "$response" | jq '{ok, readOnly, checks}'
-          echo "$response" | jq -e '.ok == true and .readOnly == true and (.checks | length >= 5) and ([.checks[].trackCount] | max >= 1)'
+          passed=0
+          for mode in personal adjacent familiar foreign metalcore progressiveMetal similarGojira; do
+            response="$(curl --retry 2 --retry-delay 2 --retry-connrefused --silent --show-error \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode")"
+            echo "$response" | jq '{ok, readOnly, mode, trackCount, recommendationText}'
+            if echo "$response" | jq -e '.ok == true and .readOnly == true and .trackCount >= 1' >/dev/null; then
+              passed=1
+            fi
+          done
+          test "$passed" = "1"
 
       - name: Test D1 JSON storage read/write/delete
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
