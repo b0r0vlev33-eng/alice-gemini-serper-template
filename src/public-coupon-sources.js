@@ -13,8 +13,8 @@ const MONTHS = {
 
 function decodeHtml(value) {
   return String(value || "")
-    .replace(/<br\\s*\\/?\\s*>/gi, "\\n")
-    .replace(/<\\/(?:p|div|li|blockquote)>/gi, "\\n")
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<\/(?:p|div|li|blockquote)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -22,52 +22,49 @@ function decodeHtml(value) {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#(\\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/[ \\t]+/g, " ")
-    .replace(/\\n\\s*\\n+/g, "\\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n")
     .trim();
 }
 
 function merchantForContext(text) {
-  const hasOzon = /\\bозон\\b|\\bozon\\b/i.test(text) && !/ozon\\s*travel/i.test(text);
-  const hasYandex = /яндекс\\s*маркет|market\\.yandex/i.test(text);
+  const hasOzon = /\bозон\b|\bozon\b/i.test(text) && !/ozon\s*travel/i.test(text);
+  const hasYandex = /яндекс\s*маркет|market\.yandex/i.test(text);
   if (hasOzon && !hasYandex) return "Ozon";
   if (hasYandex && !hasOzon) return "Яндекс Маркет";
   return "";
 }
 
 function expiryFromText(text, now) {
-  const relative = text.match(/\\bтолько сегодня\\b|\\bдо конца дня\\b/i);
+  const relative = text.match(/\bтолько сегодня\b|\bдо конца дня\b/i);
   if (relative) {
     const end = new Date(now);
     end.setHours(23, 59, 59, 999);
     return end.getTime();
   }
-  const date = text.match(/(?:действует\\s+)?(?:только\\s+)?(?:до|по)\\s+(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\\s+(20\\d{2}))?/i);
+  const date = text.match(/(?:действует\s+)?(?:только\s+)?(?:до|по)\s+(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20\d{2}))?/i);
   if (date) {
     const year = Number(date[3] || new Date(now).getFullYear());
     const month = MONTHS[date[2].toLocaleLowerCase("ru")];
-    const end = new Date(year, month, Number(date[1]), 23, 59, 59, 999).getTime();
-    return end;
+    return new Date(year, month, Number(date[1]), 23, 59, 59, 999).getTime();
   }
-  const explicit = text.match(/(?:до|действует\\s+до|истекает\\s+до)\\s*(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2})/i);
+  const explicit = text.match(/(?:до|действует\s+до|истекает\s+до)\s*(\d{1,2})[./-](\d{1,2})[./-](20\d{2})/i);
   if (explicit) return new Date(Number(explicit[3]), Number(explicit[2]) - 1, Number(explicit[1]), 23, 59, 59, 999).getTime();
-  // Public-source posts without a stated end date are kept for 14 days only.
   return now + 14 * 24 * 60 * 60 * 1000;
 }
 
 function extractCodes(text) {
   const found = [];
-  const pattern = /(?:промокод(?:ом)?|промо[ -]?код|код(?:ом)?(?:\\s+(?:на|для)\\s+скидк[уыи]?)?|активируй(?:те)?(?:\\s+код)?|вводи(?:те)?(?:\\s+код)?)\\s*[:№#-]?\\s*[`"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/giu;
+  const pattern = /(?:промокод(?:ом)?|промо[ -]?код|код(?:ом)?(?:\s+(?:на|для)\s+скидк[уыи]?)?|активируй(?:те)?(?:\s+код)?|вводи(?:те)?(?:\s+код)?)\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/giu;
   for (const match of text.matchAll(pattern)) {
     const code = String(match[1] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
     if (code && !/^(ПРОМОКОД|СКИДКА|АКЦИЯ|КУПОН|БЕСПЛАТНО|WELCOME)$/i.test(code)) {
       found.push({ code, index: match.index || 0 });
     }
   }
-  // Some channels place the code in inline-code markup without repeating the word "промокод".
-  for (const match of text.matchAll(/[`']([A-ZА-Я0-9][A-ZА-Я0-9_-]{4,23})[`']/gu)) {
+  for (const match of text.matchAll(/[\x60']([A-ZА-Я0-9][A-ZА-Я0-9_-]{4,23})[\x60']/gu)) {
     const code = String(match[1] || "").toUpperCase();
     const index = match.index || 0;
     const context = text.slice(Math.max(0, index - 180), Math.min(text.length, index + code.length + 180));
@@ -80,7 +77,7 @@ function extractCodes(text) {
 
 export function parseTelegramCouponPosts(html, username, sourceName, now = Date.now()) {
   const source = String(username || "").replace(/^@/, "").toLowerCase();
-  const posts = [...String(html || "").matchAll(/data-post=["']([a-z0-9_]+)\\/(\\d+)["']/gi)];
+  const posts = [...String(html || "").matchAll(/data-post=["']([a-z0-9_]+)\/(\d+)["']/gi)];
   const output = [];
   for (let i = 0; i < posts.length; i += 1) {
     const channel = String(posts[i][1]).toLowerCase();
@@ -88,13 +85,12 @@ export function parseTelegramCouponPosts(html, username, sourceName, now = Date.
     const messageId = posts[i][2];
     const end = posts[i + 1]?.index ?? String(html || "").length;
     const block = String(html || "").slice(posts[i].index, end);
-    const body = block.match(/<div class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>/i);
+    const body = block.match(/<div class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
     if (!body) continue;
     const text = decodeHtml(body[1]);
-    if (!/(промокод|купон|код\\s+(?:на|для)|скидк[аиу]|акци[яи])/i.test(text)) continue;
-    if (/(розыгрыш|победител|лотерея|билет\\s+участник|участвовать\\s+в\\s+конкурс)/i.test(text)) continue;
-    const codes = extractCodes(text);
-    for (const candidate of codes) {
+    if (!/(промокод|купон|код\s+(?:на|для)|скидк[аиу]|акци[яи])/i.test(text)) continue;
+    if (/(розыгрыш|победител|лотерея|билет\s+участник|участвовать\s+в\s+конкурс)/i.test(text)) continue;
+    for (const candidate of extractCodes(text)) {
       const context = text.slice(Math.max(0, candidate.index - 260), Math.min(text.length, candidate.index + candidate.code.length + 360));
       const merchant = merchantForContext(context) || merchantForContext(text);
       if (!merchant) continue;
@@ -137,9 +133,7 @@ export async function syncPublicCouponSources(db, now = Date.now()) {
     try {
       const html = await fetchChannel(source);
       const coupons = parseTelegramCouponPosts(html, source.username, source.name, now);
-      for (const coupon of coupons) {
-        byKey.set(coupon.merchant + ":" + coupon.code, coupon);
-      }
+      for (const coupon of coupons) byKey.set(coupon.merchant + ":" + coupon.code, coupon);
       return { source: source.username, status: "ok", couponsFound: coupons.length };
     } catch (error) {
       console.warn("Public coupon source unavailable:", source.username, error?.name || "Error");
