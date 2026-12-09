@@ -614,7 +614,29 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     const fallbackBatches = await Promise.all(fallbackTerms.map(term =>
       searchSpotifyTracks(accessToken, term, 50).catch(() => [])
     ));
-    const fallbackRanked = uniqueTracks(fallbackBatches.flat())
+
+    // Genre searches can be dominated by a few familiar high-popularity acts.
+    // Search a second wave of specific adjacent artists so new-artist mode has
+    // a real discovery pool before concluding that no candidates remain.
+    const discoveryArtists = [
+      "ERRA", "Invent Animate", "Silent Planet", "Thornhill", "Alpha Wolf",
+      "Knocked Loose", "Boundaries", "Dying Wish", "Counterparts", "Loathe",
+      "Void of Vision", "Make Them Suffer", "Polaris", "Currents",
+      "The Devil Wears Prada", "Fit For A King", "Wage War", "LANDMVRKS",
+      "Resolve", "ten56", "Novelists", "The Browning", "Vildhjarta",
+      "Humanity's Last Breath", "Orbit Culture", "Bleed From Within",
+      "Sylosis", "Orbit Culture", "Tesseract", "Rivers of Nihil"
+    ].filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) &&
+      !candidates.some(candidate => candidate.toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")))
+      .slice(0, 12);
+    const artistFallbackBatches = await Promise.all(discoveryArtists.map(async name => {
+      try {
+        const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+        return found.filter(track => (track.artists || []).some(artist =>
+          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+      } catch { return []; }
+    }));
+    const fallbackRanked = uniqueTracks([...fallbackBatches.flat(), ...artistFallbackBatches.flat()])
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
     for (const track of fallbackRanked) {
