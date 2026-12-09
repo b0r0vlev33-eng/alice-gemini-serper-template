@@ -326,6 +326,14 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     if (filmAvailable < requestedFilmCount || seriesAvailable < requestedSeriesCount) {
       dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [4, 5, 6]));
     }
+    const expanded = [...catalogue, ...dynamic].filter(item =>
+      !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
+    );
+    const expandedFilms = expanded.filter(item => item.type === "film").length;
+    const expandedSeries = expanded.filter(item => item.type === "series").length;
+    if (expandedFilms < requestedFilmCount || expandedSeries < requestedSeriesCount) {
+      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [7, 8, 9, 10, 11, 12]));
+    }
     catalogue = [...catalogue, ...dynamic];
   }
 
@@ -384,8 +392,11 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     };
   }
   const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
-  const header = "<b>" + heading + "</b>\n" + VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
-    "В каталоге ещё не предлагалось: " + result.remainingCount + " из " + result.unseenCount + " непросмотренных вариантов.\n\n";
+  const newlySelected = items.length;
+  const header = "<b>" + heading + "</b>\n" +
+    VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
+    "Новых рекомендаций в этой подборке: " + newlySelected + ".\n" +
+    "Ещё доступно для будущих подборок: " + result.remainingCount + " из " + result.unseenCount + " найденных непросмотренных вариантов.\n\n";
   const rendered = items.map((item, index) => {
     const isTmdb = item.ratingSource === "TMDB";
     const kpSection = item.type === "series" ? "series" : "film";
