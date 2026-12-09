@@ -3,6 +3,7 @@ import { handleTelegramWebhook } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
+import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
@@ -50,6 +51,18 @@ export default {
 
     if (url.pathname === "/api/spotify/callback") {
       return handleSpotifyCallback(request, env);
+    }
+
+    if (url.pathname === "/api/yandex/connect") {
+      return handleYandexConnect(request, env);
+    }
+
+    if (url.pathname === "/api/yandex/poll") {
+      return handleYandexPoll(request, env);
+    }
+
+    if (url.pathname === "/api/yandex/status") {
+      return handleYandexStatus(request, env);
     }
 
     if (url.pathname === "/api/telegram-setup") {
