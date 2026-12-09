@@ -417,7 +417,7 @@ export async function diagnoseGemini(env = {}) {
     return {
       status: code === "MISSING_GEMINI_KEY" ? "not_configured" :
         code === "GEMINI_QUOTA" ? "rate_limited" :
-        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\\d\\d$/.test(code) || /abort/i.test(code) ? "temporary_error" : "error",
+        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\d\d$/.test(code) || /abort/i.test(code) ? "temporary_error" : "error",
       model,
       errorCode: code
     };
