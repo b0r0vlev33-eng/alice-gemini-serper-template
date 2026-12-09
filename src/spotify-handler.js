@@ -459,7 +459,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // Expand the user's actual top artists into adjacent scenes instead of searching
   // broad genre terms that tend to return the same popular local artist repeatedly.
   const neighbors = {
-    "[amatory]": ["Stigmata", "Jane Air", "Слот", "Tracktor Bowling", "Нуки"],
+    "amatory": ["Stigmata", "Jane Air", "Слот", "Tracktor Bowling", "Нуки"],
     "black veil brides": ["Motionless In White", "Falling In Reverse", "Ice Nine Kills", "Asking Alexandria"],
     "bring me the horizon": ["Bad Omens", "I Prevail", "Dayseeker", "Sleep Token"],
     "the plot in you": ["Thousand Below", "Caskets", "Holding Absence", "Dayseeker"],
