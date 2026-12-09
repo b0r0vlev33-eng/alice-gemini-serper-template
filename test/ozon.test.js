@@ -310,3 +310,14 @@ test("cinema scoring penalizes supernatural premises", () => {
   });
   assert.ok(grounded > supernatural);
 });
+
+
+test("Ozon shopping intent accepts generic product-help requests and slash aliases", () => {
+  for (const phrase of ["Товары", "Подбор товара", "Найди товар", "Помоги выбрать", "Что купить", "/products"]) {
+    assert.equal(isOzonShoppingIntent(phrase), true, phrase);
+  }
+  for (const phrase of ["Товары", "Подбор товара", "Что купить"]) {
+    assert.equal(extractOzonQuery(phrase), "");
+  }
+  assert.equal(extractOzonQuery("найди товар робот-пылесос до 20000"), "робот-пылесос до 20000");
+});
