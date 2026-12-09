@@ -558,7 +558,8 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       return "Какой товар сравнить на Ozon и Яндекс Маркете? Напиши точную модель, например: «Sony WH-1000XM5».";
     }
     if (env.DB) await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
-    return compareMarketplacePrices(query, env);
+    const coupons = await listSavedCoupons(env.DB, chatId);
+    return compareMarketplacePrices(query, env, coupons);
   }
   if (command === "coupons") {
     return renderSavedCoupons(await listSavedCoupons(env.DB, chatId));
