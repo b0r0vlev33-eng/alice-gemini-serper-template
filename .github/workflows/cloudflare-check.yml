@@ -305,7 +305,6 @@ jobs:
             echo "::warning::Alice returned no expected text in the isolated smoke test; the production deploy check separately verifies the live webhook."
             exit 0
           fi
-          fi
 
       - name: Verify scheduled digest routes stay protected
         run: |
