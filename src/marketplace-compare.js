@@ -83,7 +83,7 @@ export function extractCompareQuery(value) {
   return String(value || "").trim()
     .replace(/^\/(?:compare|сравнить)(?:@\w+)?\s*/i, "")
     .replace(/^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))\s*/iu, "")
-    .replace(/^(?:на|товар)\s+/iu, "")
+    .replace(/^(?:(?:товар\\s+)?на|товар)\\s+/iu, "")
     .trim().slice(0, 180);
 }
 export function isMarketplaceCompareIntent(value) {
