@@ -1,1 +1,1 @@
-Retry the approved production cutover after the guarded workflow reports all missing credentials. No production changes occur until every check passes.
+Approved production cutover. Run the guarded Cloudflare cutover workflow: deploy without cron, validate all production integrations, run read-only API and Alice checks, then switch the existing Telegram webhook to the production Worker.
