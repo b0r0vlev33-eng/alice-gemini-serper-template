@@ -633,6 +633,20 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
     }
     const lowerValue = value.toLocaleLowerCase("ru");
+    const moodMatch = value.match(/^(?:музыка|подборка)\s+(?:для|на)\s+(?!настроения\b)(.+)$/iu);
+    if (moodMatch) {
+      const mood = moodMatch[1].trim().toLocaleLowerCase("ru");
+      const moodQueries = [
+        [/трениров|спорт|бег|зал/u, "metal workout"],
+        [/работ|концентрац|уч[её]б/u, "instrumental progressive metal"],
+        [/дорог|поездк|машин|ночн/u, "progressive metal"],
+        [/мрач|т[её]мн|атмосфер/u, "dark progressive metal"],
+        [/спокой|расслаб|отдых/u, "post-metal instrumental"],
+        [/энерг|бодр/u, "groove metal"]
+      ];
+      const mapped = moodQueries.find(([pattern]) => pattern.test(mood))?.[1] || moodMatch[1].trim();
+      return await genreMusic(accessToken, mapped, chatId, env.DB, env);
+    }
     const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
     const similarPrefix = similarPrefixes.find(prefix => lowerValue.startsWith(prefix));
     const similarMatch = similarPrefix ? value.slice(similarPrefix.length).trim() : (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
