@@ -98,10 +98,37 @@ jobs:
             echo "TELEGRAM_BOT_TOKEN is not available as a GitHub Actions secret; live bot check skipped."
             exit 0
           fi
-          me=$(curl --silent --show-error --fail --max-time 10 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" 2>/dev/null)
-          echo "$me" | jq -e '.ok == true' >/dev/null
-          info=$(curl --silent --show-error --fail --max-time 10 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo" 2>/dev/null)
-          echo "$info" | jq -e '.ok == true' >/dev/null
+          token="$(printf '%s' "$TELEGRAM_BOT_TOKEN" | tr -d '[:space:]')"
+          # Accept the raw BotFather token, a "bot" prefixed token, or a full Bot API URL.
+          if [[ "$token" =~ ^https?://api\.telegram\.org/bot([^/]+)(/.*)?$ ]]; then
+            token="${BASH_REMATCH[1]}"
+          fi
+          if [[ "$token" =~ ^bot([0-9]+:[A-Za-z0-9_-]+)$ ]]; then
+            token="${BASH_REMATCH[1]}"
+          fi
+          if [[ ! "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]]; then
+            echo "Telegram secret is present but its format is not a BotFather token (whitespace trimmed; secret value hidden)."
+            exit 1
+          fi
+          base="https://api.telegram.org/bot${token}"
+          if ! me=$(curl --silent --show-error --max-time 10 "$base/getMe" 2>/dev/null); then
+            echo "Telegram getMe request failed; token value hidden."
+            exit 1
+          fi
+          if ! echo "$me" | jq -e '.ok == true' >/dev/null; then
+            code=$(echo "$me" | jq -r '.error_code // "unknown"')
+            echo "Telegram rejected getMe request (error_code=$code); token value hidden."
+            exit 1
+          fi
+          if ! info=$(curl --silent --show-error --max-time 10 "$base/getWebhookInfo" 2>/dev/null); then
+            echo "Telegram getWebhookInfo request failed; token value hidden."
+            exit 1
+          fi
+          if ! echo "$info" | jq -e '.ok == true' >/dev/null; then
+            code=$(echo "$info" | jq -r '.error_code // "unknown"')
+            echo "Telegram rejected getWebhookInfo request (error_code=$code); token value hidden."
+            exit 1
+          fi
           host=$(echo "$info" | jq -r '.result.url | if length == 0 then "not configured" else split("/")[2] end')
           pending=$(echo "$info" | jq -r '.result.pending_update_count // 0')
           has_error=$(echo "$info" | jq -r '(.result.last_error_message // "") != ""')
