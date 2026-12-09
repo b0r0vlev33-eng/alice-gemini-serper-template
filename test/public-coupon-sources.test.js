@@ -10,7 +10,8 @@ function post(channel, id, body) {
     body + "</div></div></div>";
 }
 
-// These fixtures mirror public Telegram post markup and verify source attribution.\n// They also cover stale codes and exhausted official promo codes.
+// These fixtures mirror public Telegram post markup and verify source attribution.
+// They also cover stale codes and exhausted official promo codes.
 test("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
   const html = [
     post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
@@ -36,7 +37,7 @@ test("public coupon parser extracts Ozon and Yandex codes with source links and 
   assert.equal(communityYandex[0].sourceKind, "community");
 });
 
-test("public coupon sync reads three public previews and persists deduplicated codes", async () => {
+test("public coupon sync reads four public previews and persists deduplicated codes", async () => {
   const originalFetch = globalThis.fetch;
   const rows = new Map();
   const db = {
