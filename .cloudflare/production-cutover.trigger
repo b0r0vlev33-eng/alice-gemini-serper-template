@@ -1,0 +1,1 @@
+Run the approved production cutover using the tested migration branch. Deploy without Cron Triggers; keep Vercel schedules active until a separate schedule cutover.
