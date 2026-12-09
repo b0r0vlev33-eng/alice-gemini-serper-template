@@ -658,11 +658,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (spotifyRateLimited) {
     // Prefer exact searches for adjacent artists derived from the user's own
     // listening profile; broad genre text searches on Deezer can return noisy matches.
-    const deezerArtistBatches = await Promise.all(candidates.slice(0, 10).map(async name => {
+    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
-        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    }));
+        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru"));
+    }, 4);
     deezerFallback = uniqueTracks(deezerArtistBatches.flat());
     if (!deezerFallback.length) {
       deezerFallback = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
