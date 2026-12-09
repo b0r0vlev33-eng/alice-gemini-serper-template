@@ -44,12 +44,12 @@ async function checkSerper(env) {
       requestJson(SERPER_ENDPOINT, {
         method: "POST",
         headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 10 })
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 5 })
       }),
       requestJson(SERPER_ENDPOINT, {
         method: "POST",
         headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 10 })
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 5 })
       })
     ]);
     if (!primary.ok) return { status: "rejected", httpStatus: primary.status };
