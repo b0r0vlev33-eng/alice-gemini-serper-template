@@ -109,7 +109,7 @@ test("pickup-ready detection matches only explicit ready-for-pickup wording", ()
 
 test("Ozon email parser reads headers, message id, and order reference", async () => {
   const parsed = await parseOzonEmail(emailMessage(rawEmail()));
-  assert.equal(parsed.from, "noreply@ozon.ru");
+  assert.equal(parsed.from, "Ozon <noreply@ozon.ru>");
   assert.equal(parsed.subject, "Заказ №123456 готов к получению");
   assert.match(parsed.body, /ожидает получения/);
   assert.equal(parsed.id, "<ozon-123@example.ozon.ru>");
