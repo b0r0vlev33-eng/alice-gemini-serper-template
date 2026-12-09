@@ -113,6 +113,32 @@ test("comparison searches both marketplaces and reports a provisional winner", a
   }
 });
 
+test("comparison refuses to name a winner when requested product variants differ", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    if (query.includes("market.yandex.ru")) {
+      return Response.json({ organic: [{
+        title: "Samsung Galaxy S24 128GB смартфон",
+        snippet: "Цена 59 990 ₽",
+        link: "https://market.yandex.ru/product--samsung-galaxy-s24-128gb/12345"
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Samsung Galaxy S24 256GB смартфон",
+      snippet: "Цена 64 990 ₽",
+      link: "https://www.ozon.ru/product/samsung-galaxy-s24-256gb-123/"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Samsung Galaxy S24 256GB", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /не сравниваю цены как равнозначные/i);
+    assert.doesNotMatch(result, /Предварительно выгоднее/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comparison falls back to direct marketplace searches without Serper", async () => {
   const result = await compareMarketplacePrices("робот-пылесос", {});
   assert.match(result, /SERPER_API_KEY/);
