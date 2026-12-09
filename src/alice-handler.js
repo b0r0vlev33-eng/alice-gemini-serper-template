@@ -298,6 +298,7 @@ function errorForUser(error) {
 }
 
 async function handler(req, res, env = {}) {
+  const startedAt = Date.now();
   if (req.method === "GET") {
     return res.status(200).json({
       ok: true,
