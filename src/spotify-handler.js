@@ -661,7 +661,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
-        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru"));
+        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     }, 4);
     deezerFallback = uniqueTracks(deezerArtistBatches.flat());
     if (!deezerFallback.length) {
