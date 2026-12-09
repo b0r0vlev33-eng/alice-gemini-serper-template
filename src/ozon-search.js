@@ -30,6 +30,7 @@ function safeOzonUrl(value) {
   try {
     const url = new URL(String(value || ""));
     if (!/(^|\.)ozon\.ru$/i.test(url.hostname) || !/^\/product\//i.test(url.pathname)) return "";
+    url.hostname = "www.ozon.ru";
     url.search = "";
     url.hash = "";
     return url.toString();
@@ -115,7 +116,7 @@ export function buildOzonSearchUrl(query) {
 export function isOzonShoppingIntent(value) {
   const text = String(value || "").trim();
   if (!text) return false;
-  if (/^\/ozon(?:\s|$)|^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:на\s+)?озон(?:е)?(?:\s|$)|^ozon\s*:/iu.test(text)) return true;
+  if (/^\/ozon(?:\s|$)|^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:на\s+)?(?:озон(?:е)?|ozon)(?:\s|$)|^ozon\s*:/iu.test(text)) return true;
   const product = /ноутбук|смартфон|телефон|наушник|пылесос|робот[- ]пылесос|колонк[аиу]|телевизор|монитор|клавиатур|компьютерн(?:ая|ую)\s+мыш|роутер|ssd|видеокарт|процессор|оперативн(?:ая|ую)\s+памят|дрел[ьи]|шуруповерт|кофемашин|кофевар|мультиварк|чайник|фен\b|утюг|стиральн(?:ая|ую)\s+машин|посудомоечн|кресл[оа]|стол\b|рюкзак|куртк|кроссовк|обув|велосипед|моноблок|планшет|powerbank|пауэрбанк|зарядн(?:ое|ый)\s+устройств/iu.test(text);
   const shopping = /хочу купить|нужно купить|ищу|подбери|посоветуй|что купить|что лучше взять|сравни|выбери|купить|заказать|для покупки/iu.test(text);
   const budget = /(?:до|не дороже|бюджет|цена|за)\s*\d[\d\s]{2,}\s*(?:₽|руб|р\b)?/iu.test(text);
