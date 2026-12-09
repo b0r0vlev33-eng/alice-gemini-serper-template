@@ -55,6 +55,37 @@ export default {
       return handleTelegramWebhook(request, env);
     }
 
+    if (url.pathname === "/health/integrations") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      }
+
+      const configured = name => typeof env[name] === "string" && env[name].trim().length > 0;
+      let database = "unavailable";
+      try {
+        const result = env.DB ? await env.DB.prepare("SELECT 1 AS ok").first() : null;
+        database = result?.ok === 1 ? "connected" : "unavailable";
+      } catch {
+        database = "unavailable";
+      }
+
+      return Response.json({
+        ok: true,
+        service: "personal-assistant",
+        stage: "integration-readiness",
+        database,
+        integrations: {
+          telegram: configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID"),
+          gemini: configured("GEMINI_API_KEY"),
+          ozonSearch: configured("SERPER_API_KEY"),
+          cinema: configured("TMDB_API_KEY"),
+          spotifyOAuth: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REDIRECT_URI"),
+          spotifyApi: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REFRESH_TOKEN"),
+          scheduledDigests: configured("CRON_SECRET")
+        }
+      });
+    }
+
     if (url.pathname === "/health") {
       if (request.method !== "GET") {
         return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
