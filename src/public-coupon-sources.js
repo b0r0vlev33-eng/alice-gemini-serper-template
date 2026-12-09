@@ -79,7 +79,8 @@ function extractCodes(text) {
     const code = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
     const index = match.index || 0;
     const context = text.slice(Math.max(0, index - 180), Math.min(text.length, index + code.length + 180));
-    if (/(промокод|купон|код|скидк|акци)/i.test(context) && !found.some(item => item.code === code)) {
+    const looksLikeCode = /\\d/.test(code) || /^[A-Z][A-Z0-9_-]{3,23}$/.test(code);
+    if (looksLikeCode && /(промокод|купон|код|скидк|акци)/i.test(context) && !found.some(item => item.code === code)) {
       found.push({ code, index });
     }
   }
