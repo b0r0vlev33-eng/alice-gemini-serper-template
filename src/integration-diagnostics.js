@@ -120,14 +120,27 @@ async function checkSpotify(env) {
       })
     });
     if (!token.ok || !token.data?.access_token) {
-      return { status: "rejected", oauthReady, httpStatus: token.status };
+      return {
+        status: "rejected",
+        oauthReady,
+        stage: "token_refresh",
+        httpStatus: token.status,
+        error: String(token.data?.error || "unknown").slice(0, 80),
+        errorDescription: String(token.data?.error_description || "").slice(0, 160)
+      };
     }
 
     const profile = await requestJson("https://api.spotify.com/v1/me", {
       headers: { Authorization: "Bearer " + token.data.access_token }
     });
     if (!profile.ok || !profile.data?.id) {
-      return { status: "rejected", oauthReady, httpStatus: profile.status };
+      return {
+        status: "rejected",
+        oauthReady,
+        stage: "profile",
+        httpStatus: profile.status,
+        error: String(profile.data?.error?.message || profile.data?.error || "unknown").slice(0, 160)
+      };
     }
     return { status: "ok", oauthReady, apiVerified: true };
   } catch {
