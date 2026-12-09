@@ -45,7 +45,10 @@ test("comparison intent and query extraction recognize button and natural phrase
   assert.equal(isMarketplaceCompareIntent("Сравнить цены"), true);
   assert.equal(isMarketplaceCompareIntent("сравни цены на Sony WH-1000XM5"), true);
   assert.equal(isMarketplaceCompareIntent("где дешевле Roborock Q8 Max"), true);
-  assert.equal(extractCompareQuery("сравни цены на Sony WH-1000XM5"), "на Sony WH-1000XM5");
+  assert.equal(isMarketplaceCompareIntent("сравни стоимость Dyson V15"), true);
+  assert.equal(extractCompareQuery("сравни цены на Sony WH-1000XM5"), "Sony WH-1000XM5");
+  assert.equal(extractCompareQuery("где дешевле Roborock Q8 Max"), "Roborock Q8 Max");
+  assert.equal(extractCompareQuery("сравни стоимость товара на Dyson V15"), "Dyson V15");
   assert.equal(extractCompareQuery("/compare Roborock Q8 Max"), "Roborock Q8 Max");
   assert.equal(isMarketplaceCompareIntent("Музыка сегодня"), false);
 });
