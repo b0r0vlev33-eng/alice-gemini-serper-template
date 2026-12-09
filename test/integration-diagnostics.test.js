@@ -18,6 +18,9 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         : { title: "Робот-пылесос test item", snippet: "Робот-пылесос для дома.", link: "https://www.ozon.ru/product/test-item-123/" }
       ] });
     }
+    if (target.includes("generativelanguage.googleapis.com")) {
+      return Response.json({ candidates: [{ content: { parts: [{ text: "ГОТОВО" }] }, finishReason: "STOP" }] });
+    }
     if (target.includes("api.themoviedb.org")) return Response.json({ images: {} });
     if (target.includes("accounts.spotify.com")) return Response.json({ access_token: "temporary-access" });
     if (target.includes("api.spotify.com/v1/me")) return Response.json({ id: "spotify-user" });
@@ -39,6 +42,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         telegram: { status: "ok", botUsername: "test_bot", webhookHost: "personal-assistant-migration-test.b0r0vlev33.workers.dev" },
         ozon: { status: "ok", ozonProductResults: 1, searchMode: "strict_product_path", reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
+        gemini: { status: "ok", model: "gemini-3.5-flash-lite", latencyMs: 0, answer: "ГОТОВО" },
         kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
         spotify: { status: "ok", oauthReady: false, apiVerified: true }
       }
@@ -60,6 +64,7 @@ test("provider smoke test reports missing integrations without attempting networ
       telegram: { status: "not_configured" },
       ozon: { status: "not_configured" },
       cinema: { status: "not_configured" },
+      gemini: { status: "not_configured", model: "gemini-3.5-flash-lite", latencyMs: 0, errorCode: "MISSING_GEMINI_KEY" },
       kinopoisk: { status: "not_configured" },
       spotify: { status: "not_configured", oauthReady: false }
     });
