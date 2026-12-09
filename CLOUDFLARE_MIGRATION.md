@@ -20,7 +20,7 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (61/61), including isolated Worker routing, health-check, and D1 storage-probe unit tests.
+- GitHub Actions tests pass (64/64), including isolated Worker routing, health-check, and D1 storage-probe unit tests.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
 
