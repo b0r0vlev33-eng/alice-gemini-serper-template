@@ -268,7 +268,7 @@ test("Ozon search retries a broader domain query when strict product search retu
   try {
     const result = await searchOzonProducts("Roborock S8 Pro Ultra", { SERPER_API_KEY: "test-key" });
     assert.equal(calls.length, 3);
-    assert.match(calls[2], /^ozon\\.ru Roborock S8 Pro Ultra/);
+    assert.match(calls[2], /^ozon\.ru Roborock S8 Pro Ultra/);
     assert.match(result, /Подборка Ozon/);
     assert.match(result, /Открыть карточку Ozon/);
   } finally {
