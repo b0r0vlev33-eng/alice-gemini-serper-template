@@ -48,7 +48,7 @@ async function spotifyRequest(path, accessToken, options = {}) {
     const waitMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
       ? retryAfterSeconds * 1000
       : 1000 * (attempt + 1);
-    if (waitMs > 15000) break;
+    if (waitMs > 60000) break;
     await new Promise(resolve => setTimeout(resolve, waitMs));
   }
   if (response.status === 204) return { response, data: null };
@@ -56,14 +56,14 @@ async function spotifyRequest(path, accessToken, options = {}) {
   return { response, data };
 }
 
-async function searchInWaves(items, worker, batchSize = 3) {
+async function searchInWaves(items, worker, batchSize = 1) {
   const results = [];
   for (let offset = 0; offset < items.length; offset += batchSize) {
     const batch = items.slice(offset, offset + batchSize);
     const settled = await Promise.all(batch.map(item => worker(item)));
     results.push(...settled);
     if (offset + batchSize < items.length) {
-      await new Promise(resolve => setTimeout(resolve, 700));
+      await new Promise(resolve => setTimeout(resolve, 400));
     }
   }
   return results;
@@ -318,7 +318,11 @@ async function searchSpotifyTracks(accessToken, query, limit=20) {
   if(!response.ok) {
     const message = String(data?.error?.message || data?.error || "unknown").slice(0,120);
     console.warn("Spotify catalog search failed:", response.status, message);
-    throw new Error("Не удалось выполнить поиск в каталоге Spotify.");
+    const error = new Error(response.status === 429
+      ? "Spotify временно ограничил частоту поиска (HTTP 429). Повтори запрос после паузы."
+      : "Не удалось выполнить поиск в каталоге Spotify.");
+    error.status = response.status;
+    throw error;
   }
   return (data.tracks?.items||[]).filter(x=>x?.id);
 }
@@ -593,14 +597,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
     : libraryGenres.slice(0, 5);
   const genreBatches = await searchInWaves(searchGenres.slice(0, 4), async genre =>
-    (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => []))
+    (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(error => { if (error?.status === 429) throw error; return []; }))
       .map(track => ({ ...track, _discoveryGenre: genre }))
   );
   const batches = await searchInWaves(candidates.slice(0, 8), async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    } catch { return []; }
+    } catch (error) { if (error?.status === 429) throw error; return []; }
   });
 
   // A recommendation can contain several credited artists. Reserve every
@@ -641,7 +645,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       ...searchGenres
     ])].slice(0, 5);
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
-      searchSpotifyTracks(accessToken, term, 50).catch(() => [])
+      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
     );
 
     // Genre searches can be dominated by a few familiar high-popularity acts.
@@ -663,7 +667,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
         const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      } catch { return []; }
+      } catch (error) { if (error?.status === 429) throw error; return []; }
     });
     const fallbackRanked = uniqueTracks([...fallbackBatches.flat(), ...artistFallbackBatches.flat()])
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
