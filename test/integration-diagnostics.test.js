@@ -44,7 +44,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 7);
+    assert.equal(calls.length, 8);
     assert.equal(calls.some(url => url.includes("api.spotify.com/v1/me")), true);
   } finally {
     globalThis.fetch = originalFetch;
