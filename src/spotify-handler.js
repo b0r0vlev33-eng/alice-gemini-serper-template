@@ -391,15 +391,18 @@ async function getLastFmGenres(artistName, env) {
     return (data?.toptags?.tag || []).filter(item => Number(item.count || 0) >= 10).slice(0, 10).map(item => item.name);
   } catch { return []; }
 }
-async function getVerifiedArtistGenres(accessToken, artist, env) {
-  const [spotify, musicbrainz] = await Promise.all([
+async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
+  const artistName = String(artist?.name || "").trim();
+  const [spotify, musicbrainz, deezer, lastfm] = await Promise.all([
     artist?.id ? spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
       .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : []).catch(() => []) : [],
-    getMusicBrainzGenres(artist?.name || "")
+    getMusicBrainzGenres(artistName),
+    getDeezerGenres(artistName),
+    getLastFmGenres(artistName, env)
   ]);
   const votes = new Map();
   const sources = [];
-  for (const [source, values] of [["Spotify", spotify], ["MusicBrainz", musicbrainz]]) {
+  for (const [source, values] of [["Spotify", spotify], ["MusicBrainz", musicbrainz], ["Deezer", deezer], ["Last.fm", lastfm]]) {
     if (values.length) {
       sources.push(source);
       addGenreVotes(votes, values, source);
@@ -485,7 +488,7 @@ export function isRussianLanguageTrack(track) {
 }
 
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
-  const p = await getMusicProfile(accessToken);
+  const p = await getMusicProfile(accessToken, env);
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
   const previouslySuggested = new Set(state.recentTrackIds);
@@ -607,11 +610,18 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   const tp=new URLSearchParams({q,type:"track",limit:"5"});
   const [a,t]=await Promise.all([spotifyRequest("/search?"+ap,accessToken),spotifyRequest("/search?"+tp,accessToken)]);
   const artist=a.data?.artists?.items?.[0], track=t.data?.tracks?.items?.[0], seed=artist||track?.artists?.[0];
-  const genres=seed?.genres||[];
-  const queries=genres.slice(0,3).map(g=>'genre:"'+g+'"');
-  if(!queries.length&&seed?.name)queries.push('artist:"'+seed.name+'"');
-  if(!queries.length)return "Не нашёл ориентир в Spotify. Уточни название.";
-  const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
+  const verified = seed?.name ? await getVerifiedArtistGenres(accessToken, seed, env) : { genres: [] };
+  const genres = [...new Set([...(seed?.genres || []), ...(verified.genres || []).map(item => item.name)])];
+  const queries = genres.slice(0, 5).map(g => 'genre:"' + g + '"');
+  if (!queries.length && seed?.name) {
+    // Spotify's related-artists and genre metadata can be empty for some accounts.
+    // Fall back to the user's established heavy-music discovery lanes rather than
+    // returning an empty list or recommending the seed artist itself.
+    queries.push(...["metalcore", "progressive metal", "groove metal", "post-hardcore", "deathcore"]
+      .map(genre => 'genre:"' + genre + '"'));
+  }
+  if (!queries.length) return "Не нашёл ориентир в Spotify. Уточни название.";
+  const batches = await Promise.all(queries.map(x => searchSpotifyTracks(accessToken, x, 30).catch(() => [])));
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
   if (seed?.name) names.add(String(seed.name).toLowerCase());
   const state = await loadMusicRecommendationState(chatId, db);
