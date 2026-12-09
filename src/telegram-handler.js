@@ -672,7 +672,7 @@ async function handler(req, res, env = {}) {
     const callbackChatId = callback.message?.chat?.id;
     const callbackChatType = callback.message?.chat?.type;
     const callbackData = String(callback.data || "");
-    const newsMatch = callbackData.match(/^rn:(\\d{1,2})$/);
+    const newsMatch = callbackData.match(/^rn:(\d{1,2})$/);
     const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9]+)$/);
     const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
     if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!newsMatch && !musicMatch && !cinemaMatch)) {
