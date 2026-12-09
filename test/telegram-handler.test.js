@@ -206,10 +206,10 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
 
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
-    assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
+    assert.doesNotMatch(sentMessage, /Тестовая новость дня/);
     assert.doesNotMatch(sentMessage, /<tg-spoiler>/);
-    assert.doesNotMatch(sentMessage, /Краткое описание новости/);
-    assert.match(sentMessage, /Подробнее/);
+    assert.match(sentPayload.reply_markup.inline_keyboard[0][0].text, /Подробнее/);
+    assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -220,9 +220,11 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
 test("Telegram Ростов news prioritizes local stories and separates major national additions", async () => {
   const originalFetch = globalThis.fetch;
   let sentMessage = "";
+  let sentPayload;
   globalThis.fetch = async (input, options = {}) => {
     if (String(input).includes("api.telegram.org")) {
-      sentMessage = JSON.parse(options.body || "{}").text || "";
+      sentPayload = JSON.parse(options.body || "{}");
+      sentMessage = sentPayload.text || "";
       return Response.json({ ok: true, result: { message_id: 1 } });
     }
     const url = String(input);
@@ -247,10 +249,10 @@ test("Telegram Ростов news prioritizes local stories and separates major n
       body: JSON.stringify({ message: { chat: { id: 456, type: "private" }, text: "Новости Ростова" } })
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
     assert.equal(response.status, 200);
-    assert.match(sentMessage, /Ростов и Ростовская область/);
-    assert.match(sentMessage, /В Ростове ночью убрали снег/);
-    assert.match(sentMessage, /Важные новости России \(дополнение\)/);
-    assert.match(sentMessage, /В Кремле рассказали/);
+    assert.match(sentMessage, /Новости Ростова-на-Дону/);
+    assert.doesNotMatch(sentMessage, /В Ростове ночью убрали снег/);
+    assert.equal(sentPayload.reply_markup.inline_keyboard.length, 2);
+    assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
   } finally {
     globalThis.fetch = originalFetch;
