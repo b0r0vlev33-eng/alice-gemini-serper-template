@@ -81,6 +81,7 @@ Additional music discovery modes:
 - [x] Telegram delivery timeout increased from 3.5–5 seconds to 8 seconds to reduce transient aborted sends; recommendation state still saves only after confirmed delivery.
 - [x] Spotify profile library scan capped at 150 saved tracks/albums and 10 artist genre lookups to keep profile requests more responsive.
 - [x] Added natural-language shortcuts «Ещё фильмы» and «Ещё сериалы» for the next unseen batch; «Ещё» remains the next music batch.
+- [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the title from future batches.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
 - [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot, including no-repeat behaviour across personalized, similar-artist, and genre modes.
@@ -99,7 +100,7 @@ Additional music discovery modes:
 - [ ] Preserve exclusions for the full 3,081-entry viewing history (2,763 films and 318 series).
 - [ ] Validate no-repeat behaviour, genre fit, ratings, and fallback behaviour with live credentials.
 - [ ] Current static recommendation catalogue contains 41 entries (23 films, 18 series); dynamic TMDB discovery remains dependent on `TMDB_API_KEY` and needs live validation.
-- [x] Added offline scoring tests for genre fit, rating confidence, supernatural avoidance, and music discovery relevance.
+- [x] Added offline scoring tests for genre fit, rating confidence, supernatural avoidance, and music discovery relevance; one-tap cinema feedback and repeat suppression are covered by webhook tests.
 - [ ] Confirm the latest test workflow run and validate dynamic results with live TMDB credentials.
 - [ ] Validate that the six-row keyboard and natural-language next-batch shortcuts feel clear in a separate Telegram test bot.
 - [ ] Do not claim a title is unseen unless it is checked against the viewing history.
