@@ -52,12 +52,14 @@ jobs:
           echo "$identity" | jq -e '.ok == true and .result.username == "MyMetalAssistantBot"'
 
       - name: Generate a separate production route secret
+        id: route_secret
         shell: bash
         run: |
           set -euo pipefail
           secret="$(openssl rand -hex 32)"
           echo "::add-mask::$secret"
           echo "PROD_CRON_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "secret=$secret" >> "$GITHUB_OUTPUT"
 
       - name: Deploy production Worker with secrets and without Cron Triggers
         shell: bash
@@ -71,6 +73,7 @@ jobs:
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
           SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PROD_CRON_SECRET: ${{ steps.route_secret.outputs.secret }}
         run: |
           set -euo pipefail
           node <<'NODE'
@@ -113,6 +116,8 @@ jobs:
           '
 
       - name: Run read-only production provider checks
+        env:
+          PROD_CRON_SECRET: ${{ steps.route_secret.outputs.secret }}
         run: |
           set -euo pipefail
           response="$(curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
