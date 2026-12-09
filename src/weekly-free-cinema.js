@@ -67,7 +67,7 @@ async function discover(kind, apiKey) {
     language: "ru-RU",
     sort_by: "vote_average.desc",
     "vote_average.gte": "6.5",
-    "vote_average.lte": "7.8",
+    "vote_average.lte": "7.5",
     "vote_count.gte": "150",
     "include_adult": "false",
     "with_genres": kind === "movie" ? "80|53|9648" : "80|9648|18",
@@ -127,7 +127,8 @@ export function identifyNewFreeAvailability(items, previousKeys = [], initialize
 
 export function buildWeeklyFreeCinemaMessage(items, now = new Date()) {
   const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric" }).format(now);
-  const heading = "<b>🎬 Кино на выходные · " + escapeHtml(date) + "</b>\nПодборка криминальных триллеров, детективов и расследований, которые сейчас можно легально смотреть бесплатно. Проверка каталогов: Германия и Россия. Платная подписка и аренда не считаются бесплатным доступом.\n";
+  const hasNew = items.some(item => item.isNewFree);
+  const heading = "<b>🎬 " + (hasNew ? "Новые бесплатные поступления" : "Кино на выходные · бесплатно") + " · " + escapeHtml(date) + "</b>\nПодборка криминальных триллеров, детективов и расследований. Новые появления в бесплатных каталогах отмечены 🆕. Проверка: Германия и Россия. Платная подписка и аренда не считаются бесплатным доступом.\n";
   if (!items.length) return heading + "\nНа этой неделе TMDB не подтвердил подходящие бесплатные варианты в проверенных регионах. Не подменяю их платными фильмами.";
   const blocks = items.slice(0, MAX_RESULTS).map(renderItem);
   return (heading + "\n" + blocks.join("\n\n") +
