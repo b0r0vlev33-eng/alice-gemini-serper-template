@@ -103,11 +103,11 @@ Do not point the live Telegram bot or Yandex skill at the test Worker.
 
 ## Remaining migration gates
 
-1. Blob import is complete: one object was imported from the approved prefixes; the source Blob was not modified.
-2. Add the test-only GitHub Actions secrets listed above and run `Configure isolated Cloudflare Worker secrets`.
-3. After creating a separate Telegram test bot, add its token and chat ID as `TEST_TELEGRAM_BOT_TOKEN` and `TEST_TELEGRAM_CHAT_ID`, run the secret sync workflow, then run `Register isolated Telegram test bot webhook`. This never touches the production bot.
-4. Test Alice against a separate Yandex Dialogs test skill and measure its response time.
-5. Validate both scheduled jobs without sending duplicate production digests.
+1. Blob import completed successfully: two objects were imported (one `music-trends/` and one `recommendations/` object); no `music-recommendations/` objects were present. The Vercel Blob source objects were not modified.
+2. The isolated Worker has a valid Telegram bot token, Gemini, Serper and TMDB credentials. Live read-only checks confirmed Telegram authentication, Serper access with three Ozon product results, and TMDB access.
+3. `TELEGRAM_CHAT_ID` is not configured as a Worker secret. The bot now saves the latest private chat ID in D1 and scheduled handlers can use that value as a fallback. The isolated Worker remains in migration-test mode and has no Cron Triggers, so scheduled digests are intentionally not active there.
+4. Spotify Client ID, Client Secret, Redirect URI and Refresh Token are not configured on the isolated Worker. Complete the Spotify OAuth setup before the final production cutover.
+5. Test Alice against a separate Yandex Dialogs test skill and measure its response time.
 6. Confirm data parity, retries, rate limits, logs, and rollback steps.
 7. Only after all gates pass, ask for approval before changing production webhook URLs or deploying the production Worker.
 
@@ -128,10 +128,9 @@ is being validated.
 - No Ozon account password, session cookie, or buyer API credential is requested or stored.
 
 
-### Current Ozon activation gates
+### Current Ozon activation status
 
-- The latest isolated Worker test deployment and D1 migration checks passed. The Ozon email parser, D1 queue, and Telegram notification path are covered by unit tests.
-- The latest secret-sync run supplied only `CRON_SECRET` and `GEMINI_API_KEY`; `SERPER_API_KEY`, `TEST_TELEGRAM_BOT_TOKEN`, and `TEST_TELEGRAM_CHAT_ID` were not supplied. Therefore Ozon product search currently uses its direct Ozon-search fallback in the test Worker, and no live test Telegram notification was sent.
-- Add `SERPER_API_KEY` as a GitHub Actions repository secret and rerun `Configure isolated Cloudflare Worker secrets` to enable ranked Ozon product results on the test Worker.
-- Configure a separate test Telegram bot/chat before testing outbound pickup alerts. Do not copy the production bot token into the test Worker.
-- Configure Cloudflare Email Routing only after selecting a domain already managed by Cloudflare DNS; route a dedicated address to the Worker and forward Ozon order emails to that address.
+- The isolated Worker passed a live Serper API check and returned three valid Ozon product URLs for a sample robot-vacuum query.
+- TMDB configuration check passed, so dynamic cinema discovery and weekly free-cinema provider checks have a valid API credential.
+- The Ozon email notification handler is covered by tests, but inbound Cloudflare Email Routing is not configured. This is optional and separate from product search.
+- Spotify remains the only requested integration without credentials on the isolated Worker.
