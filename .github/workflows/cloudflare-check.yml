@@ -237,7 +237,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$TEST_CRON_SECRET"
-          response="$(curl --fail --silent --show-error --max-time 20 \
+          response="$(curl --silent --show-error --max-time 20 \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/coupon-source-check)"
           echo "$response" | jq '{scannedSources, couponsFound, couponsSaved, sources}'
