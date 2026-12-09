@@ -57,8 +57,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      - name: Diagnose public DNS and test Worker reachability
+        run: |
+          set +e
+          host="personal-assistant-migration-test.b0r0vlev33.workers.dev"
+          echo "Runner resolver:"
+          getent ahosts "$host" || true
+          echo "Cloudflare DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Google DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 "https://dns.google/resolve?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Worker health response:"
+          curl --silent --show-error --max-time 15 -i "https://$host/health" || true
+
       - name: Retry isolated Telegram setup after DNS propagation
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Retry isolated Telegram setup after DNS propagation'
+        if: github.event_name == 'push' && (github.event.head_commit.message == 'Retry isolated Telegram setup after DNS propagation' || github.event.head_commit.message == 'Diagnose Cloudflare worker hostname DNS')
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
