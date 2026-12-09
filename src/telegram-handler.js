@@ -90,6 +90,11 @@ function newsDetailsKeyboard(items, expanded = new Set()) {
     callback_data: "rn:" + index
   }]) };
 }
+function newsReply(title, items, limit = MAX_ITEMS) {
+  const selected = items.slice(0, limit);
+  if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\\nНет подтверждённых публикаций за выбранный период.";
+  return { text: "<b>" + escapeHtml(title) + "</b>\\n" + selected.length + " публикаций. Нажми «Подробнее» под темой.", reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
+}
 function section(title, items, limit = MAX_ITEMS) {
   return "<b>" + title + "</b>\n" + renderItems(items, limit);
 }
@@ -584,7 +589,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
         seen.add(key);
         return true;
       });
-    return section("Новости сегодня · мир, Россия и Ростов · " + todayLabel(), unique, 10);
+    return newsReply("Новости сегодня · мир, Россия и Ростов · " + todayLabel(), unique, 10);
   }
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
@@ -628,7 +633,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       if (!key || seen.has(key)) return false;
       seen.add(key); return true;
     });
-    return section("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
+    return newsReply("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
   }
   if (command === "all") {
     const [music, cinema, rock, world, russia, rostov] = await Promise.all([
