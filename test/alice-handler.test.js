@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { diagnoseGemini, handleAliceRequest } from "../src/alice-handler.js";
 
+// The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
 test("Gemini diagnostics classify upstream 5xx errors as temporary, not healthy", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json(
