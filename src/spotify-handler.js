@@ -566,7 +566,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const searchGenres = mode === "adjacent"
     ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
     : libraryGenres.slice(0, 5);
-  const genreBatches = await Promise.all(searchGenres.map(genre => searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => [])));
+  const genreBatches = await Promise.all(searchGenres.map(async genre =>
+    (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => []))
+      .map(track => ({ ...track, _discoveryGenre: genre }))
+  ));
   const batches = await Promise.all(candidates.slice(0, 16).map(async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 50);
@@ -581,7 +584,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
   const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat()])
-    .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists));
+    .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
   for (const track of rankedTracks) {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
