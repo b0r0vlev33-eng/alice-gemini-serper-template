@@ -37,7 +37,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
-          const readId = path => fs.readFileSync(path, "utf8").match(/database_id\\s*=\\s*"([^"]+)"/)?.[1] || "";
+          const readId = path => fs.readFileSync(path, "utf8").match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
           const testId = readId("wrangler.test.toml");
           const productionId = readId("wrangler.toml");
           if (!testId || !productionId || testId === productionId) {
