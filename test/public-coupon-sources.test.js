@@ -12,7 +12,8 @@ function post(channel, id, body) {
 
 // These fixtures mirror public Telegram post markup and verify source attribution.
 // They also cover stale codes and exhausted official promo codes.
-// Keep the isolated Cloudflare validation queue independent from any stalled legacy run.\ntest("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
+// Keep the isolated Cloudflare validation queue independent from any stalled legacy run.
+test("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
   const html = [
     post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
     post("yndx_market", 456, "Упс, промокод OLDYMARKET на 500 рублей уже полностью использовали."),
