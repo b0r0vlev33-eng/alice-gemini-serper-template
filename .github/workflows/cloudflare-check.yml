@@ -57,26 +57,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: One-time Telegram setup on isolated test Worker
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Run one-time Telegram setup on test Worker'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          CRON_SECRET="$(openssl rand -hex 32)"
-          echo "::add-mask::$CRON_SECRET"
-          printf '%s' "$CRON_SECRET" | npx --yes wrangler@4 secret put CRON_SECRET --config wrangler.test.toml
-          response="$(curl --fail-with-body --silent --show-error --max-time 30 \
-            -X POST \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            -H "Content-Type: application/json" \
-            --data '{}' \
-            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)"
-          echo "Telegram setup response:"
-          echo "$response" | jq .
-          echo "$response" | jq -e '.ok == true and .webhook == "registered"'
-
       - name: Test Worker health endpoint and D1 binding
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health
 
