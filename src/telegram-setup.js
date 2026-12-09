@@ -77,8 +77,9 @@ export async function handleTelegramSetup(request, env = {}) {
       drop_pending_updates: false
     });
     if (!response.ok || data?.ok !== true) {
-      console.error("Telegram webhook registration failed:", data?.description || response.status);
-      return Response.json({ ok: false, error: "Telegram webhook registration failed" }, { status: 502 });
+      const detail = String(data?.description || response.status).slice(0, 200);
+      console.error("Telegram webhook registration failed:", detail);
+      return Response.json({ ok: false, error: "Telegram webhook registration failed", detail }, { status: 502 });
     }
 
     let commands = "failed";
