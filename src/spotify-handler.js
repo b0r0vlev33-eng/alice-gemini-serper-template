@@ -618,7 +618,7 @@ export function mergeMusicProfiles(live, cached) {
     const seen = new Set();
     return [...(a || []), ...(b || [])].filter(item => {
       const id = String(item?.id || "");
-      const name = String(item?.name || "").toLocaleLowerCase("ru");
+      const name = String(typeof item === "string" ? item : item?.name || "").toLocaleLowerCase("ru");
       const identity = id || name;
       if (!identity || seen.has(identity)) return false;
       seen.add(identity);
