@@ -20,10 +20,10 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (97/97) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
+- GitHub Actions tests pass (120/120) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
-- The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
+- The test Worker has no Cron Triggers. The live Telegram bot webhook currently points to this isolated Worker; scheduled digests remain disabled there.
 
 ## Ported into the isolated Worker
 
@@ -77,7 +77,7 @@ Add these as GitHub Actions repository secrets (Settings → Secrets and variabl
 - `TEST_CRON_SECRET` — a newly generated secret, not the production Vercel value.
 - `TEST_TELEGRAM_BOT_TOKEN` and `TEST_TELEGRAM_CHAT_ID` — only after creating a separate test bot. Never use the production bot token here.
 
-The workflow uploads only non-empty values, prints secret names only, and does not register a Telegram webhook. Do not copy production Telegram credentials into the test Worker.
+The workflow uploads only non-empty values and prints secret names only; it does not register or change a Telegram webhook. Keep its separate test-bot secrets isolated from the currently deployed Worker credentials.
 
 The test Worker has no Cron Triggers. The main Worker config retains the Friday 16:00 UTC trigger (19:00 Moscow time), which dispatches both the metal and free-cinema digests. Date formatting in the current handlers is fixed to `Europe/Moscow`. Production Vercel variables and the production Worker remain untouched.
 
@@ -85,7 +85,7 @@ Never commit secret values, put them in issue comments, or send them in chat. Th
 
 ## Integration readiness diagnostics
 
-After deploying the isolated Worker, open `/health/integrations` to see boolean readiness flags for Telegram webhook delivery, scheduled Telegram digests, Gemini, Ozon/Serper, TMDB cinema, Spotify OAuth, Spotify API access, and the CRON secret. The endpoint never returns credential values. A configured flag confirms only that a value exists; it does not prove that the external provider accepts it. The protected `POST /api/integration-smoke-test` endpoint checks Telegram bot validity, Serper/Ozon search access, TMDB API access, and a title/year-matched Kinopoisk search. The latest live run found one Ozon product with matching review evidence and a Kinopoisk card plus rating for the sample film. The bot saves the latest private chat ID in D1 when a user messages it; daily and weekly handlers now fall back to that stored ID when `TELEGRAM_CHAT_ID` is absent. Spotify is reported as configured but deliberately not refreshed during diagnostics, because a token refresh may rotate the refresh token.
+On the currently deployed isolated Worker, open `/health/integrations` to see boolean readiness flags for Telegram webhook delivery, scheduled Telegram digests, Gemini, Ozon/Serper, TMDB cinema, Spotify OAuth, Spotify API access, and the CRON secret. The endpoint never returns credential values. A configured flag confirms only that a value exists; it does not prove that the external provider accepts it. The protected `POST /api/integration-smoke-test` endpoint checks Telegram bot validity, Serper/Ozon search access, TMDB API access, and a title/year-matched Kinopoisk search. The latest live run found one Ozon product with matching review evidence and a Kinopoisk card plus rating for the sample film. The bot saves the latest private chat ID in D1 when a user messages it; daily and weekly handlers now fall back to that stored ID when `TELEGRAM_CHAT_ID` is absent. Spotify is not configured on the isolated Worker yet. Once configured, diagnostics will report readiness without refreshing the token, because a refresh may rotate the refresh token.
 
 Dynamic film and series recommendations attempt a best-effort Kinopoisk card/rating lookup through the same `SERPER_API_KEY` used for Ozon. Results are cached in D1 for 30 days. When a reliable Kinopoisk match or rating is unavailable, the bot keeps the TMDB card/rating rather than inventing a Kinopoisk value.
 
