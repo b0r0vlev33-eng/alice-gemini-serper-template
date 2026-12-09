@@ -39,21 +39,29 @@ function merchantForContext(text) {
 }
 
 function expiryFromText(text, now, postedAt = now) {
-  const relative = text.match(/\bтолько сегодня\b|\bдо конца дня\b/i);
+  const relative = text.match(/только сегодня|до конца дня/i);
   if (relative) {
-    const end = new Date(now);
+    const end = new Date(postedAt);
     end.setHours(23, 59, 59, 999);
-    return end.getTime();
+    return { expiresAt: end.getTime(), inferred: false };
+  }
+  const duration = text.match(/действует\s+(один|два|три|четыре|пять|\d+)\s+дн(?:я|ей)?/i);
+  if (duration) {
+    const words = { один: 1, два: 2, три: 3, четыре: 4, пять: 5 };
+    const days = Number(duration[1]) || words[duration[1].toLocaleLowerCase("ru")] || 1;
+    return { expiresAt: postedAt + days * 24 * 60 * 60 * 1000, inferred: false };
   }
   const date = text.match(/(?:действует\s+)?(?:только\s+)?(?:до|по)\s+(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20\d{2}))?/i);
   if (date) {
     const year = Number(date[3] || new Date(now).getFullYear());
     const month = MONTHS[date[2].toLocaleLowerCase("ru")];
-    return new Date(year, month, Number(date[1]), 23, 59, 59, 999).getTime();
+    return { expiresAt: new Date(year, month, Number(date[1]), 23, 59, 59, 999).getTime(), inferred: false };
   }
   const explicit = text.match(/(?:до|действует\s+до|истекает\s+до)\s*(\d{1,2})[./-](\d{1,2})[./-](20\d{2})/i);
-  if (explicit) return new Date(Number(explicit[3]), Number(explicit[2]) - 1, Number(explicit[1]), 23, 59, 59, 999).getTime();
-  return postedAt + 14 * 24 * 60 * 60 * 1000;
+  if (explicit) {
+    return { expiresAt: new Date(Number(explicit[3]), Number(explicit[2]) - 1, Number(explicit[1]), 23, 59, 59, 999).getTime(), inferred: false };
+  }
+  return { expiresAt: postedAt + 7 * 24 * 60 * 60 * 1000, inferred: true };
 }
 
 function extractCodes(text) {
@@ -101,13 +109,14 @@ export function parseTelegramCouponPosts(html, username, sourceName, now = Date.
       const context = text.slice(Math.max(0, candidate.index - 260), Math.min(text.length, candidate.index + candidate.code.length + 360));
       const merchant = merchantForContext(context) || merchantForContext(text) || (source === "promokodi_yandex_market" ? "Яндекс Маркет" : "");
       if (!merchant) continue;
-      const expiresAt = expiryFromText(text, now, postedAt);
-      if (expiresAt < now) continue;
+      const expiry = expiryFromText(text, now, postedAt);
+      if (expiry.expiresAt < now) continue;
       output.push({
         code: candidate.code,
         merchant,
         description: text.slice(0, 500),
-        expiresAt,
+        expiresAt: expiry.expiresAt,
+        expiryInferred: expiry.inferred,
         savedAt: now,
         sourcePostedAt: postedAt,
         source: sourceName || ("@" + source),
