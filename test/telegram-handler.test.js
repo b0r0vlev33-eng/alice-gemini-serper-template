@@ -460,6 +460,66 @@ test("Spotify recommendations retain feedback buttons and commit history only af
 });
 
 
+test("Music feedback accepts Deezer fallback track IDs", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  rows.set("music-recommendations/chat-321.json", JSON.stringify({
+    recentTrackIds: ["deezer-123"],
+    recentTrackKeys: ["another life|motionless in white"],
+    feedback: {},
+    trackMeta: {
+      "deezer-123": {
+        name: "Another Life",
+        artists: "Motionless In White",
+        primaryArtist: "Motionless In White"
+      }
+    }
+  }));
+  const db = {
+    prepare() {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          const value = rows.get(args[0]);
+          return value ? { key: args[0], value, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(args[0], args[1]); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  let callbackAnswer = "";
+  globalThis.fetch = async (url, options = {}) => {
+    const payload = JSON.parse(options.body || "{}");
+    if (String(url).includes("answerCallbackQuery")) callbackAnswer = payload.text || "";
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "music-deezer-feedback-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "music-callback-1",
+          data: "mf:l:deezer-123",
+          message: { chat: { id: 321, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.match(callbackAnswer, /Учту/);
+    const saved = JSON.parse(rows.get("music-recommendations/chat-321.json"));
+    assert.equal(saved.feedback["deezer-123"].vote, "like");
+    assert.equal(saved.feedback["deezer-123"].primaryArtist, "Motionless In White");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
 test("Telegram /help gives a short, grouped guide and removes the bulky reply keyboard", async () => {
   const originalFetch = globalThis.fetch;
   let sentPayload;
