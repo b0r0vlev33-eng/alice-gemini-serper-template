@@ -10,12 +10,14 @@ function post(channel, id, body) {
     body + "</div></div></div>";
 }
 
-// These fixtures mirror public Telegram post markup and verify source attribution.\n// The worker diagnostics expose fetch failures without disclosing credentials.
+// These fixtures mirror public Telegram post markup and verify source attribution.\n// They also cover stale codes and exhausted official promo codes.
 test("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
   const html = [
     post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
-    post("yndx_market", 456, "Для Яндекс Маркета действует промокод: <code>YMARKET20</code> — скидка на заказ до 13 декабря."),
-    post("poblat", 124, "Розыгрыш промокодов! Победителю достанется билет. Промокод: PRIZE123.")
+    post("yndx_market", 456, "Упс, промокод OLDYMARKET на 500 рублей уже полностью использовали."),
+    post("promokodi_yandex_market", 457, "Промокод: <code>YMARKET20</code> — скидка на Яндекс Маркете до 13 декабря."),
+    post("poblat", 124, "Розыгрыш промокодов! Победителю достанется билет. Промокод: PRIZE123."),
+    '<div class="tgme_widget_message" data-post="poblat/120"><time datetime="2026-11-20T12:00:00.000Z"></time><div class="tgme_widget_message_text">Промокод: STALE123 скидка 20% на Ozon.</div></div>'
   ].join("");
   const coupons = parseTelegramCouponPosts(html, "poblat", "По Блату", NOW);
   assert.equal(coupons.length, 1);
