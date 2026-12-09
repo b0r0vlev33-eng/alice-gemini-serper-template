@@ -1,0 +1,25 @@
+name: Register Telegram command menu
+
+on:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register-menu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Register commands and the Telegram menu button
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: node scripts/register-telegram-menu.js
