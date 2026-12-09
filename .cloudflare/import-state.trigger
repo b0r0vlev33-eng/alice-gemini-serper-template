@@ -1,0 +1,1 @@
+One-time, read-only export of approved Vercel Blob state prefixes into Cloudflare D1. Source objects are retained.
