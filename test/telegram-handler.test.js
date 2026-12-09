@@ -389,3 +389,81 @@ test("Spotify recommendations retain feedback buttons and commit history only af
     }
   }
 });
+
+
+test("Telegram /help gives a short, grouped guide and the compact keyboard", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (_url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "help-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 123, type: "private" }, text: "/help" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentPayload.text, /Кино/);
+    assert.match(sentPayload.text, /Музыка/);
+    assert.match(sentPayload.text, /Spotify/);
+    assert.match(sentPayload.text, /Покупки/);
+    assert.match(sentPayload.text, /Ещё фильмы/);
+    assert.equal(sentPayload.reply_markup.keyboard.length, 6);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram 'Ещё фильмы' returns the next unseen batch instead of repeating the first batch", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (!sql.includes("SELECT key, value")) return null;
+          const value = rows.get(args[0]);
+          return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) rows.set(args[0], args[1]);
+          else if (sql.includes("DELETE FROM blob_objects")) rows.delete(args[0]);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const sent = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    sent.push(JSON.parse(options.body || "{}"));
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  };
+  try {
+    const secret = "more-films-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    for (const phrase of ["/film", "Ещё фильмы"]) {
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+        body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: phrase } })
+      }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+      assert.equal(response.status, 200);
+    }
+    const firstTitle = sent[0].text.match(/1\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1];
+    const secondTitle = sent[1].text.match(/1\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1];
+    assert.ok(firstTitle);
+    assert.ok(secondTitle);
+    assert.notEqual(firstTitle, secondTitle);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
