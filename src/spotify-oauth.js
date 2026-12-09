@@ -44,6 +44,12 @@ function htmlPage(title, body) {
   return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:16px system-ui;max-width:680px;margin:40px auto;padding:0 18px;line-height:1.55"><h2>${title}</h2>${body}</body></html>`;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
 function readCookie(request, name) {
   const raw = request.headers.get("cookie") || "";
   const item = raw.split(";").map(value => value.trim()).find(value => value.startsWith(name + "="));
@@ -108,7 +114,14 @@ export async function handleSpotifyCallback(request, env = {}) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.refresh_token) {
-      return new Response(htmlPage("Spotify не подключён", "<p>Spotify не выдал токен. Проверь Client ID, Client Secret и точное совпадение Redirect URI в Spotify Dashboard и Cloudflare.</p>"), {
+      const errorCode = escapeHtml(data.error || (response.ok ? "missing_refresh_token" : "unknown_error"));
+      const errorDescription = escapeHtml(data.error_description || (response.ok ? "Spotify returned HTTP 200 without a refresh_token." : "Spotify returned no error description."));
+      const redirectShown = escapeHtml(redirectUri);
+      const body = "<p>Spotify не выдал refresh token.</p>" +
+        "<p><b>HTTP:</b> " + response.status + "<br><b>Код:</b> <code>" + errorCode + "</code><br><b>Описание:</b> " + errorDescription + "</p>" +
+        "<p><b>Redirect URI, который использует Worker:</b><br><code>" + redirectShown + "</code></p>" +
+        "<p>Не отправляй сюда коды авторизации, Client Secret или токены. По коду ошибки можно определить, что именно исправить.</p>";
+      return new Response(htmlPage("Spotify не подключён", body), {
         status: 502, headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": clearCookie, "Cache-Control": "no-store" }
       });
     }
