@@ -78,24 +78,28 @@ function renderItems(items, limit = MAX_ITEMS) {
   }).join("\n\n");
 }
 function renderNewsDetails(items, expanded = new Set()) {
+  let previousGroup = "";
   return items.map((item, index) => {
-    const snippet = escapeHtml(String(item.snippet || "Дополнительная информация пока отсутствует.").slice(0, 210));
-    const source = escapeHtml(item.source || "Источник");
+    const group = String(item.newsGroup || "");
+    const groupHeading = group && group !== previousGroup ? (previousGroup ? "\n\n" : "") + "<b>" + escapeHtml(group) + "</b>\n" : "";
+    if (group) previousGroup = group;
+    const snippet = escapeHtml(String(item.snippet || "Краткий пересказ пока недоступен.").slice(0, 260));
+    const source = escapeHtml(item.source || "Источник не указан");
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
-    return (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>" +
-      (expanded.has(index) ? "\n" + snippet + "\n" + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "") : "");
+    return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>" +
+      (expanded.has(index) ? "\n" + snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть публикацию</a>' : "") : "");
   }).join("\n\n");
 }
 function newsDetailsKeyboard(items, expanded = new Set()) {
   return { inline_keyboard: items.map((item, index) => [{
-    text: expanded.has(index) ? "▲ Скрыть" : "▼ Подробнее",
+    text: (expanded.has(index) ? "▲ Свернуть " : "▼ Подробнее ") + (index + 1),
     callback_data: "rn:" + index
   }]) };
 }
 function newsReply(title, items, limit = MAX_ITEMS) {
   const selected = items.slice(0, limit);
   if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\nНет подтверждённых публикаций за выбранный период.";
-  return { text: "<b>" + escapeHtml(title) + "</b>\n" + selected.length + " публикаций. Нажми «Подробнее» под темой.", reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
+  return { text: "<b>" + escapeHtml(title) + "</b>\n\n" + renderNewsDetails(selected), reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
 }
 function section(title, items, limit = MAX_ITEMS) {
   return "<b>" + title + "</b>\n" + renderItems(items, limit);
@@ -619,9 +623,12 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     if (local.length) blocks.push(section("Ростов и Ростовская область", local, 10));
     if (national.length) blocks.push(section("Важные новости России (дополнение)", national, remaining));
     if (!blocks.length) return "За последние 48 часов не нашёл подтверждённых новостей, относящихся непосредственно к Ростову и области.";
-    const selected = [...local, ...national].slice(0, 10);
+    const selected = [
+      ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
+      ...national.map(item => ({ ...item, newsGroup: "Важные новости России" }))
+    ].slice(0, 10);
     return {
-      text: "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n" + selected.length + " публикаций. Нажми «Подробнее» под темой, чтобы раскрыть пересказ.",
+      text: "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected),
       reply_markup: newsDetailsKeyboard(selected),
       newsDetails: { items: selected, expanded: [] }
     };
