@@ -654,11 +654,22 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (spotifyRateLimited && (!p.artists.length || (!p.recent.length && !p.saved.length && !p.tracks.length))) {
     return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
   }
-  const deezerFallback = spotifyRateLimited
-    ? uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+  let deezerFallback = [];
+  if (spotifyRateLimited) {
+    // Prefer exact searches for adjacent artists derived from the user's own
+    // listening profile; broad genre text searches on Deezer can return noisy matches.
+    const deezerArtistBatches = await Promise.all(candidates.slice(0, 10).map(async name => {
+      const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
+      return found.filter(track => (track.artists || []).some(artist =>
+        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+    }));
+    deezerFallback = uniqueTracks(deezerArtistBatches.flat());
+    if (!deezerFallback.length) {
+      deezerFallback = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
         searchDeezerTracks(term, 50).catch(() => [])
-      ))).flat())
-    : [];
+      ))).flat());
+    }
+  }
 
   // A recommendation can contain several credited artists. Reserve every
   // credited artist, not only the first one, so collaborations cannot cause
