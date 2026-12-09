@@ -101,8 +101,14 @@ test("comparison searches both marketplaces and reports a provisional winner", a
     }] });
   };
   try {
-    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" }, [
+      { code: "METAL2026", merchant: "Ozon", expiresAt: null },
+      { code: "YANDEX15", merchant: "Яндекс Маркет", expiresAt: null }
+    ]);
     assert.equal(queries.length, 2);
+    assert.match(result, /METAL2026/);
+    assert.match(result, /YANDEX15/);
+    assert.match(result, /не вычтены из итоговой цены/);
     assert.match(result, /Ozon/);
     assert.match(result, /Яндекс Маркет/);
     assert.match(result, /выгоднее <b>Ozon<\/b>/);
