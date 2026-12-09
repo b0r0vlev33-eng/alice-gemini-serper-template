@@ -1,4 +1,5 @@
 import { getJson, putJson } from "./d1-store.js";
+import { resolveTelegramChatId } from "./telegram-destination.js";
 const TMDB_API = "https://api.themoviedb.org/3";
 const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_CANDIDATES = 14;
@@ -173,7 +174,8 @@ export async function handleWeeklyFreeCinema(request, env = {}) {
     return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
   if (!env.TMDB_API_KEY) return Response.json({ ok: false, error: "TMDB_API_KEY is not configured" }, { status: 503 });
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+  const chatId = await resolveTelegramChatId(env);
+  if (!env.TELEGRAM_BOT_TOKEN || !chatId) {
     return Response.json({ ok: false, error: "Telegram credentials are not configured" }, { status: 503 });
   }
 
@@ -200,7 +202,7 @@ export async function handleWeeklyFreeCinema(request, env = {}) {
     const newTitles = comparison.items.filter(item => item.isNewFree);
     const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, MAX_RESULTS);
     const message = buildWeeklyFreeCinemaMessage(selected);
-    const sent = await sendTelegram(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, message);
+    const sent = await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, message);
     if (!sent) return Response.json({ ok: false, error: "Telegram delivery failed" }, { status: 502 });
     if (env.DB && comparison.currentKeys.length) {
       await putJson(env.DB, "cinema/free-provider-state.json", {
