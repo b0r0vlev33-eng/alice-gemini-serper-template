@@ -12,6 +12,11 @@ const MONTHS = {
   июля: 6, августа: 7, сентября: 8, октября: 9, ноября: 10, декабря: 11
 };
 
+function isValidPromoCode(value) {
+  const code = String(value || "").trim();
+  return /\\d/.test(code) || /^[A-Z][A-Z0-9_-]{3,23}$/.test(code);
+}
+
 function decodeHtml(value) {
   return String(value || "")
     .replace(/<br\s*\/?\s*>/gi, "\n")
@@ -145,7 +150,11 @@ export async function syncPublicCouponSources(db, now = Date.now()) {
   if (!db) return { ok: false, error: "D1 is not configured", scannedSources: 0, couponsSaved: 0 };
   const existing = await getJson(db, PUBLIC_COUPON_KEY, { items: [] });
   const retained = (Array.isArray(existing?.items) ? existing.items : [])
-    .filter(item => Number(item.expiresAt || 0) >= now);
+    .filter(item =>
+      Number(item.expiresAt || 0) >= now &&
+      Number(item.sourcePostedAt || 0) >= now - 7 * 24 * 60 * 60 * 1000 &&
+      isValidPromoCode(item.code)
+    );
   const byKey = new Map(retained.map(item => [String(item.merchant) + ":" + String(item.code).toUpperCase(), item]));
   const results = await Promise.all(SOURCES.map(async source => {
     try {
