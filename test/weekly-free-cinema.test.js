@@ -87,6 +87,6 @@ test("weekly cinema Telegram message stays within limit and keeps complete HTML 
   }));
   const message = buildWeeklyFreeCinemaMessage(items);
   assert.ok(message.length <= 3900);
-  assert.equal((message.match(/<b>/g) || []).length, (message.match(/<\\/b>/g) || []).length);
-  assert.equal((message.match(/<a href=/g) || []).length, (message.match(/<\\/a>/g) || []).length);
+  assert.equal((message.match(/<b>/g) || []).length, (message.match(/<\/b>/g) || []).length);
+  assert.equal((message.match(/<a href=/g) || []).length, (message.match(/<\/a>/g) || []).length);
 });
