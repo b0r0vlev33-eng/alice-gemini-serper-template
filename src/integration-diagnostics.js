@@ -2,6 +2,7 @@ const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const TMDB_ENDPOINT = "https://api.themoviedb.org/3";
 const SPOTIFY_AUTH = "https://accounts.spotify.com";
 import { parseOzonProductResults } from "./ozon-search.js";
+import { parseKinopoiskResult } from "./kinopoisk-lookup.js";
 
 function statusForMissing(required) {
   return required.every(Boolean) ? null : "not_configured";
@@ -68,6 +69,27 @@ async function checkSerper(env) {
   }
 }
 
+
+async function checkKinopoisk(env) {
+  if (!env.SERPER_API_KEY) return { status: "not_configured" };
+  try {
+    const result = await requestJson(SERPER_ENDPOINT, {
+      method: "POST",
+      headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', gl: "ru", hl: "ru", num: 5 })
+    });
+    if (!result.ok) return { status: "rejected", httpStatus: result.status };
+    const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.data?.organic);
+    return {
+      status: "ok",
+      cardFound: Boolean(match?.kinopoiskUrl),
+      ratingFound: Boolean(match?.kpRating)
+    };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
 async function checkTmdb(env) {
   if (!env.TMDB_API_KEY) return { status: "not_configured" };
   try {
@@ -89,15 +111,16 @@ async function checkSpotify(env) {
 }
 
 export async function runIntegrationSmokeTest(env = {}) {
-  const [telegram, ozon, cinema, spotify] = await Promise.all([
+  const [telegram, ozon, cinema, kinopoisk, spotify] = await Promise.all([
     checkTelegram(env),
     checkSerper(env),
     checkTmdb(env),
+    checkKinopoisk(env),
     checkSpotify(env)
   ]);
   return {
     ok: true,
     readOnly: true,
-    checks: { telegram, ozon, cinema, spotify }
+    checks: { telegram, ozon, cinema, kinopoisk, spotify }
   };
 }
