@@ -467,3 +467,78 @@ test("Telegram 'Ещё фильмы' returns the next unseen batch instead of re
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("One-tap cinema feedback marks a title watched and excludes it from later batches", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map([[
+    "recommendations/chat-987.json",
+    JSON.stringify({
+      recentIds: [],
+      watchedKeys: [],
+      dislikedKeys: [],
+      recommendationMeta: { "839823": { title: "Трудный день", year: 2014 } }
+    })
+  ]]);
+  const db = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (!sql.includes("SELECT key, value")) return null;
+          const value = rows.get(args[0]);
+          return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) rows.set(args[0], args[1]);
+          else if (sql.includes("DELETE FROM blob_objects")) rows.delete(args[0]);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const sent = [];
+  let callbackAnswer = "";
+  globalThis.fetch = async (url, options = {}) => {
+    const payload = JSON.parse(options.body || "{}");
+    if (String(url).includes("answerCallbackQuery")) callbackAnswer = payload.text || "";
+    else sent.push(payload);
+    return Response.json({ ok: true, result: { message_id: sent.length + 1 } });
+  };
+  try {
+    const secret = "cinema-feedback-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const callbackResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "callback-1",
+          data: "cf:w:839823",
+          message: { chat: { id: 987, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(callbackResponse.status, 200);
+    assert.match(callbackAnswer, /Отметил просмотренным/);
+    const savedState = JSON.parse(rows.get("recommendations/chat-987.json"));
+    assert.ok(savedState.watchedKeys.includes("трудный день|2014"));
+
+    const filmResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(filmResponse.status, 200);
+    assert.equal(sent.length, 1);
+    assert.doesNotMatch(sent[0].text, /Трудный день/);
+    assert.equal(sent[0].reply_markup.inline_keyboard.length, 5);
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].text, "Уже смотрел");
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][1].text, "Не интересно");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
