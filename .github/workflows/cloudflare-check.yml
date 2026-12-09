@@ -138,7 +138,8 @@ jobs:
           echo "$response" | jq -e '.ok == true and .readOnly == true and
             (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
             (.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") and
-            (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable")'
+            (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
+            (.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable")'
 
       - name: Test D1 JSON storage read/write/delete
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
