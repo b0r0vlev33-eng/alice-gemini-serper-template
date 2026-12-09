@@ -2,6 +2,11 @@ name: Import Vercel Blob state into Cloudflare D1
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+    paths:
+      - ".cloudflare/import-state.trigger"
 
 permissions:
   contents: read
