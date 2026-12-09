@@ -4,7 +4,8 @@ const PUBLIC_COUPON_KEY = "market-coupons/public-sources.json";
 const SOURCES = [
   { username: "poblat", name: "По Блату", kind: "community" },
   { username: "ozonru", name: "Ozon", kind: "official" },
-  { username: "yndx_market", name: "Яндекс Маркет", kind: "official" }
+  { username: "yndx_market", name: "Яндекс Маркет", kind: "official" },
+  { username: "promokodi_yandex_market", name: "Промокоды Яндекс Маркет", kind: "community" }
 ];
 const MONTHS = {
   января: 0, февраля: 1, марта: 2, апреля: 3, мая: 4, июня: 5,
@@ -37,7 +38,7 @@ function merchantForContext(text) {
   return "";
 }
 
-function expiryFromText(text, now) {
+function expiryFromText(text, now, postedAt = now) {
   const relative = text.match(/\bтолько сегодня\b|\bдо конца дня\b/i);
   if (relative) {
     const end = new Date(now);
@@ -52,7 +53,7 @@ function expiryFromText(text, now) {
   }
   const explicit = text.match(/(?:до|действует\s+до|истекает\s+до)\s*(\d{1,2})[./-](\d{1,2})[./-](20\d{2})/i);
   if (explicit) return new Date(Number(explicit[3]), Number(explicit[2]) - 1, Number(explicit[1]), 23, 59, 59, 999).getTime();
-  return now + 14 * 24 * 60 * 60 * 1000;
+  return postedAt + 14 * 24 * 60 * 60 * 1000;
 }
 
 function extractCodes(text) {
@@ -85,16 +86,20 @@ export function parseTelegramCouponPosts(html, username, sourceName, now = Date.
     const messageId = posts[i][2];
     const end = posts[i + 1]?.index ?? String(html || "").length;
     const block = String(html || "").slice(posts[i].index, end);
+    const timeTag = block.match(/<time[^>]*datetime="([^"]+)"/i);
+    const parsedPostedAt = timeTag ? Date.parse(timeTag[1]) : now;
+    const postedAt = Number.isFinite(parsedPostedAt) ? parsedPostedAt : now;
+    if (postedAt > now + 60 * 60 * 1000 || postedAt < now - 14 * 24 * 60 * 60 * 1000) continue;
     const body = block.match(/<div class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
     if (!body) continue;
     const text = decodeHtml(body[1]);
     if (!/(промокод|купон|код\s+(?:на|для)|скидк[аиу]|акци[яи])/i.test(text)) continue;
-    if (/(розыгрыш|победител|лотерея|билет\s+участник|участвовать\s+в\s+конкурс)/i.test(text)) continue;
+    if (/(розыгрыш|победител|лотерея|билет\s+участник|участвовать\s+в\s+конкурс|уже\s+полностью\s+использовали|промокод[^.]{0,80}уже\s+использован|код[^.]{0,80}исчерпан|акция\s+завершена)/i.test(text)) continue;
     for (const candidate of extractCodes(text)) {
       const context = text.slice(Math.max(0, candidate.index - 260), Math.min(text.length, candidate.index + candidate.code.length + 360));
-      const merchant = merchantForContext(context) || merchantForContext(text);
+      const merchant = merchantForContext(context) || merchantForContext(text) || (source === "promokodi_yandex_market" ? "Яндекс Маркет" : "");
       if (!merchant) continue;
-      const expiresAt = expiryFromText(text, now);
+      const expiresAt = expiryFromText(text, now, postedAt);
       if (expiresAt < now) continue;
       output.push({
         code: candidate.code,
@@ -102,6 +107,7 @@ export function parseTelegramCouponPosts(html, username, sourceName, now = Date.
         description: text.slice(0, 500),
         expiresAt,
         savedAt: now,
+        sourcePostedAt: postedAt,
         source: sourceName || ("@" + source),
         sourceUrl: "https://t.me/" + source + "/" + messageId,
         sourceKind: source === "ozonru" || source === "yndx_market" ? "official" : "community"
