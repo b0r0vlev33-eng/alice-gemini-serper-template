@@ -2,6 +2,7 @@ import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleSpotifyCommand } from "./spotify-handler.js";
 import { TELEGRAM_REPLY_KEYBOARD } from "./telegram-keyboard.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
+import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons, renderSavedCoupons, saveCouponMessage } from "./marketplace-compare.js";
 import { sendPendingOzonNotifications } from "./ozon-email.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
@@ -409,6 +410,18 @@ function renderRockAgenda(items) {
 }
 
 async function handleCommand(command, chatId, originalText = "", env = {}) {
+  if (command === "compare") {
+    const query = extractCompareQuery(originalText);
+    if (!query) {
+      if (env.DB) await putJson(env.DB, "marketplace-compare/pending-chat-" + String(chatId), { expiresAt: Date.now() + 10 * 60 * 1000 });
+      return "Какой товар сравнить на Ozon и Яндекс Маркете? Напиши точную модель, например: «Sony WH-1000XM5».";
+    }
+    if (env.DB) await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+    return compareMarketplacePrices(query, env);
+  }
+  if (command === "coupons") {
+    return renderSavedCoupons(await listSavedCoupons(env.DB, chatId));
+  }
   if (command === "ozon") {
     const query = extractOzonQuery(originalText);
     if (!query) {
@@ -553,6 +566,18 @@ async function handler(req, res, env = {}) {
   const text = String(message?.text || "").trim();
   if (!text) return res.status(200).json({ ok: true, ignored: true });
 
+  if (env.DB) {
+    try {
+      const saved = await saveCouponMessage(env.DB, chatId, text);
+      if (saved.saved) {
+        const expiry = saved.coupon.expiresAt ? " Срок: до " + new Date(saved.coupon.expiresAt).toLocaleDateString("ru-RU") + "." : " Срок действия не указан — проверяй перед применением.";
+        await sendTelegram(botToken, chatId, "Сохранил промокод <b>" + escapeHtml(saved.coupon.code) + "</b>." + expiry + "\\nПосмотреть список: /coupon");
+        return res.status(200).json({ ok: true, couponSaved: true });
+      }
+    } catch (error) {
+      console.warn("Coupon save failed:", error?.name || "Error");
+    }
+  }
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
@@ -563,7 +588,14 @@ async function handler(req, res, env = {}) {
   let command = "";
   if (!/^\/(?:start|help)(?:\s|$)/i.test(normalized) && env.DB) {
     try {
-      const pending = await getJson(env.DB, "ozon-search/pending-chat-" + String(chatId), null);
+      const comparePending = await getJson(env.DB, "marketplace-compare/pending-chat-" + String(chatId), null);
+      if (comparePending?.expiresAt > Date.now()) {
+        command = "compare";
+        await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+      } else if (comparePending) {
+        await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+      }
+      const pending = command ? null : await getJson(env.DB, "ozon-search/pending-chat-" + String(chatId), null);
       if (pending?.expiresAt > Date.now()) {
         command = "ozon";
         await deleteObject(env.DB, "ozon-search/pending-chat-" + String(chatId));
