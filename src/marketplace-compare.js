@@ -39,12 +39,11 @@ function extractPrices(text) {
     index: match.index || 0,
     length: match[0].length
   })).filter(item => Number.isFinite(item.value) && item.value > 0);
-  const cardTerms = /зел[её]н(?:ая|ую)\s+цен|по\s+(?:ozon\s+)?карт[еыу]|при\s+оплате\s+(?:ozon\s+)?карт|яндекс\s*пэй|yandex\s*pay|ozon\s*карт/i;
   const cardPrice = values.find(item => {
     const before = source.slice(Math.max(0, item.index - 42), item.index);
     const after = source.slice(item.index + item.length, Math.min(source.length, item.index + item.length + 32));
-    return /(?:зел[её]н(?:ая|ую)\s+цен|по\s+(?:ozon\s+)?карт[еыу]|при\s+оплате\s+(?:ozon\s+)?карт|яндекс\s*пэй|yandex\s*pay|ozon\s*карт)[^\\d]{0,18}$/i.test(before) ||
-      /^\\s*(?:по\s+(?:ozon\\s+)?карт[еыу]|при\s+оплате\\s+(?:ozon\\s+)?карт|яндекс\\s*пэй|yandex\\s*pay|ozon\\s*карт)/i.test(after);
+    return /(?:зел[её]н(?:ая|ую)\s+цен|по\s+(?:ozon\s+)?карт[еыу]|при\s+оплате\s+(?:ozon\s+)?карт|яндекс\s*пэй|yandex\s*pay|ozon\s*карт)[^\d]{0,18}$/i.test(before) ||
+      /^\s*(?:по\s+(?:ozon\s+)?карт[еыу]|при\s+оплате\s+(?:ozon\s+)?карт|яндекс\s*пэй|yandex\s*pay|ozon\s*карт)/i.test(after);
   });
   return { price: values[0]?.value || null, cardPrice: cardPrice?.value || null };
 }
