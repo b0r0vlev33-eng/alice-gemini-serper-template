@@ -1,4 +1,4 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
 Multi-lane TMDB catalogue expansion validated in isolated Worker; 143 tests passed.
 Cloudflare smoke-test workflow exit handling corrected.
-Expandable Telegram news summaries validated in isolated Worker; 127 tests passed.
+Expandable Telegram news summaries validated in isolated Worker; 143 tests passed.
