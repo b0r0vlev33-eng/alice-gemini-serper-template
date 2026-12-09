@@ -145,7 +145,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   const ozonBest = best(ozon);
   const marketBest = best(market);
   const queryTokens = tokenize(cleanQuery).filter(token => token.length > 1);
-  const modelTokens = queryTokens.filter(token => /\\d/.test(token));
+  const modelTokens = queryTokens.filter(token => /\d/.test(token));
   const titleTokens = item => new Set(tokenize(item.title));
   const coversRequestedModel = item => {
     const tokens = titleTokens(item);
