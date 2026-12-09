@@ -24,18 +24,26 @@ export function scoreCinemaCandidate(item) {
   const votes = Math.max(0, Number(item?.voteCount ?? item?.vote_count ?? 0));
   const popularity = Math.max(0, Number(item?.popularity || 0));
   const genres = new Set((item?.genreIds || []).map(Number));
-  const overview = normalize(item?.overview);
+  const overview = normalize([item?.title, item?.originalTitle, item?.overview].filter(Boolean).join(" "));
+  // Extra relevance for investigations, serial killers, manhunts and missing-person cases.
+  const investigationSignals = [
+    /\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\b|серийн(?:ый|ого)\s+убийц|маньяк|охот[аы]\s+на\s+преступник/iu,
+    /\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
+    /\b(investigation|detective|detectives|investigator|unsolved|forensic)\b|расследован|детектив|следств|нераскрыт/iu,
+    /\b(murder|homicide|serial)\b|убийств|убийц|расправ/iu
+  ].filter(pattern => pattern.test(overview)).length;
+  const investigationFit = Math.min(4, investigationSignals * 1.1);
   // Bayesian rating dampens titles with very few votes.
   const prior = 6.8;
   const priorVotes = 250;
   const bayesian = votes > 0 ? (votes / (votes + priorVotes)) * rating + (priorVotes / (votes + priorVotes)) * prior : prior;
   const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4 : 0) +
-    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 0.5 : 0);
+    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 1.25 : 0);
   const supernaturalPenalty = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим/iu.test(overview) ? 5 : 0;
   const sciFiPenalty = genres.has(878) || genres.has(14) || genres.has(10765) ? 8 : 0;
   const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
   // User's preferred rating band is roughly 6.5–7.5: reward the middle,
   // but keep stronger titles eligible instead of applying a hard cutoff.
   const preferredRatingBonus = Math.max(0, 3 - Math.abs(rating - 7.0) * 2);
-  return Math.round((bayesian * 2 + genreFit + popularitySignal + preferredRatingBonus - supernaturalPenalty - sciFiPenalty) * 100) / 100;
+  return Math.round((bayesian * 2 + genreFit + investigationFit + popularitySignal + preferredRatingBonus - supernaturalPenalty - sciFiPenalty) * 100) / 100;
 }
