@@ -265,7 +265,7 @@ export function renderSavedCoupons(items) {
   return "<b>Сохранённые купоны</b>\n\n" + items.slice(0, 20).map(item =>
     "• <b>" + escapeHtml(item.code) + "</b>" + (item.merchant ? " · " + escapeHtml(item.merchant) : "") +
     (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : " · срок не указан") +
-    (item.sourceUrl ? " · <a href=\\""+escapeHtml(item.sourceUrl)+"\\">источник</a>" : "") +
+    (item.source ? " · " + escapeHtml(item.source) : "") + (item.sourceUrl ? ' · <a href="' + escapeHtml(item.sourceUrl) + '">пост</a>' : "") +
     "\n" + escapeHtml(item.description)
   ).join("\n\n");
 }
