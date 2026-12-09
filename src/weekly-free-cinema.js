@@ -53,12 +53,19 @@ export function extractFreeProviders(payload) {
 function candidateScore(item, kind) {
   const genres = new Set((item.genre_ids || []).map(Number));
   const fit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4 : 0) +
-    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0);
+    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 1.25 : 0);
+  const text = String(item.title || "") + " " + String(item.originalTitle || "") + " " + String(item.overview || "");
+  const investigationFit = [
+    /\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\b|серийн(?:ый|ого)\s+убийц|маньяк|охот[аы]\s+на\s+преступник/iu,
+    /\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
+    /\b(investigation|detective|detectives|investigator|unsolved|forensic)\b|расследован|детектив|следств|нераскрыт/iu,
+    /\b(murder|homicide|serial)\b|убийств|убийц|расправ/iu
+  ].filter(pattern => pattern.test(text)).length * 1.1;
   const rating = Number(item.vote_average || 0);
   const votes = Number(item.vote_count || 0);
   const confidence = votes / (votes + 250);
   const supernatural = genres.has(14) || genres.has(878) || genres.has(10765);
-  return rating * (0.65 + confidence * 0.35) + fit - (supernatural ? 8 : 0) + (kind === "movie" ? 0.2 : 0);
+  return rating * (0.65 + confidence * 0.35) + fit + Math.min(4, investigationFit) - (supernatural ? 8 : 0) + (kind === "movie" ? 0.2 : 0);
 }
 
 async function discover(kind, apiKey) {
@@ -70,7 +77,7 @@ async function discover(kind, apiKey) {
     "vote_average.lte": "7.5",
     "vote_count.gte": "150",
     "include_adult": "false",
-    "with_genres": kind === "movie" ? "80|53|9648" : "80|9648|18",
+    "with_genres": kind === "movie" ? "80|53|9648|27" : "80|9648|18|27",
     "without_genres": kind === "movie" ? "14,878" : "10765",
     page: "1"
   });
@@ -130,9 +137,14 @@ export function buildWeeklyFreeCinemaMessage(items, now = new Date()) {
   const hasNew = items.some(item => item.isNewFree);
   const heading = "<b>🎬 " + (hasNew ? "Новые бесплатные поступления" : "Кино на выходные · бесплатно") + " · " + escapeHtml(date) + "</b>\nПодборка криминальных триллеров, детективов и расследований. Новые появления в бесплатных каталогах отмечены 🆕. Проверка: Германия и Россия. Платная подписка и аренда не считаются бесплатным доступом.\n";
   if (!items.length) return heading + "\nНа этой неделе TMDB не подтвердил подходящие бесплатные варианты в проверенных регионах. Не подменяю их платными фильмами.";
-  const blocks = items.slice(0, MAX_RESULTS).map(renderItem);
-  return (heading + "\n" + blocks.join("\n\n") +
-    "\n\nДоступность меняется по лицензиям — перед просмотром открой страницу платформы. Рейтинг указан по TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.").slice(0, 3900);
+  const disclaimer = "\n\nДоступность меняется по лицензиям — перед просмотром открой страницу платформы. Рейтинг указан по TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.";
+  let message = heading;
+  for (const block of items.slice(0, MAX_RESULTS).map(renderItem)) {
+    const next = message + "\n\n" + block;
+    if ((next + disclaimer).length > 3900) break;
+    message = next;
+  }
+  return message + disclaimer;
 }
 
 async function sendTelegram(botToken, chatId, text) {
