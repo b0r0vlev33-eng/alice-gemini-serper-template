@@ -1,1 +1,1 @@
-Run the approved production cutover using the tested migration branch. Deploy without Cron Triggers; keep Vercel schedules active until a separate schedule cutover.
+Retry the approved production cutover after the guarded workflow reports all missing credentials. No production changes occur until every check passes.
