@@ -208,9 +208,9 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
 
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
-    assert.doesNotMatch(sentMessage, /Тестовая новость дня/);
+    assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
     assert.doesNotMatch(sentMessage, /<tg-spoiler>/);
-    assert.match(sentPayload.reply_markup.inline_keyboard[0][0].text, /Подробнее/);
+    assert.match(sentPayload.reply_markup.inline_keyboard[0][0].text, /Подробнее 1/);
     assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
   } finally {
     globalThis.fetch = originalFetch;
@@ -252,7 +252,7 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости Ростова-на-Дону/);
-    assert.doesNotMatch(sentMessage, /В Ростове ночью убрали снег/);
+    assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);\n    assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);\n    assert.match(sentMessage, /<b>Важные новости России<\/b>/);\n    assert.doesNotMatch(sentMessage, /Краткий пересказ|Коммунальные службы Ростова работали/);
     assert.equal(sentPayload.reply_markup.inline_keyboard.length, 2);
     assert.equal(sentPayload.reply_markup.inline_keyboard[0][0].callback_data, "rn:0");
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
