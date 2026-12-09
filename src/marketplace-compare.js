@@ -1,0 +1,210 @@
+import { getJson, putJson } from "./d1-store.js";
+
+const SERPER_ENDPOINT = "https://google.serper.dev/search";
+const MAX_RESULTS = 5;
+
+function cleanText(value) {
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+function tokenize(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").match(/[\p{L}\p{N}]+/gu) || [];
+}
+function safeProductUrl(value, marketplace) {
+  try {
+    const url = new URL(String(value || ""));
+    const host = url.hostname.toLowerCase();
+    if (marketplace === "ozon") {
+      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\//i.test(url.pathname)) return "";
+      url.hostname = "www.ozon.ru";
+    } else {
+      if (!(host === "market.yandex.ru" || host.endsWith(".market.yandex.ru"))) return "";
+      if (!/^\/product--|^\/card\//i.test(url.pathname)) return "";
+      url.hostname = "market.yandex.ru";
+    }
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch { return ""; }
+}
+function extractPrices(text) {
+  const source = String(text || "");
+  const matches = [...source.matchAll(/(\d[\d\s\u00a0]{0,12})\s*(?:₽|руб(?:\.|лей)?)/gi)];
+  const values = matches.map(match => ({
+    value: Number(match[1].replace(/[\s\u00a0]/g, "")),
+    index: match.index || 0,
+    length: match[0].length
+  })).filter(item => Number.isFinite(item.value) && item.value > 0);
+  const cardTerms = /зел[её]н(?:ая|ую)\s+цен|по\s+(?:ozon\s+)?карт[еыу]|при\s+оплате\s+(?:ozon\s+)?карт|яндекс\s*пэй|yandex\s*pay|ozon\s*карт/i;
+  const cardPrice = values.find(item => {
+    const context = source.slice(Math.max(0, item.index - 65), Math.min(source.length, item.index + item.length + 65));
+    return cardTerms.test(context);
+  });
+  return { price: values[0]?.value || null, cardPrice: cardPrice?.value || null };
+}
+function relevance(query, title, snippet) {
+  const q = new Set(tokenize(query).filter(token => token.length > 1));
+  const titleTokens = new Set(tokenize(title));
+  const snippetTokens = new Set(tokenize(snippet));
+  let score = 0;
+  for (const token of q) {
+    if (titleTokens.has(token)) score += 4;
+    else if (snippetTokens.has(token)) score += 1;
+  }
+  return score;
+}
+export function parseMarketplaceResults(query, organic, marketplace) {
+  const products = new Map();
+  for (const item of Array.isArray(organic) ? organic : []) {
+    const link = safeProductUrl(item.link, marketplace);
+    const title = cleanText(item.title);
+    if (!link || !title) continue;
+    const snippet = cleanText(item.snippet);
+    const score = relevance(query, title, snippet);
+    if (score === 0) continue;
+    const prices = extractPrices(title + " " + snippet);
+    const candidate = {
+      marketplace, title, snippet, link, score,
+      price: prices.price,
+      cardPrice: prices.cardPrice,
+      rating: (title + " " + snippet).match(/(?:рейтинг\s*)?([0-5][,.]\d)\s*(?:из\s*5|\/\s*5|⭐)/i)?.[1]?.replace(",", ".") || ""
+    };
+    const previous = products.get(link);
+    if (!previous || candidate.score > previous.score || (!previous.price && candidate.price)) products.set(link, candidate);
+  }
+  return [...products.values()].sort((a, b) => b.score - a.score || (a.price || Infinity) - (b.price || Infinity)).slice(0, MAX_RESULTS);
+}
+export function extractCompareQuery(value) {
+  return String(value || "").trim()
+    .replace(/^\/(?:compare|сравнить)(?:@\w+)?\s*/i, "")
+    .replace(/^(?:сравни\s+(?:цены|товары|маркетплейсы)|где\s+дешевле|сравнить\s+цены|найди\s+самую\s+низкую\s+цену)\s*/iu, "")
+    .trim().slice(0, 180);
+}
+export function isMarketplaceCompareIntent(value) {
+  const text = String(value || "").trim();
+  return /^\/(?:compare|сравнить)(?:\s|$)/i.test(text) ||
+    /^(?:сравни\s+(?:цены|товары|маркетплейсы)|где\s+дешевле|сравнить\s+цены|найди\s+самую\s+низкую\s+цену)(?:[\s:,-]|$)/iu.test(text);
+}
+async function serperSearch(query, apiKey) {
+  const response = await fetch(SERPER_ENDPOINT, {
+    method: "POST",
+    headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 20 }),
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Search provider HTTP " + response.status);
+  return response.json();
+}
+function money(value) {
+  return value == null ? "" : new Intl.NumberFormat("ru-RU").format(value) + " ₽";
+}
+function formatMarketplace(item, name) {
+  const card = item.cardPrice ? "Цена с картой/акцией: " + money(item.cardPrice) : "Спеццена по карте не подтверждена в сниппете";
+  const regular = item.price ? "Цена в выдаче: " + money(item.price) : "Цена не извлечена";
+  return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
+    regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
+}
+export async function compareMarketplacePrices(query, env = {}) {
+  const cleanQuery = String(query || "").trim().slice(0, 180);
+  if (!cleanQuery) return "Что сравнить? Напиши точную модель или название товара. Например: «Sony WH-1000XM5» или «робот-пылесос Roborock Q8 Max».";
+  if (!env.SERPER_API_KEY) {
+    return "Для автоматического сравнения карточек Ozon и Яндекс Маркета пока нужен SERPER_API_KEY в Cloudflare Worker.\n" +
+      '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
+      '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
+  }
+  let ozonData, marketData;
+  try {
+    [ozonData, marketData] = await Promise.all([
+      serperSearch("site:ozon.ru/product " + cleanQuery + " цена Ozon Карта", env.SERPER_API_KEY),
+      serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY)
+    ]);
+  } catch (error) {
+    console.warn("Marketplace comparison unavailable:", error?.name || "Error");
+    return "Не удалось получить обе поисковые выдачи. Попробуй позже.\n" +
+      '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
+      '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
+  }
+  const ozon = parseMarketplaceResults(cleanQuery, ozonData?.organic, "ozon");
+  const market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
+  if (!ozon.length && !market.length) {
+    return "Не нашёл подтверждённых карточек товара на обеих площадках. Уточни модель или открой поиск: " +
+      '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
+      '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
+  }
+  const best = list => list.slice().sort((a, b) =>
+    (a.cardPrice || a.price || Infinity) - (b.cardPrice || b.price || Infinity)
+  )[0];
+  const ozonBest = best(ozon);
+  const marketBest = best(market);
+  const ozonFinal = ozonBest?.cardPrice || ozonBest?.price || null;
+  const marketFinal = marketBest?.cardPrice || marketBest?.price || null;
+  let conclusion = "Не удалось честно определить победителя: не хватает подтверждённых цен.";
+  if (ozonFinal != null && marketFinal != null) {
+    const delta = Math.abs(ozonFinal - marketFinal);
+    const winner = ozonFinal < marketFinal ? "Ozon" : marketFinal < ozonFinal ? "Яндекс Маркет" : "одинаковая цена";
+    conclusion = winner === "одинаковая цена"
+      ? "По найденным ценам паритет: " + money(ozonFinal) + "."
+      : "Предварительно выгоднее <b>" + winner + "</b> на " + money(delta) +
+        " (" + (Math.round(delta / Math.max(ozonFinal, marketFinal) * 1000) / 10).toLocaleString("ru-RU") + "%).";
+  }
+  const cardNote = "Цены по картам учитываются только когда поисковый фрагмент явно показывает специальную цену. Итог проверь в корзине: скидка может зависеть от региона, продавца, способа оплаты и аккаунта.";
+  const blocks = [];
+  if (ozonBest) blocks.push(formatMarketplace(ozonBest, "Ozon"));
+  if (marketBest) blocks.push(formatMarketplace(marketBest, "Яндекс Маркет"));
+  return "<b>Сравнение: " + escapeHtml(cleanQuery) + "</b>\n\n" + blocks.join("\n\n") +
+    "\n\n" + conclusion + "\n\n<i>" + cardNote + "</i>";
+}
+
+function extractPromo(value) {
+  const text = String(value || "").replace(/ё/g, "е");
+  if (!/(промокод|купон|код\s+(?:на|для)\s+скидк|скидк[аиу]|акци[яи])/i.test(text)) return null;
+  const patterns = [
+    /(?:промокод|купон|код\s+(?:на|для)\s+скидк[уыи])\s*[:№#-]?\s*["«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/iu,
+    /(?:код|code)\s*[:=]\s*["«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/iu
+  ];
+  let code = "";
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) { code = match[1].replace(/[.,;:!?»"']+$/, ""); break; }
+  }
+  if (!code || /^(СКИДКА|ПРОМОКОД|КУПОН|АКЦИЯ|БЕСПЛАТНО|WELCOME)$/i.test(code)) return null;
+  const expiry = text.match(/(?:до|действует\s+до|истекает\s+до)\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})/i);
+  const merchant = /ozon|озон/i.test(text) ? "Ozon" : /яндекс\s*маркет|market\.yandex/i.test(text) ? "Яндекс Маркет" : "";
+  return {
+    code,
+    merchant,
+    description: text.replace(/\s+/g, " ").trim().slice(0, 500),
+    expiresAt: expiry ? new Date(Number(expiry[3]), Number(expiry[2]) - 1, Number(expiry[1]), 23, 59, 59).getTime() : null,
+    savedAt: Date.now()
+  };
+}
+export async function saveCouponMessage(db, chatId, text) {
+  if (!db) return { saved: false, reason: "storage" };
+  const coupon = extractPromo(text);
+  if (!coupon) return { saved: false, reason: "not_coupon" };
+  const key = "market-coupons/chat-" + String(chatId) + ".json";
+  const state = await getJson(db, key, { items: [] });
+  const items = Array.isArray(state?.items) ? state.items : [];
+  const normalized = coupon.code.toUpperCase();
+  const next = [coupon, ...items.filter(item => String(item.code).toUpperCase() !== normalized)].slice(0, 100);
+  await putJson(db, key, { items: next });
+  return { saved: true, coupon };
+}
+export async function listSavedCoupons(db, chatId) {
+  if (!db) return [];
+  const state = await getJson(db, "market-coupons/chat-" + String(chatId) + ".json", { items: [] });
+  const now = Date.now();
+  return (Array.isArray(state?.items) ? state.items : []).filter(item => !item.expiresAt || item.expiresAt >= now);
+}
+export function renderSavedCoupons(items) {
+  if (!items.length) return "Пока нет сохранённых купонов. Перешли мне сообщение из бота со скидкой или промокодом — сохраню его здесь.";
+  return "<b>Сохранённые купоны</b>\n\n" + items.slice(0, 20).map(item =>
+    "• <b>" + escapeHtml(item.code) + "</b>" + (item.merchant ? " · " + escapeHtml(item.merchant) : "") +
+    (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : " · срок не указан") +
+    "\n" + escapeHtml(item.description)
+  ).join("\n\n");
+}
