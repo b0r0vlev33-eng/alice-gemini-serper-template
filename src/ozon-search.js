@@ -124,7 +124,7 @@ export function isOzonShoppingIntent(value) {
 export function extractOzonQuery(value) {
   return String(value || "").trim()
     .replace(/^\/ozon(?:@\w+)?\s*/i, "")
-    .replace(/^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:товар\s+)?(?:на\s+)?озон(?:е)?\s*/iu, "")
+    .replace(/^(?:найти|найди|подбери|поиск|сравни)\s+(?:мне\s+)?(?:товар\s+)?(?:на\s+)?(?:озон(?:е)?|ozon)\s*/iu, "")
     .replace(/^ozon\s*:\s*/i, "")
     .replace(/^озон\s*:\s*/iu, "")
     .trim().slice(0, 180);
