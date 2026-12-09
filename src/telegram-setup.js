@@ -17,6 +17,8 @@ export const TELEGRAM_BOT_COMMANDS = [
   { command: "spotify_connect", description: "Подключить Spotify" },
   { command: "music_profile", description: "Мой музыкальный профиль" },
   { command: "music_recommend", description: "Персональная музыка" },
+  { command: "music_ru", description: "Русская тяжёлая музыка" },
+  { command: "music_foreign", description: "Зарубежная тяжёлая музыка" },
   { command: "similar", description: "Найти похожую музыку" },
   { command: "genre", description: "Подборка по жанру" },
   { command: "expand", description: "Расширить поиск смежными жанрами" },
