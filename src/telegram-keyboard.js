@@ -5,7 +5,7 @@ export const TELEGRAM_REPLY_KEYBOARD = {
     [{ text: "Кино сегодня" }, { text: "Рок афиша Ростов" }, { text: "Топ 10" }],
     [{ text: "Новости Ростова" }, { text: "Всё" }, { text: "Персональные рекомендации" }],
     [{ text: "Мой музыкальный профиль" }, { text: "Подключить Spotify" }, { text: "Включи музыку" }],
-    [{ text: "Найти на Ozon" }, { text: "Сравнить цены" }, { text: "Мои купоны" }]
+    [{ text: "Товары" }, { text: "Сравнить цены" }, { text: "Мои купоны" }]
   ],
   is_persistent: true,
   resize_keyboard: true,
