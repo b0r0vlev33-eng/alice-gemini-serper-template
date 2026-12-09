@@ -397,7 +397,7 @@ test("Spotify recommendations retain feedback buttons and commit history only af
 });
 
 
-test("Telegram /help gives a short, grouped guide and the compact keyboard", async () => {
+test("Telegram /help gives a short, grouped guide and removes the bulky reply keyboard", async () => {
   const originalFetch = globalThis.fetch;
   let sentPayload;
   globalThis.fetch = async (_url, options = {}) => {
@@ -419,7 +419,7 @@ test("Telegram /help gives a short, grouped guide and the compact keyboard", asy
     assert.match(sentPayload.text, /Spotify/);
     assert.match(sentPayload.text, /Покупки/);
     assert.match(sentPayload.text, /Ещё фильмы/);
-    assert.equal(sentPayload.reply_markup.keyboard.length, 6);
+    assert.deepEqual(sentPayload.reply_markup, { remove_keyboard: true });
   } finally {
     globalThis.fetch = originalFetch;
   }
