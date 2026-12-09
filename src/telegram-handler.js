@@ -142,9 +142,10 @@ function normalizeTitle(value) {
 async function loadRecommendationState(chatId, db) {
   const pathname = "recommendations/chat-" + String(chatId) + ".json";
   const parsed = await getJson(db, pathname, null);
-  if (!parsed) return { recentIds: ["712745", "5121669"], watchedKeys: [], dislikedKeys: [], recommendationMeta: {} };
+  if (!parsed) return { recentIds: ["712745", "5121669"], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {} };
   return {
     recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String) : [],
+    recentTitleKeys: Array.isArray(parsed.recentTitleKeys) ? parsed.recentTitleKeys.map(String) : [],
     watchedKeys: Array.isArray(parsed.watchedKeys) ? parsed.watchedKeys.map(String) : [],
     dislikedKeys: Array.isArray(parsed.dislikedKeys) ? parsed.dislikedKeys.map(String) : [],
     recommendationMeta: parsed.recommendationMeta && typeof parsed.recommendationMeta === "object" ? parsed.recommendationMeta : {}
@@ -175,6 +176,7 @@ async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
   if (vote === "watched") state.watchedKeys = [...new Set([...(state.watchedKeys || []), ...keys])];
   else state.dislikedKeys = [...new Set([...(state.dislikedKeys || []), ...keys])];
   state.recentIds = [...new Set([...(state.recentIds || []), recommendationId])];
+  state.recentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...keys])];
   state.updatedAt = new Date().toISOString();
   await putJson(db, pathname, state);
   return {
@@ -307,10 +309,13 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
   const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
   const recent = new Set(state.recentIds);
+  const recentTitleKeys = new Set(state.recentTitleKeys || []);
+  const isAlreadyRecommended = item => recent.has(recommendationKey(item)) ||
+    recommendationTitleKeys(item).some(key => recentTitleKeys.has(key));
   const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
   const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
-  const staticFilms = staticUnseen.filter(item => item.type === "film" && !recent.has(recommendationKey(item))).length;
-  const staticSeries = staticUnseen.filter(item => item.type === "series" && !recent.has(recommendationKey(item))).length;
+  const staticFilms = staticUnseen.filter(item => item.type === "film" && !isAlreadyRecommended(item)).length;
+  const staticSeries = staticUnseen.filter(item => item.type === "series" && !isAlreadyRecommended(item)).length;
 
   let catalogue = staticUnseen;
   if (env.TMDB_API_KEY && (staticFilms < requestedFilmCount || staticSeries < requestedSeriesCount)) {
@@ -328,7 +333,7 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
     .map(item => [recommendationKey(item), item])).values()];
   const pick = (type, count) => uniqueCatalogue
-    .filter(item => item.type === type && !recent.has(recommendationKey(item)))
+    .filter(item => item.type === type && !isAlreadyRecommended(item))
     .slice(0, count);
 
   let items;
@@ -340,17 +345,18 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     items = [...films, ...series];
     if (items.length < 5) {
       const selected = new Set(items.map(recommendationKey));
-      const fill = uniqueCatalogue.filter(item => !recent.has(recommendationKey(item)) && !selected.has(recommendationKey(item)));
+      const fill = uniqueCatalogue.filter(item => !isAlreadyRecommended(item) && !selected.has(recommendationKey(item)));
       items.push(...fill.slice(0, 5 - items.length));
     }
   }
 
-  const remaining = uniqueCatalogue.filter(item => !recent.has(recommendationKey(item)));
+  const remaining = uniqueCatalogue.filter(item => !isAlreadyRecommended(item));
   if (!items.length) return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
   // Do not consume recommendations until Telegram confirms delivery.
   // Keep the full history: truncating it would eventually allow old repeats.
   const nextRecent = [...new Set([...state.recentIds, ...items.map(recommendationKey)])];
   const nextRecentSet = new Set(nextRecent);
+  const nextRecentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...items.flatMap(recommendationTitleKeys)])];
   const nextRecommendationMeta = { ...(state.recommendationMeta || {}) };
   for (const item of items) {
     nextRecommendationMeta[recommendationKey(item)] = { title: item.title, originalTitle: item.originalTitle, year: item.year };
@@ -358,11 +364,12 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   return {
     items,
     nextRecentIds: nextRecent,
+    nextRecentTitleKeys,
     nextRecommendationMeta,
     watchedKeys: state.watchedKeys || [],
     dislikedKeys: state.dislikedKeys || [],
     unseenCount: uniqueCatalogue.length,
-    remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item))).length
+    remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
 }
 
@@ -411,6 +418,7 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     },
     afterSend: () => saveRecommendationState(chatId, {
       recentIds: result.nextRecentIds,
+      recentTitleKeys: result.nextRecentTitleKeys,
       watchedKeys: result.watchedKeys,
       dislikedKeys: result.dislikedKeys,
       recommendationMeta: result.nextRecommendationMeta,
