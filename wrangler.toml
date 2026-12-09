@@ -17,5 +17,6 @@ APP_TIME_ZONE = "Europe/Moscow"
 PUBLIC_BASE_URL = "https://personal-assistant.b0r0vlev33.workers.dev"
 
 [triggers]
-# UTC schedules; finalize after checking the current Vercel schedules.
+# Daily music radar at 07:00 MSK; Friday digests at 19:00 MSK.
+# The Friday trigger sends both the metal-release and free-cinema digests.
 crons = ["0 4 * * *", "0 16 * * 5"]
