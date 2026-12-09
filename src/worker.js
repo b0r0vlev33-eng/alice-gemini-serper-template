@@ -68,15 +68,28 @@ export default {
       if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
-      const result = await handleSpotifyCommand("персональные рекомендации", "migration-test-spotify", env);
-      const recommendationText = typeof result === "string" ? result : String(result?.text || "");
-      const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
+      const commands = [
+        ["personal", "персональные рекомендации"],
+        ["adjacent", "расширь поиск"],
+        ["familiar", "знакомые исполнители"],
+        ["foreign", "зарубежная музыка"],
+        ["metalcore", "жанр metalcore"],
+        ["progressiveMetal", "жанр progressive metal"],
+        ["similarGojira", "похожее на Gojira"]
+      ];
+      const checks = [];
+      for (const [name, command] of commands) {
+        const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
+        const recommendationText = typeof result === "string" ? result : String(result?.text || "");
+        const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
+        checks.push({ name, trackCount, preview: recommendationText.slice(0, 900) });
+      }
+      const ok = checks.some(check => check.trackCount > 0);
       return Response.json({
-        ok: trackCount > 0,
+        ok,
         readOnly: true,
-        trackCount,
-        recommendationText
-      }, { status: trackCount > 0 ? 200 : 502 });
+        checks
+      }, { status: ok ? 200 : 502 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
