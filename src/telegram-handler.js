@@ -81,9 +81,9 @@ function renderNewsDetails(items, expanded = new Set()) {
   return items.map((item, index) => {
     const snippet = escapeHtml(String(item.snippet || "Дополнительная информация пока отсутствует.").slice(0, 210));
     const source = escapeHtml(item.source || "Источник");
-    const link = /^https?:\\/\\//i.test(String(item.link || "")) ? String(item.link) : "";
+    const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
     return (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>" +
-      (expanded.has(index) ? "\n" + snippet + "\n" + source + (link ? '\\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "") : "");
+      (expanded.has(index) ? "\n" + snippet + "\n" + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "") : "");
   }).join("\n\n");
 }
 function newsDetailsKeyboard(items, expanded = new Set()) {
