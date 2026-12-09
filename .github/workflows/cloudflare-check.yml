@@ -142,6 +142,20 @@ jobs:
             (.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") and
             (.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true)'
 
+      - name: Generate a real Spotify recommendation in isolated test mode
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped Spotify recommendation test: TEST_CRON_SECRET is not configured."
+            exit 0
+          fi
+          response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test)"
+          echo "$response" | jq '{ok, readOnly, trackCount, recommendationText}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .trackCount >= 1 and (.recommendationText | type == "string" and length > 80)'
+
       - name: Test D1 JSON storage read/write/delete
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
 
