@@ -1,7 +1,7 @@
 import { fetchDigestCategory } from "../api/_rss.js";
 
 const RSS_TIMEOUT_MS = 2600;
-const TELEGRAM_TIMEOUT_MS = 3500;
+const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_RESULTS = 7;
 
 function escapeHtml(value) {
