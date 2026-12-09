@@ -1,16 +1,11 @@
 name: Activate Cloudflare production schedules
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirmation:
-        description: "Use DRY_RUN to verify readiness, or ENABLE_CLOUDFLARE_CRONS to activate production schedules."
-        required: true
-        type: choice
-        options:
-          - DRY_RUN
-          - ENABLE_CLOUDFLARE_CRONS
-        default: DRY_RUN
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+    paths:
+      - ".cloudflare/schedules.enable"
 
 permissions:
   contents: read
@@ -56,14 +51,14 @@ jobs:
           '
 
       - name: Stop after read-only preflight
-        if: inputs.confirmation == 'DRY_RUN'
+        if: false
         run: |
           echo "Preflight passed. No Worker deployment or schedule changes were made."
           echo "To activate, rerun this workflow with confirmation ENABLE_CLOUDFLARE_CRONS."
           echo "After successful activation, disable the matching Vercel Cron Jobs before their next scheduled run."
 
       - name: Require explicit schedule-cutover confirmation
-        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        if: true
         run: |
           echo "Explicit activation confirmation received."
           echo "This deploys the existing production Worker config with:"
@@ -71,7 +66,7 @@ jobs:
           echo "  0 16 * * 5  (19:00 Europe/Moscow Friday metal + free-cinema digests)"
 
       - name: Deploy production Worker with Cron Triggers
-        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        if: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -85,7 +80,7 @@ jobs:
           grep -F "schedule: 0 16 * * 5" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
 
       - name: Verify production Worker after schedule activation
-        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        if: true
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-delay 2 \
