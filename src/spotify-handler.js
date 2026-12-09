@@ -601,6 +601,36 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (picks.length >= 8) break;
   }
 
+  // Spotify's genre field and artist-qualified search can be sparse or
+  // inconsistent for some accounts/markets. If the personalized first pass
+  // yields nothing, retry with plain catalog terms while keeping every
+  // listening-history, feedback, language and one-artist-per-list safeguards.
+  if (!picks.length && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+    const fallbackTerms = [...new Set([
+      ...searchGenres,
+      "metalcore", "progressive metal", "groove metal", "deathcore",
+      "djent", "post-hardcore", "alternative metal", "nu metal"
+    ])].slice(0, 10);
+    const fallbackBatches = await Promise.all(fallbackTerms.map(term =>
+      searchSpotifyTracks(accessToken, term, 50).catch(() => [])
+    ));
+    const fallbackRanked = uniqueTracks(fallbackBatches.flat())
+      .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
+        scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
+    for (const track of fallbackRanked) {
+      if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
+      if (excluded.has(track.id) || previouslySuggested.has(track.id) ||
+          previouslySuggestedKeys.has(recommendationTrackKey(track)) ||
+          dislikedTrackIds.has(String(track.id))) continue;
+      const artistKeys = (track.artists || []).map(a => String(a.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean);
+      if (!artistKeys.length || artistKeys.some(name =>
+        dislikedArtistNames.has(name) || familiarArtists.has(name) || usedArtistNames.has(name))) continue;
+      for (const name of artistKeys) usedArtistNames.add(name);
+      picks.push(track);
+      if (picks.length >= 8) break;
+    }
+  }
+
   let nextState = state;
   if (picks.length) {
     // Preserve the full history and commit it only after Telegram confirms delivery.
