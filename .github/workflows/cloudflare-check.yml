@@ -176,6 +176,7 @@ jobs:
           fi
           echo "$response" | jq -e '.ok == true and .readOnly == true and
             (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
+            (.checks.gemini.status == "ok") and
             (.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") and
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
             (.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") and
@@ -236,7 +237,7 @@ jobs:
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
           echo "Alice webhook response:"
           echo "$response" | jq .
-          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
+          echo "$response" | jq -e '.response.text | type == "string" and contains("ГОТОВО") and length <= 120'
 
       - name: Verify scheduled digest routes stay protected
         run: |
