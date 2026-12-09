@@ -604,7 +604,7 @@ export function isRussianLanguageTrack(track) {
   return hasCyrillic || knownRussianAct;
 }
 
-function hasUsableMusicProfile(profile) {
+export function hasUsableMusicProfile(profile) {
   return Boolean(profile && (
     (profile.artists || []).length || (profile.tracks || []).length ||
     (profile.recent || []).length || (profile.saved || []).length ||
@@ -612,7 +612,7 @@ function hasUsableMusicProfile(profile) {
   ));
 }
 
-function mergeMusicProfiles(live, cached) {
+export function mergeMusicProfiles(live, cached) {
   if (!hasUsableMusicProfile(live)) return cached || live;
   const merge = (a, b, key) => {
     const seen = new Set();
