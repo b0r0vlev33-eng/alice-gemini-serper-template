@@ -97,7 +97,8 @@ export default {
           spotifyOAuth: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REDIRECT_URI"),
           spotifyApi: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REFRESH_TOKEN"),
           cronSecret: configured("CRON_SECRET"),
-          scheduledDigests: configured("CRON_SECRET") && configured("TELEGRAM_BOT_TOKEN") && hasTelegramChat
+          migrationTestMode: env.MIGRATION_TEST_MODE === "true",
+          scheduledDigests: env.MIGRATION_TEST_MODE !== "true" && configured("CRON_SECRET") && configured("TELEGRAM_BOT_TOKEN") && hasTelegramChat
         }
       });
     }
