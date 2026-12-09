@@ -85,7 +85,7 @@ Never commit secret values, put them in issue comments, or send them in chat. Th
 
 ## Integration readiness diagnostics
 
-After deploying the isolated Worker, open `/health/integrations` to see boolean readiness flags for Telegram webhook delivery, scheduled Telegram digests, Gemini, Ozon/Serper, TMDB cinema, Spotify OAuth, Spotify API access, and the CRON secret. The endpoint never returns credential values. A configured flag confirms only that a value exists; it does not prove that the external provider accepts it.
+After deploying the isolated Worker, open `/health/integrations` to see boolean readiness flags for Telegram webhook delivery, scheduled Telegram digests, Gemini, Ozon/Serper, TMDB cinema, Spotify OAuth, Spotify API access, and the CRON secret. The endpoint never returns credential values. A configured flag confirms only that a value exists; it does not prove that the external provider accepts it. The protected `POST /api/integration-smoke-test` endpoint checks Telegram bot validity, Serper/Ozon search access, and TMDB API access. Spotify is reported as configured but deliberately not refreshed during diagnostics, because a token refresh may rotate the refresh token.
 
 Dynamic film and series recommendations attempt a best-effort Kinopoisk card/rating lookup through the same `SERPER_API_KEY` used for Ozon. Results are cached in D1 for 30 days. When a reliable Kinopoisk match or rating is unavailable, the bot keeps the TMDB card/rating rather than inventing a Kinopoisk value.
 
