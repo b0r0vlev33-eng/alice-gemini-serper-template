@@ -149,6 +149,13 @@ export async function syncPublicCouponSources(db, now = Date.now()) {
     scannedSources: results.filter(item => item.status === "ok").length,
     couponsFound: results.reduce((sum, item) => sum + item.couponsFound, 0),
     couponsSaved: items.length,
-    sources: results
+    sources: results,
+    sampleCoupons: items.slice(0, 10).map(item => ({
+      code: item.code,
+      merchant: item.merchant,
+      source: item.source,
+      sourceUrl: item.sourceUrl,
+      expiresAt: item.expiresAt
+    }))
   };
 }
