@@ -142,6 +142,9 @@ jobs:
             (.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") and
             (.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true)'
 
+      - name: Allow Spotify rate-limit window to clear
+        run: sleep 35
+
       - name: Generate a real Spotify recommendation in isolated test mode
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
