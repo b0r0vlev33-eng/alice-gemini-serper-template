@@ -76,6 +76,21 @@ test("integration readiness rejects non-GET methods", async () => {
   assert.equal(response.status, 405);
 });
 
+test("integration readiness does not mark scheduled digests active in migration test mode", async () => {
+  const response = await worker.fetch(new Request("https://worker.test/health/integrations"), {
+    DB: fakeD1(),
+    MIGRATION_TEST_MODE: "true",
+    TELEGRAM_BOT_TOKEN: "telegram-token",
+    TELEGRAM_CHAT_ID: "123",
+    CRON_SECRET: "cron-secret"
+  });
+  const body = await response.json();
+  assert.equal(body.integrations.telegramWebhook, true);
+  assert.equal(body.integrations.telegramDigest, true);
+  assert.equal(body.integrations.migrationTestMode, true);
+  assert.equal(body.integrations.scheduledDigests, false);
+});
+
 test("health endpoint confirms a working D1 binding", async () => {
   const response = await worker.fetch(new Request("https://worker.test/health"), { DB: fakeD1() });
   assert.equal(response.status, 200);
