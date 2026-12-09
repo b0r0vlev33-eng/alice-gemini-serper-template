@@ -9,7 +9,7 @@ import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 
 const TIME_ZONE = "Europe/Moscow";
-const RSS_TIMEOUT_MS = 4200;
+const RSS_TIMEOUT_MS = 8500;
 const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_ITEMS = 10;
 
@@ -48,14 +48,15 @@ function onlyToday(items) {
   return items.filter(item => item.date && localDateKey(new Date(item.date)) === key).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 }
 function renderItems(items, limit = MAX_ITEMS) {
-  if (!items.length) return "За сегодня в подключённых открытых источниках пока нет подтверждённых публикаций.";
+  if (!items.length) return "В подключённых источниках пока нет подтверждённых публикаций за последние 48 часов.";
   return items.slice(0, limit).map((item, index) => {
     const title = escapeHtml(item.title || "Без заголовка");
     const snippet = escapeHtml(String(item.snippet || "").slice(0, 210));
     const source = escapeHtml(item.source || "Источник");
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
     const time = item.date ? new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(item.date)) : "";
-    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time : "") + "\n" + source + "\n" + snippet + "\n" + (link ? '<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
+    const fallbackDate = item.recentFallback && item.date ? " · " + new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "short" }).format(new Date(item.date)) : "";
+    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time + fallbackDate : "") + "\n" + source + "\n" + snippet + "\n" + (link ? '<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
   }).join("\n\n");
 }
 function section(title, items, limit = MAX_ITEMS) {
@@ -131,8 +132,14 @@ async function recordMusicFeedback(chatId, trackId, vote, db) {
   return { ok: true, message: vote === "like" ? "Учту: такие рекомендации тебе нравятся 👍" : "Понял. Буду реже предлагать похожее 👎" };
 }
 async function loadToday(category, limit = 80) {
-  const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 48, maxFutureHours: 2, limit });
-  return onlyToday(items);
+  const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 72, maxFutureHours: 2, limit });
+  const today = onlyToday(items);
+  if (today.length) return today;
+  const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+  return items
+    .filter(item => Date.parse(item.date) >= cutoff && Date.parse(item.date) <= Date.now() + 2 * 60 * 60 * 1000)
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .map(item => ({ ...item, recentFallback: true }));
 }
 function normalizeTitle(value) {
   return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
@@ -664,7 +671,7 @@ async function handler(req, res, env = {}) {
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
     await sendTelegram(botToken, chatId,
-      "<b>Привет! Я твой персональный помощник.</b>\nВыбери кнопку снизу или просто напиши, что нужно.\n\n<b>Кино</b>\n«Что посмотреть?» — 4 фильма и 1 сериал без просмотренных повторов.\n«Фильм на вечер» / «Посоветуй сериал» — подборки по 5 вариантов.\n«Ещё фильмы» / «Ещё сериалы» — следующая подборка без повторов. Под каждым вариантом можно нажать «Уже смотрел» или «Не интересно».\n\n<b>Музыка</b>\n«Русская музыка» и «Зарубежная музыка» — отдельные подборки новых треков.\n«Музыка сегодня» — новости тяжёлой музыки.\n«Персональные рекомендации» — новые треки по твоему вкусу; «Ещё» — следующая подборка без повторов.\n«Похожее на Gojira» или «Жанр progressive metal» — точечный поиск.\n«Мой музыкальный профиль» — анализ вкуса. Можно отправлять аудиотреки, чтобы бот сохранил их для музыкального радара.\n\n<b>Spotify</b>\n«Подключить Spotify», «Включи музыку», «Включи Gojira», «Пауза», «Следующий трек», «Что играет сейчас», «Громче», «Тише».\n\n<b>Новости и события</b>\n«Кино сегодня», «Рок афиша Ростов», «Топ 10», «Новости Ростова», «Всё».\n\n<b>Покупки</b>\n«Найти на Ozon», «Товары», «Сравнить цены», «Мои купоны». Можно написать название товара, бюджет и характеристики обычным сообщением. Перешли промокод — сохраню его.\n\nЕжедневный музыкальный радар — около 07:00 МСК. Обзор тяжёлой музыки — по пятницам.\nПолный список команд доступен в меню Telegram.");
+      "<b>Привет! Я твой персональный помощник.</b>\nВсе команды находятся в одной кнопке «Команды» рядом с полем ввода. Открой её, чтобы выбрать нужный раздел. Можно также просто написать запрос сообщением.\n\n<b>Кино</b>\n«Что посмотреть?» — 4 фильма и 1 сериал без просмотренных повторов.\n«Фильм на вечер» / «Посоветуй сериал» — подборки по 5 вариантов.\n«Ещё фильмы» / «Ещё сериалы» — следующая подборка без повторов. Под каждым вариантом можно нажать «Уже смотрел» или «Не интересно».\n\n<b>Музыка</b>\n«Русская музыка» и «Зарубежная музыка» — отдельные подборки новых треков.\n«Музыка сегодня» — новости тяжёлой музыки.\n«Персональные рекомендации» — новые треки по твоему вкусу; «Ещё» — следующая подборка без повторов.\n«Похожее на Gojira» или «Жанр progressive metal» — точечный поиск.\n«Мой музыкальный профиль» — анализ вкуса. Можно отправлять аудиотреки, чтобы бот сохранил их для музыкального радара.\n\n<b>Spotify</b>\n«Подключить Spotify», «Включи музыку», «Включи Gojira», «Пауза», «Следующий трек», «Что играет сейчас», «Громче», «Тише».\n\n<b>Новости и события</b>\n«Кино сегодня», «Рок афиша Ростов», «Топ 10», «Новости Ростова», «Всё».\n\n<b>Покупки</b>\n«Найти на Ozon», «Товары», «Сравнить цены», «Мои купоны». Можно написать название товара, бюджет и характеристики обычным сообщением. Перешли промокод — сохраню его.\n\nЕжедневный музыкальный радар — около 07:00 МСК. Обзор тяжёлой музыки — по пятницам.\nПолный список команд доступен в меню Telegram.");
     return res.status(200).json({ ok: true });
   }
 
