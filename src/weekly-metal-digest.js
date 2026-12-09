@@ -1,4 +1,5 @@
 import { fetchDigestCategory } from "../api/_rss.js";
+import { resolveTelegramChatId } from "./telegram-destination.js";
 
 const RSS_TIMEOUT_MS = 2600;
 const TELEGRAM_TIMEOUT_MS = 8000;
@@ -74,7 +75,7 @@ async function handler(req, res, env = {}) {
   }
 
   const botToken = env.TELEGRAM_BOT_TOKEN;
-  const chatId = env.TELEGRAM_CHAT_ID;
+  const chatId = await resolveTelegramChatId(env);
   if (!botToken || !chatId) {
     return res.status(503).json({
       ok: false,
