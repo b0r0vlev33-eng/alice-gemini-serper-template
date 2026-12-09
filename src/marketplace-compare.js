@@ -127,11 +127,12 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY)
     ]);
   } catch (error) {
-    console.warn("Marketplace comparison unavailable:", error?.name || "Error");
-    return "Не удалось получить обе поисковые выдачи. Попробуй позже.\n" +
+    const status = String(error?.message || "").match(/HTTP (\d{3})/)?.[1];
+    const reason = status ? "HTTP " + status : error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
+    console.warn("Marketplace comparison unavailable:", reason);
+    return "Не удалось получить обе поисковые выдачи (" + reason + "). Попробуй позже.\\n" +
       '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
       '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
-  }
   let ozon = parseMarketplaceResults(cleanQuery, ozonData?.organic, "ozon");
   let market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
   // A narrow site: query can miss product pages that Google indexes under alternate paths.
