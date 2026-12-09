@@ -11,6 +11,7 @@ import { handleOzonEmail } from "./ozon-email.js";
 import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
 import { syncPublicCouponSources } from "./public-coupon-sources.js";
+import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -115,6 +116,29 @@ export default {
       }
       const result = await syncPublicCouponSources(env.DB);
       return Response.json({ readOnly: false, ...result }, { status: 200 });
+    }
+
+    if (url.pathname === "/_internal/marketplace-compare-check") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false }, { status: 401 });
+      }
+      let payload = {};
+      try { payload = await request.json(); } catch {}
+      const query = String(payload.query || "Sony WH-1000XM5").trim().slice(0, 120);
+      const coupons = await listSavedCoupons(env.DB, "migration-marketplace-check");
+      const comparison = await compareMarketplacePrices(query, env, coupons);
+      const configured = Boolean(env.SERPER_API_KEY);
+      return Response.json({
+        ok: configured,
+        configured,
+        query,
+        savedCouponsAvailable: coupons.length,
+        ozonCardFound: /<a href="https?:\\/\\/(?:www\\.)?ozon\\.ru\\/product\\//i.test(comparison),
+        yandexCardFound: /<a href="https?:\\/\\/market\\.yandex\\.ru\\/(?:product--|card\\/)/i.test(comparison),
+        comparison: String(comparison).slice(0, 3500)
+      }, { status: configured ? 200 : 503 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
