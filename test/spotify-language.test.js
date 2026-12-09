@@ -61,3 +61,57 @@ test("Deezer fallback fills missing album year and artist genre from the catalog
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Spotify profile snapshot remains usable when live Spotify data is unavailable", async () => {
+  const { mergeMusicProfiles, hasUsableMusicProfile } = await import("../src/spotify-handler.js");
+  const cached = {
+    artists: [{ id: "a1", name: "AMATORY" }],
+    tracks: [{ id: "t1", name: "Юность", artists: [{ name: "AMATORY" }] }],
+    recent: [{ id: "t2", name: "Амнезия", artists: [{ name: "AMATORY" }] }],
+    saved: [{ id: "t3", name: "Крылья", artists: [{ name: "Stigmata" }] }],
+    libraryArtists: [{ id: "a2", name: "Trivium" }],
+    genres: ["metalcore", "deathcore"],
+    primaryGenres: ["metalcore"],
+    broadGenres: ["metal"],
+    topTracksAvailable: true
+  };
+  const unavailable = { artists: [], tracks: [], recent: [], saved: [], libraryArtists: [], genres: [], primaryGenres: [], broadGenres: [] };
+  assert.equal(hasUsableMusicProfile(unavailable), false);
+  const restored = mergeMusicProfiles(unavailable, cached);
+  assert.deepEqual(restored.artists.map(item => item.name), ["AMATORY"]);
+  assert.deepEqual(restored.tracks.map(item => item.name), ["Юность"]);
+  assert.deepEqual(restored.recent.map(item => item.name), ["Амнезия"]);
+  assert.deepEqual(restored.saved.map(item => item.name), ["Крылья"]);
+  assert.deepEqual(restored.libraryArtists.map(item => item.name), ["Trivium"]);
+  assert.deepEqual(restored.primaryGenres, ["metalcore"]);
+  assert.equal(restored.topTracksAvailable, true);
+});
+
+test("fresh Spotify profile data is merged with the saved snapshot without losing prior tracks", async () => {
+  const { mergeMusicProfiles } = await import("../src/spotify-handler.js");
+  const cached = {
+    artists: [{ id: "a1", name: "AMATORY" }],
+    tracks: [{ id: "old", name: "Old Track" }],
+    recent: [{ id: "recent-old", name: "Old Recent" }],
+    saved: [],
+    libraryArtists: [{ id: "a2", name: "Trivium" }],
+    genres: ["metalcore"]
+  };
+  const live = {
+    artists: [{ id: "a3", name: "Gojira" }],
+    tracks: [{ id: "new", name: "New Track" }],
+    recent: [{ id: "recent-new", name: "New Recent" }],
+    saved: [],
+    libraryArtists: [],
+    genres: ["progressive metal"],
+    primaryGenres: ["progressive metal"],
+    broadGenres: [],
+    topTracksAvailable: true
+  };
+  const merged = mergeMusicProfiles(live, cached);
+  assert.deepEqual(merged.artists.map(item => item.name), ["Gojira", "AMATORY"]);
+  assert.deepEqual(merged.tracks.map(item => item.name), ["New Track", "Old Track"]);
+  assert.deepEqual(merged.recent.map(item => item.name), ["New Recent", "Old Recent"]);
+  assert.deepEqual(merged.libraryArtists.map(item => item.name), ["Trivium"]);
+  assert.deepEqual(merged.genres, ["progressive metal", "metalcore"]);
+});
