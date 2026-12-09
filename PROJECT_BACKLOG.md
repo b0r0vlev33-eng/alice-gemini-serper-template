@@ -90,7 +90,7 @@ Additional music discovery modes:
 - [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the localized and original title from future batches.
 - [x] Film repeat history now tracks title + year as well as catalogue IDs, preventing duplicate recommendations when the same title appears in both the static and TMDB catalogues.
 - [x] /help now lists the slash commands and their purpose.
-- [ ] Create/use a separate test bot and verify the complete dialogue, inline feedback, and no-repeat behaviour across personalized, similar-artist, and genre modes.
+- [ ] Create a separate test bot and verify the complete dialogue, inline feedback, and no-repeat behaviour across personalized, similar-artist, and genre modes. The legacy GitHub secret `TEST_TELEGRAM_BOT_TOKEN` is the live production bot credential; the isolated test Worker must use only `ISOLATED_TEST_TELEGRAM_BOT_TOKEN` and `ISOLATED_TEST_TELEGRAM_CHAT_ID`.
 - [x] Production Telegram webhook was switched to the Cloudflare Worker after explicit approval; Telegram webhook verification passed. Do not overwrite the live bot during test work.
 
 ## E. Film and series recommendations
@@ -171,10 +171,13 @@ Additional music discovery modes:
 - [x] Production cutover completed after explicit approval: Telegram webhook now targets Cloudflare; production Worker health, D1, Telegram, Alice, Spotify, Ozon, and cinema provider checks passed.
 - [x] Cloudflare production Cron Triggers are active: daily `0 4 * * *` (07:00 MSK) and Friday `0 16 * * 5` (19:00 MSK).
 - [x] Vercel `vercel.json` no longer defines Cron Jobs, and the user confirmed disabling Vercel Cron Jobs in project settings.
-- [x] Migration branch CI passes 123/123 tests. Main-branch test workflow was fixed to install dependencies; its follow-up run passed.
-- [ ] Resolve isolated test Worker's Spotify `invalid_client` smoke-test failure; production Spotify is unaffected and was verified separately.
+- [x] Migration branch CI passes 127/127 tests, including a regression guard that prevents test/production D1 IDs from matching and tests for Spotify 429 classification and Deezer fallback metadata. Main-branch test workflow was fixed to install dependencies; its follow-up run passed.
+- [x] Test Worker now uses a separate EU D1 database (`personal-assistant-test-db`); all test migrations, table checks, storage probes, and deployments use `wrangler.test.toml` only.
+- [x] Fixed stale test Worker Spotify client credentials by re-synchronizing secrets; test Worker refresh-token/read-only API smoke passed. Spotify profile/catalog endpoints can still return HTTP 429, which is now reported as a rate limit rather than invalid credentials.
+- [x] Removed the live production Telegram bot token and production chat destination from the isolated test Worker. Test Worker intentionally has no Telegram bot credentials until a separate test bot is created.
 - [ ] Validate first real scheduled deliveries, retries, rate limits, logs, D1 data parity, and rollback procedure.
 - [ ] Finish separate test-bot / test-Alice-skill end-to-end verification without touching the live bot.
+- [ ] Monitor Spotify 429 responses; when the quota window clears, validate profile endpoints and a fresh personalized recommendation. The Deezer fallback now fills album year and artist genre metadata and always links to Spotify search.
 
 ## Current safety boundary
 
