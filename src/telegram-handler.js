@@ -210,7 +210,15 @@ async function loadRecommendationState(chatId, db) {
     tmdbNextPageFilm: Math.max(1, Number(parsed.tmdbNextPageFilm) || 1),
     tmdbNextPageSeries: Math.max(1, Number(parsed.tmdbNextPageSeries) || 1),
     tmdbTotalPagesFilm: Math.max(1, Number(parsed.tmdbTotalPagesFilm) || 500),
-    tmdbTotalPagesSeries: Math.max(1, Number(parsed.tmdbTotalPagesSeries) || 500)
+    tmdbTotalPagesSeries: Math.max(1, Number(parsed.tmdbTotalPagesSeries) || 500),
+    tmdbLaneCursorFilm: parsed.tmdbLaneCursorFilm && typeof parsed.tmdbLaneCursorFilm === "object"
+      ? parsed.tmdbLaneCursorFilm
+      : { core: { page: Math.max(1, Number(parsed.tmdbNextPageFilm) || 1), totalPages: Math.max(1, Number(parsed.tmdbTotalPagesFilm) || 500) } },
+    tmdbLaneCursorSeries: parsed.tmdbLaneCursorSeries && typeof parsed.tmdbLaneCursorSeries === "object"
+      ? parsed.tmdbLaneCursorSeries
+      : { core: { page: Math.max(1, Number(parsed.tmdbNextPageSeries) || 1), totalPages: Math.max(1, Number(parsed.tmdbTotalPagesSeries) || 500) } },
+    tmdbLaneIndexFilm: Math.max(0, Number(parsed.tmdbLaneIndexFilm) || 0),
+    tmdbLaneIndexSeries: Math.max(0, Number(parsed.tmdbLaneIndexSeries) || 0)
   };
 }
 
@@ -277,8 +285,35 @@ export function isWatchedDynamic(item, watchedKeys) {
   ].some(key => watchedKeys.has(key));
 }
 
-async function getTmdbPage(kind, page, env, db) {
-  const cacheKey = "cinema/tmdb-cache/" + kind + "/" + page + ".json";
+const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime"];
+
+function tmdbLaneParams(kind, lane) {
+  const isFilm = kind === "film";
+  const params = {
+    core: {
+      sort: "vote_average.desc",
+      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
+    },
+    popular: {
+      sort: "popularity.desc",
+      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
+    },
+    recent: {
+      sort: isFilm ? "primary_release_date.desc" : "first_air_date.desc",
+      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
+    },
+    crime: {
+      sort: "vote_average.desc",
+      genres: isFilm ? "80|9648|53" : "80|9648|18"
+    }
+  };
+  return params[lane] || params.core;
+}
+
+async function getTmdbPage(kind, page, env, db, lane = "core") {
+  const cacheKey = lane === "core"
+    ? "cinema/tmdb-cache/" + kind + "/" + page + ".json"
+    : "cinema/tmdb-cache/" + kind + "/" + lane + "/" + page + ".json";
   const cached = await getJson(db, cacheKey, null).catch(() => null);
   if (cached?.expiresAt && cached.expiresAt > Date.now() && Array.isArray(cached.results)) {
     return { results: cached.results, totalPages: Math.min(500, Math.max(1, Number(cached.totalPages) || 500)) };
@@ -287,7 +322,7 @@ async function getTmdbPage(kind, page, env, db) {
   const params = new URLSearchParams({
     api_key: env.TMDB_API_KEY,
     language: "ru-RU",
-    sort_by: "vote_average.desc",
+    sort_by: tmdbLaneParams(kind, lane).sort,
     "vote_average.gte": "6.5",
     "vote_average.lte": "7.8",
     "vote_count.gte": "100",
@@ -295,7 +330,7 @@ async function getTmdbPage(kind, page, env, db) {
     page: String(page)
   });
   const isFilm = kind === "film";
-  params.set("with_genres", isFilm ? "53|80|9648|27" : "80|9648|53|18");
+  params.set("with_genres", tmdbLaneParams(kind, lane).genres);
   params.set("without_genres", isFilm ? "14,16,10751,878" : "10765,16,10762,10751");
   if (!isFilm) params.set("first_air_date.gte", "1990-01-01");
 
@@ -321,9 +356,9 @@ async function getTmdbPage(kind, page, env, db) {
   }
 }
 
-async function getTmdbPageCandidates(kind, page, env, db) {
+async function getTmdbPageCandidates(kind, page, env, db, lane = "core") {
   if (!env.TMDB_API_KEY) return { items: [], totalPages: 0 };
-  const pageData = await getTmdbPage(kind, page, env, db);
+  const pageData = await getTmdbPage(kind, page, env, db, lane);
   const isFilm = kind === "film";
   const watchedKeys = watchedTitleKeys();
   const items = pageData.results.map(item => {
@@ -379,40 +414,57 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
     !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
   );
-  let nextFilmPage = state.tmdbNextPageFilm || 1;
-  let nextSeriesPage = state.tmdbNextPageSeries || 1;
-  let totalFilmPages = state.tmdbTotalPagesFilm || 500;
-  let totalSeriesPages = state.tmdbTotalPagesSeries || 500;
+  let laneCursorFilm = { ...(state.tmdbLaneCursorFilm || {}) };
+  let laneCursorSeries = { ...(state.tmdbLaneCursorSeries || {}) };
+  if (!laneCursorFilm.core) laneCursorFilm.core = { page: state.tmdbNextPageFilm || 1, totalPages: state.tmdbTotalPagesFilm || 500 };
+  if (!laneCursorSeries.core) laneCursorSeries.core = { page: state.tmdbNextPageSeries || 1, totalPages: state.tmdbTotalPagesSeries || 500 };
+  let laneIndexFilm = state.tmdbLaneIndexFilm || 0;
+  let laneIndexSeries = state.tmdbLaneIndexSeries || 0;
+  let nextFilmPage = laneCursorFilm.core.page || 1;
+  let nextSeriesPage = laneCursorSeries.core.page || 1;
+  let totalFilmPages = laneCursorFilm.core.totalPages || 500;
+  let totalSeriesPages = laneCursorSeries.core.totalPages || 500;
 
-  // Fetch one page at a time and retain unused candidates in D1. TMDB allows
-  // up to 500 discover pages; we advance only as the user's unseen queue runs low.
+  // Each lane has its own TMDB 500-page ceiling and sort order. Rotate lanes
+  // only when the saved queue is low, keeping the catalogue progressive and deduplicated.
   const replenish = async (type, target) => {
     if (!env.TMDB_API_KEY) return;
     let queue = type === "film" ? queueFilm : queueSeries;
-    let nextPage = type === "film" ? nextFilmPage : nextSeriesPage;
-    let totalPages = type === "film" ? totalFilmPages : totalSeriesPages;
+    let cursors = type === "film" ? laneCursorFilm : laneCursorSeries;
+    let laneIndex = type === "film" ? laneIndexFilm : laneIndexSeries;
     let loadedThisTurn = 0;
-    while (queue.length < target && nextPage <= totalPages && loadedThisTurn < 3) {
+    while (queue.length < target && laneIndex < TMDB_DISCOVERY_LANES.length && loadedThisTurn < 3) {
+      const lane = TMDB_DISCOVERY_LANES[laneIndex];
+      const cursor = cursors[lane] || { page: 1, totalPages: 500 };
+      if (cursor.page > cursor.totalPages) {
+        laneIndex += 1;
+        continue;
+      }
       try {
-        const pageResult = await getTmdbPageCandidates(type, nextPage, env, db);
-        totalPages = pageResult.totalPages || totalPages;
+        const pageResult = await getTmdbPageCandidates(type, cursor.page, env, db, lane);
+        const totalPages = pageResult.totalPages || cursor.totalPages || 500;
         const known = new Set(queue.map(recommendationKey));
         queue.push(...pageResult.items.filter(item => !known.has(recommendationKey(item))));
-        nextPage += 1;
+        cursors[lane] = { page: cursor.page + 1, totalPages };
         loadedThisTurn += 1;
+        if (cursors[lane].page > totalPages) laneIndex += 1;
       } catch (error) {
-        console.warn("TMDB catalogue page unavailable:", type, nextPage, error?.name || "Error");
+        console.warn("TMDB catalogue page unavailable:", type, lane, cursor.page, error?.name || "Error");
         break;
       }
     }
     if (type === "film") {
       queueFilm = queue;
-      nextFilmPage = nextPage;
-      totalFilmPages = totalPages;
+      laneCursorFilm = cursors;
+      laneIndexFilm = laneIndex;
+      nextFilmPage = laneCursorFilm.core?.page || 1;
+      totalFilmPages = laneCursorFilm.core?.totalPages || 500;
     } else {
       queueSeries = queue;
-      nextSeriesPage = nextPage;
-      totalSeriesPages = totalPages;
+      laneCursorSeries = cursors;
+      laneIndexSeries = laneIndex;
+      nextSeriesPage = laneCursorSeries.core?.page || 1;
+      totalSeriesPages = laneCursorSeries.core?.totalPages || 500;
     }
   };
 
@@ -451,6 +503,10 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
       tmdbNextPageSeries: nextSeriesPage,
       tmdbTotalPagesFilm: totalFilmPages,
       tmdbTotalPagesSeries: totalSeriesPages,
+      tmdbLaneCursorFilm: laneCursorFilm,
+      tmdbLaneCursorSeries: laneCursorSeries,
+      tmdbLaneIndexFilm: laneIndexFilm,
+      tmdbLaneIndexSeries: laneIndexSeries,
       updatedAt: new Date().toISOString()
     }, db).catch(error => console.warn("TMDB catalogue cursor could not be saved:", error?.name || "Error"));
     return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
@@ -477,6 +533,10 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     tmdbNextPageSeries: nextSeriesPage,
     tmdbTotalPagesFilm: totalFilmPages,
     tmdbTotalPagesSeries: totalSeriesPages,
+    tmdbLaneCursorFilm: laneCursorFilm,
+    tmdbLaneCursorSeries: laneCursorSeries,
+    tmdbLaneIndexFilm: laneIndexFilm,
+    tmdbLaneIndexSeries: laneIndexSeries,
     unseenCount: uniqueCatalogue.length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
@@ -546,6 +606,10 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
       tmdbNextPageSeries: result.tmdbNextPageSeries,
       tmdbTotalPagesFilm: result.tmdbTotalPagesFilm,
       tmdbTotalPagesSeries: result.tmdbTotalPagesSeries,
+      tmdbLaneCursorFilm: result.tmdbLaneCursorFilm,
+      tmdbLaneCursorSeries: result.tmdbLaneCursorSeries,
+      tmdbLaneIndexFilm: result.tmdbLaneIndexFilm,
+      tmdbLaneIndexSeries: result.tmdbLaneIndexSeries,
       updatedAt: new Date().toISOString()
     }, db)
   };
