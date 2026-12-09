@@ -6,6 +6,7 @@ import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareInte
 import { sendPendingOzonNotifications } from "./ozon-email.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
+import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 4200;
@@ -249,13 +250,18 @@ async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
         type,
         tmdbRating: Number(item.vote_average || 0),
         ratingSource: "TMDB",
+        genreIds: Array.isArray(item.genre_ids) ? item.genre_ids : [],
+        voteCount: Number(item.vote_count || 0),
+        popularity: Number(item.popularity || 0),
+        overview: String(item.overview || ""),
         description: String(item.overview || "Описание пока отсутствует."),
-        why: "Подборка по жанрам детектив, триллер и криминал; фэнтези и фантастика исключены."
+        why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
       };
     }).filter(item =>
-      item.tmdbId && item.title && item.tmdbRating >= 6.5 &&
+      item.tmdbId && item.title && item.tmdbRating >= 6.5 && item.voteCount >= 100 &&
       !isWatchedDynamic(item, watchedKeys)
-    );
+    ).map(item => ({ ...item, recommendationScore: scoreCinemaCandidate(item) }))
+      .sort((a, b) => b.recommendationScore - a.recommendationScore);
   }));
   const unique = new Map();
   for (const item of groups.flat()) {
