@@ -10,3 +10,4 @@ Retry production provider smoke test with retries for transient authorization pr
 Retry production cutover with explicit step-output propagation for the generated route secret; preserve existing Telegram webhook until all smoke tests pass.
 Verify production integrations after the Spotify refresh token was updated; only switch Telegram after all checks pass.
 Deploy safe Spotify OAuth callback diagnostics; do not switch Telegram unless provider checks and Alice smoke test pass.
+Deploy callback page with correct GitHub Actions refresh-token storage instructions; retain production smoke-test gates.
