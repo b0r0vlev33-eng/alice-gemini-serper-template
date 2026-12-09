@@ -248,6 +248,19 @@ jobs:
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/coupon-source-check)"
           echo "$response" | jq '{scannedSources, couponsFound, couponsSaved, sources, sampleCoupons}'
           echo "$response" | jq -e '.scannedSources >= 0 and (.sources | length == 4) and (.couponsSaved >= 0)'
+      - name: Live marketplace comparison smoke test (read-only)
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --silent --show-error --max-time 35 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"query":"Sony WH-1000XM5"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/marketplace-compare-check)"
+          echo "$response" | jq '{configured, query, savedCouponsAvailable, ozonCardFound, yandexCardFound, comparison}'
+          echo "$response" | jq -e '.configured == true'
       - name: Smoke test Gemini through the isolated Alice webhook
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
