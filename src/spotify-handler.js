@@ -219,15 +219,16 @@ async function getMusicProfile(accessToken, env = {}) {
         String(item?.name || "").toLocaleLowerCase("ru") === String(artist.name).toLocaleLowerCase("ru")) === index)
     .slice(0, 8);
   const genreResults = await Promise.all(genreArtists.map(async artist => {
-    const [deezer, lastfm] = await Promise.all([
+    const [musicbrainz, deezer, lastfm] = await Promise.all([
+      getMusicBrainzGenres(artist.name),
       getDeezerGenres(artist.name),
       getLastFmGenres(artist.name, env)
     ]);
-    return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], deezer, lastfm };
+    return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], musicbrainz, deezer, lastfm };
   }));
   const genreCounts = new Map();
   for (const result of genreResults) {
-    for (const [source, values] of [["Spotify", result.spotify], ["Deezer", result.deezer], ["Last.fm", result.lastfm]]) {
+    for (const [source, values] of [["Spotify", result.spotify], ["MusicBrainz", result.musicbrainz], ["Deezer", result.deezer], ["Last.fm", result.lastfm]]) {
       for (const raw of values || []) {
         const name = String(raw || "").trim();
         const key = normalizeGenre(name);
