@@ -81,7 +81,8 @@ Additional music discovery modes:
 - [x] Telegram delivery timeout increased from 3.5–5 seconds to 8 seconds to reduce transient aborted sends; recommendation state still saves only after confirmed delivery.
 - [x] Spotify profile library scan capped at 150 saved tracks/albums and 10 artist genre lookups to keep profile requests more responsive.
 - [x] Added natural-language shortcuts «Ещё фильмы» and «Ещё сериалы» for the next unseen batch; «Ещё» remains the next music batch.
-- [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the title from future batches.
+- [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the localized and original title from future batches.
+- [x] Film repeat history now tracks title + year as well as catalogue IDs, preventing duplicate recommendations when the same title appears in both the static and TMDB catalogues.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
 - [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot, including no-repeat behaviour across personalized, similar-artist, and genre modes.
