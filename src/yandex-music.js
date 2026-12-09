@@ -238,3 +238,15 @@ export async function handleYandexStatus(request, env) {
     return jsonError("Не удалось проверить подключение Яндекс Музыки.", 503);
   }
 }
+export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000) {
+  try {
+    const current = await getJson(env.DB, PROFILE_KEY, null);
+    const updatedAt = Date.parse(current?.updatedAt || "");
+    if (current && Number.isFinite(updatedAt) && Date.now() - updatedAt < maxAgeMs) return current;
+    await syncYandexMusicProfile(env);
+    return await getJson(env.DB, PROFILE_KEY, null);
+  } catch (error) {
+    console.warn("Yandex Music background sync unavailable:", error?.name || "Error");
+    return await getJson(env.DB, PROFILE_KEY, null).catch(() => null);
+  }
+}
