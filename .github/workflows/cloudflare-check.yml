@@ -88,6 +88,25 @@ jobs:
           echo "$response" | jq .
           echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
 
+      - name: Read-only check of the existing Telegram bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ]; then
+            echo "TELEGRAM_BOT_TOKEN is not available as a GitHub Actions secret; live bot check skipped."
+            exit 0
+          fi
+          me=$(curl --silent --show-error --fail --max-time 10 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" 2>/dev/null)
+          echo "$me" | jq -e '.ok == true' >/dev/null
+          info=$(curl --silent --show-error --fail --max-time 10 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo" 2>/dev/null)
+          echo "$info" | jq -e '.ok == true' >/dev/null
+          host=$(echo "$info" | jq -r '.result.url | if length == 0 then "not configured" else split("/")[2] end')
+          pending=$(echo "$info" | jq -r '.result.pending_update_count // 0')
+          has_error=$(echo "$info" | jq -r '(.result.last_error_message // "") != ""')
+          jq -n --arg host "$host" --argjson pending "$pending" --argjson has_error "$has_error" '{bot_token_valid:true, webhook_host:$host, pending_updates:$pending, telegram_reports_webhook_error:$has_error}'
+          echo "Read-only checks only: no message sent and no webhook setting changed."
+
       - name: Verify scheduled digest routes stay protected
         run: |
           daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
