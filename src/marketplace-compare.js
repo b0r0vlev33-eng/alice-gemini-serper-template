@@ -19,7 +19,7 @@ function safeProductUrl(value, marketplace) {
     const url = new URL(String(value || ""));
     const host = url.hostname.toLowerCase();
     if (marketplace === "ozon") {
-      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\/[^/]+(?:\/reviews\/?)?$/i.test(url.pathname)) return "";
+      if (!(host === "ozon.ru" || host.endsWith(".ozon.ru")) || !/^\/product\/[^/]+(?:\/reviews\/?)?\/?$/i.test(url.pathname)) return "";
       url.pathname = url.pathname.replace(/\/reviews\/?$/i, "/");
       url.hostname = "www.ozon.ru";
     } else {
