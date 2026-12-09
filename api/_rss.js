@@ -32,7 +32,9 @@ export const RSS_FEEDS = {
     { source: "Google Новости · Россия", url: "https://news.google.com/rss/search?q=%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F+%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" }
   ],
   rostov: [
-    { source: "161.ру", url: "https://news.google.com/rss/search?q=site%3A161.ru+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" },
+    { source: "161.ру · официальный RSS", url: "https://161.ru/rss/type/161.ru/news.xml" },
+    { source: "News161 · Ростов-на-Дону", url: "https://news161.ru/tag/Rostov-na-Donu/feed/" },
+    { source: "161.ру · Google Новости", url: "https://news.google.com/rss/search?q=site%3A161.ru+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" },
     { source: "News161", url: "https://news.google.com/rss/search?q=site%3Anews161.ru+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" },
     { source: "Google Новости · Ростов-на-Дону", url: "https://news.google.com/rss/search?q=%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2-%D0%BD%D0%B0-%D0%94%D0%BE%D0%BD%D1%83+%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" }
   ],
