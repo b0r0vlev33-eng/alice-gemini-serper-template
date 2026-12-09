@@ -116,7 +116,7 @@ Additional music discovery modes:
 
 - [x] Isolated Cloudflare Worker and D1 database created; /health and D1 storage probe verified.
 - [x] Core Alice, Telegram, Spotify, recommendation, and digest handlers ported to the migration branch.
-- [x] Automated tests (61/61) and Cloudflare access checks passed on the latest migration commit, including Worker routing, health checks, and D1 storage-probe coverage.
+- [x] Automated tests (64/64) and Cloudflare access checks passed on the latest migration commit, including Worker routing, health checks, and D1 storage-probe coverage.
 - [x] Blob import workflow is available; one object was imported from the approved prefixes, and the Vercel source was not modified.
 - [x] Public-repository security notice added; secrets are excluded from source code and commits.
 - [ ] Transfer test-only credentials into GitHub Actions Secrets and then the isolated Worker Secrets using the secure setup flow.
