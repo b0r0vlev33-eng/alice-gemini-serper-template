@@ -79,6 +79,12 @@ test("marketplace parser filters unrelated domains and extracts separate card pr
   assert.equal(market.length, 1);
   assert.equal(market[0].price, 33500);
   assert.equal(market[0].cardPrice, 32400);
+  const reviewSubpage = parseMarketplaceResults("Sony WH-1000XM5", [{
+    title: "Sony WH-1000XM5",
+    snippet: "Цена 2506 ₽",
+    link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/question/456/"
+  }], "ozon");
+  assert.equal(reviewSubpage.length, 0);
 });
 
 test("comparison searches both marketplaces and reports a provisional winner", async () => {
@@ -279,4 +285,31 @@ test("forwarded coupon text is saved, deduplicated, listed, and expired codes ar
   const expired = await saveCouponMessage(db, "42", "Промокод: OLD2025 скидка до 01.01.2020");
   assert.equal(expired.saved, true);
   assert.equal((await listSavedCoupons(db, "42")).length, 1);
+});
+
+
+test("comparison does not announce a winner for an extreme price outlier", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    if (query.includes("market.yandex.ru")) {
+      return Response.json({ organic: [{
+        title: "Sony WH-1000XM5 наушники",
+        snippet: "Цена 2506 ₽",
+        link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 наушники",
+      snippet: "Цена 32232 ₽",
+      link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /аномальной/);
+    assert.doesNotMatch(result, /Предварительно выгоднее/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
