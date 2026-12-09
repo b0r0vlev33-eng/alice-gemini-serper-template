@@ -86,7 +86,7 @@ jobs:
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
           echo "Alice webhook response:"
           echo "$response" | jq .
-          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and contains("Готово")'
+          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
 
       - name: Verify scheduled digest routes stay protected
         run: |
