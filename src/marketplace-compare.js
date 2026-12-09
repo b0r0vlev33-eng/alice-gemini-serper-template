@@ -112,7 +112,7 @@ function formatMarketplace(item, name) {
   return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
     regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
 }
-export async function compareMarketplacePrices(query, env = {}) {
+export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   const cleanQuery = String(query || "").trim().slice(0, 180);
   if (!cleanQuery) return "Что сравнить? Напиши точную модель или название товара. Например: «Sony WH-1000XM5» или «робот-пылесос Roborock Q8 Max».";
   if (!env.SERPER_API_KEY) {
@@ -173,8 +173,19 @@ export async function compareMarketplacePrices(query, env = {}) {
   const blocks = [];
   if (ozonBest) blocks.push(formatMarketplace(ozonBest, "Ozon"));
   if (marketBest) blocks.push(formatMarketplace(marketBest, "Яндекс Маркет"));
-  return "<b>Сравнение: " + escapeHtml(cleanQuery) + "</b>\n\n" + blocks.join("\n\n") +
-    "\n\n" + conclusion + "\n\n<i>" + cardNote + "</i>";
+  const applicableCoupons = (Array.isArray(coupons) ? coupons : []).filter(item =>
+    !item.merchant || ["Ozon", "Яндекс Маркет"].includes(item.merchant)
+  ).slice(0, 10);
+  const couponNote = applicableCoupons.length
+    ? "\\n\\n<b>Сохранённые промокоды — проверь перед оплатой:</b>\\n" + applicableCoupons.map(item =>
+        "• <b>" + escapeHtml(item.code) + "</b>" +
+        (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
+        (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "")
+      ).join("\\n") +
+      "\\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
+    : "";
+  return "<b>Сравнение: " + escapeHtml(cleanQuery) + "</b>\\n\\n" + blocks.join("\\n\\n") +
+    couponNote + "\\n\\n" + conclusion + "\\n\\n<i>" + cardNote + "</i>";
 }
 
 function extractPromo(value) {
