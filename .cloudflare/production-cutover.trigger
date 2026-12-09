@@ -11,3 +11,4 @@ Retry production cutover with explicit step-output propagation for the generated
 Verify production integrations after the Spotify refresh token was updated; only switch Telegram after all checks pass.
 Deploy safe Spotify OAuth callback diagnostics; do not switch Telegram unless provider checks and Alice smoke test pass.
 Deploy callback page with correct GitHub Actions refresh-token storage instructions; retain production smoke-test gates.
+Run production Spotify token verification now that the user has saved the refreshed SPOTIFY_REFRESH_TOKEN in GitHub Actions repository secrets. Keep all existing cutover safety gates; do not switch Telegram unless every provider check and Alice smoke test passes.
