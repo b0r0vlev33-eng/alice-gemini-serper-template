@@ -343,6 +343,7 @@ test("Film recommendations progressively load and persist TMDB pages", async () 
   const originalFetch = globalThis.fetch;
   const rows = new Map();
   const requestedPages = [];
+  const requestedSorts = [];
   const db = {
     prepare(sql) {
       let key = "";
@@ -362,6 +363,7 @@ test("Film recommendations progressively load and persist TMDB pages", async () 
     if (target.includes("api.themoviedb.org/3/discover/movie")) {
       const page = Number(new URL(target).searchParams.get("page"));
       requestedPages.push(page);
+      requestedSorts.push(new URL(target).searchParams.get("sort_by"));
       return Response.json({
         page, total_pages: 500,
         results: Array.from({ length: 20 }, (_, i) => ({
@@ -414,6 +416,24 @@ test("Film recommendations progressively load and persist TMDB pages", async () 
     const continued = JSON.parse(rows.get("recommendations/chat-990.json"));
     assert.equal(continued.tmdbNextPageFilm, 3);
     assert.ok(continued.tmdbQueueFilm.length > 0);
+
+    rows.set("recommendations/chat-991.json", JSON.stringify({
+      recentIds: [], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {},
+      tmdbQueueFilm: [], tmdbQueueSeries: [], tmdbNextPageFilm: 501, tmdbNextPageSeries: 1,
+      tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500
+    }));
+    const thirdResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 991, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TMDB_API_KEY: "tmdb-test-key", DB: db });
+    assert.equal(thirdResponse.status, 200);
+    assert.deepEqual(await thirdResponse.json(), { ok: true });
+    assert.ok(requestedSorts.includes("popularity.desc"));
+    const expanded = JSON.parse(rows.get("recommendations/chat-991.json"));
+    assert.equal(expanded.tmdbLaneIndexFilm, 1);
+    assert.equal(expanded.tmdbLaneCursorFilm.popular.page, 2);
+    assert.ok(expanded.tmdbQueueFilm.length > 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
