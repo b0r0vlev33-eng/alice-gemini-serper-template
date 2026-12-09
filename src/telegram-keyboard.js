@@ -7,7 +7,8 @@ export const TELEGRAM_REPLY_KEYBOARD = {
     [{ text: "Персональные рекомендации" }, { text: "Ещё" }],
     [{ text: "Включи Gojira" }, { text: "Похожее на Gojira" }, { text: "Жанр progressive metal" }],
     [{ text: "Что играет сейчас" }, { text: "Пауза" }, { text: "Следующий трек" }],
-    [{ text: "Громче" }, { text: "Тише" }]
+    [{ text: "Громче" }, { text: "Тише" }],
+    [{ text: "Найти на Ozon" }]
   ],
   is_persistent: true,
   resize_keyboard: true,
