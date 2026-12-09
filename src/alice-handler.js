@@ -8,7 +8,8 @@ const MAX_ALICE_TEXT = 1024;
 const TOTAL_RESPONSE_BUDGET_MS = 4200;
 const SERPER_TIMEOUT_MS = 900;
 const RSS_TIMEOUT_MS = 1400;
-const GEMINI_TIMEOUT_MS = 2700;
+// The Alice webhook still enforces its 4.2s total budget; diagnostics can wait longer.
+const GEMINI_TIMEOUT_MS = 5000;
 
 const SYSTEM_PROMPT = [
   "Ты — полезный голосовой помощник в навыке Яндекс Алисы.",
@@ -416,7 +417,7 @@ export async function diagnoseGemini(env = {}) {
     return {
       status: code === "MISSING_GEMINI_KEY" ? "not_configured" :
         code === "GEMINI_QUOTA" ? "rate_limited" :
-        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\\d\\d$/.test(code) ? "temporary_error" : "error",
+        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\\d\\d$/.test(code) || /abort/i.test(code) ? "temporary_error" : "error",
       model,
       errorCode: code
     };
