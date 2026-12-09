@@ -7,3 +7,4 @@ Retry after fixing Cloudflare gradual-version secret mutation: deploy Worker and
 Retry production cutover with safe Spotify rejection diagnostics identifying token-refresh versus profile failure. Keep webhook unchanged until all checks pass.
 
 Retry production provider smoke test with retries for transient authorization propagation after Worker deployment; keep Telegram webhook unchanged unless all provider checks and Alice smoke test pass.
+Retry production cutover with explicit step-output propagation for the generated route secret; preserve existing Telegram webhook until all smoke tests pass.
