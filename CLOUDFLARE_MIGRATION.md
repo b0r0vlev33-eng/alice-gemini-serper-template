@@ -20,7 +20,7 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (77/77) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
+- GitHub Actions tests pass (78/78) on the current Ozon-enabled branch, including isolated Worker routing, health-check, D1 storage, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
@@ -118,3 +118,12 @@ is being validated.
 - The inbound email code is ready, but no email route is configured yet. Cloudflare Email Routing requires a domain using Cloudflare DNS. Create a dedicated alias (not your main inbox) and forward only Ozon order-status emails to it; this avoids moving or losing your normal mailbox.
 - The existing Yandex Dialogs skill cannot initiate an arbitrary spoken announcement on an idle Station. A voice announcement on BORK needs a separate supported TTS bridge (for example, a locally running home-automation host); Telegram notification is the supported first delivery channel in this implementation.
 - No Ozon account password, session cookie, or buyer API credential is requested or stored.
+
+
+### Current Ozon activation gates
+
+- The latest isolated Worker test deployment and D1 migration checks passed. The Ozon email parser, D1 queue, and Telegram notification path are covered by unit tests.
+- The latest secret-sync run supplied only `CRON_SECRET` and `GEMINI_API_KEY`; `SERPER_API_KEY`, `TEST_TELEGRAM_BOT_TOKEN`, and `TEST_TELEGRAM_CHAT_ID` were not supplied. Therefore Ozon product search currently uses its direct Ozon-search fallback in the test Worker, and no live test Telegram notification was sent.
+- Add `SERPER_API_KEY` as a GitHub Actions repository secret and rerun `Configure isolated Cloudflare Worker secrets` to enable ranked Ozon product results on the test Worker.
+- Configure a separate test Telegram bot/chat before testing outbound pickup alerts. Do not copy the production bot token into the test Worker.
+- Configure Cloudflare Email Routing only after selecting a domain already managed by Cloudflare DNS; route a dedicated address to the Worker and forward Ozon order emails to that address.
