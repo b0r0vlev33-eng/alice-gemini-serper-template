@@ -6,7 +6,7 @@ const NOW = new Date("2026-12-09T12:00:00.000Z").getTime();
 
 function post(channel, id, body) {
   return '<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="' +
-    channel + "/" + id + '"><div class="tgme_widget_message_text js-message_text" dir="auto">' +
+    channel + "/" + id + '"><time datetime="2026-12-09T12:00:00.000Z">12:00</time><div class="tgme_widget_message_text js-message_text" dir="auto">' +
     body + "</div></div></div>";
 }
 
@@ -26,10 +26,12 @@ test("public coupon parser extracts Ozon and Yandex codes with source links and 
   assert.equal(coupons[0].expiresAt, new Date("2026-12-13T23:59:59.999").getTime());
 
   const official = parseTelegramCouponPosts(html, "yndx_market", "Яндекс Маркет", NOW);
-  assert.equal(official.length, 1);
-  assert.equal(official[0].code, "YMARKET20");
-  assert.equal(official[0].merchant, "Яндекс Маркет");
-  assert.equal(official[0].sourceKind, "official");
+  assert.equal(official.length, 0);
+  const communityYandex = parseTelegramCouponPosts(html, "promokodi_yandex_market", "Промокоды Яндекс Маркет", NOW);
+  assert.equal(communityYandex.length, 1);
+  assert.equal(communityYandex[0].code, "YMARKET20");
+  assert.equal(communityYandex[0].merchant, "Яндекс Маркет");
+  assert.equal(communityYandex[0].sourceKind, "community");
 });
 
 test("public coupon sync reads three public previews and persists deduplicated codes", async () => {
@@ -53,13 +55,14 @@ test("public coupon sync reads three public previews and persists deduplicated c
     const target = String(url);
     if (target.endsWith("/poblat")) return new Response(post("poblat", 123, "Промокод на скидку 20%: D47BFBCFDC70 для всех на Ozon до 13 декабря."));
     if (target.endsWith("/ozonru")) return new Response(post("ozonru", 124, "Промокод: OZON20. Скидка для всех покупателей Ozon."));
-    if (target.endsWith("/yndx_market")) return new Response(post("yndx_market", 125, "Промокод: YMARKET20 для Яндекс Маркета."));
+    if (target.endsWith("/yndx_market")) return new Response(post("yndx_market", 125, "Упс, промокод OLDYMARKET уже полностью использовали."));
+    if (target.endsWith("/promokodi_yandex_market")) return new Response(post("promokodi_yandex_market", 126, "Промокод: YMARKET20 для Яндекс Маркета."));
     throw new Error("Unexpected source URL");
   };
   try {
     const result = await syncPublicCouponSources(db, NOW);
     assert.equal(result.ok, true);
-    assert.equal(result.scannedSources, 3);
+    assert.equal(result.scannedSources, 4);
     assert.equal(result.couponsFound, 3);
     assert.equal(result.couponsSaved, 3);
     assert.equal(result.sampleCoupons.length, 3);
