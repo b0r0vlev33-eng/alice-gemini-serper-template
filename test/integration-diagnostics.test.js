@@ -40,11 +40,12 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         ozon: { status: "ok", ozonProductResults: 1, reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
         kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
-        spotify: { status: "configured_not_verified", oauthReady: false }
+        spotify: { status: "ok", oauthReady: false, apiVerified: true }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 6);
+    assert.equal(calls.length, 7);
+    assert.equal(calls.some(url => url.includes("api.spotify.com/v1/me")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
