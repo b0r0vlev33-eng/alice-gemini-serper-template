@@ -17,3 +17,8 @@ MIGRATION_TEST_MODE = "true"
 APP_TIME_ZONE = "Europe/Moscow"
 PUBLIC_BASE_URL = "https://personal-assistant-migration-test.b0r0vlev33.workers.dev"
 SPOTIFY_REDIRECT_URI = "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback"
+
+[triggers]
+# Safe schedule validation only: scheduled() exits immediately in MIGRATION_TEST_MODE.
+# Mirrors production cadence without sending messages or changing D1 state.
+crons = ["0 4 * * *", "0 16 * * 5"]
