@@ -30,7 +30,7 @@ function decodeHtml(value) {
 }
 
 function merchantForContext(text) {
-  const hasOzon = /\bозон\b|\bozon\b/i.test(text) && !/ozon\s*travel/i.test(text);
+  const hasOzon = /(?:^|[^а-я])озон(?:$|[^а-я])|\bozon\b/i.test(text) && !/ozon\s*travel/i.test(text);
   const hasYandex = /яндекс\s*маркет|market\.yandex/i.test(text);
   if (hasOzon && !hasYandex) return "Ozon";
   if (hasYandex && !hasOzon) return "Яндекс Маркет";
@@ -57,15 +57,15 @@ function expiryFromText(text, now) {
 
 function extractCodes(text) {
   const found = [];
-  const pattern = /(?:промокод(?:ом)?|промо[ -]?код|код(?:ом)?(?:\s+(?:на|для)\s+скидк[уыи]?)?|активируй(?:те)?(?:\s+код)?|вводи(?:те)?(?:\s+код)?)\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/giu;
+  const pattern = /(?:промокод(?:ом)?|промо[ -]?код|код(?:ом)?)(?:\s+(?:на|для)\s+(?:доп\.?\s*)?скидк[уыи]?(?:\s+\d{1,2}\s*%)?)?\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})|(?:активируй(?:те)?|вводи(?:те)?)\s+(?:промокод|код)\s*[:№#-]?\s*[\x60"'«]?([A-ZА-Я0-9][A-ZА-Я0-9_-]{3,23})/giu;
   for (const match of text.matchAll(pattern)) {
-    const code = String(match[1] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
+    const code = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
     if (code && !/^(ПРОМОКОД|СКИДКА|АКЦИЯ|КУПОН|БЕСПЛАТНО|WELCOME)$/i.test(code)) {
       found.push({ code, index: match.index || 0 });
     }
   }
   for (const match of text.matchAll(/[\x60']([A-ZА-Я0-9][A-ZА-Я0-9_-]{4,23})[\x60']/gu)) {
-    const code = String(match[1] || "").toUpperCase();
+    const code = String(match[1] || match[2] || "").replace(/[.,;:!?»"'”]+$/, "").toUpperCase();
     const index = match.index || 0;
     const context = text.slice(Math.max(0, index - 180), Math.min(text.length, index + code.length + 180));
     if (/(промокод|купон|код|скидк|акци)/i.test(context) && !found.some(item => item.code === code)) {
