@@ -70,11 +70,14 @@ Additional music discovery modes:
 - [x] Telegram incoming-message handler and the listed command routing are ported.
 - [x] /expand and /familiar phrase/command handling is present in the Spotify command flow.
 - [x] Music recommendation history and feedback metadata are committed only after Telegram confirms delivery; feedback buttons are preserved in the outgoing payload.
+- [x] Similar-artist graph now includes discovery paths around Gojira, Meshuggah, Lamb of God, and Jinjer.
+- [x] Track discovery is ranked by adjacent-artist relevance, popularity balance, and release freshness.
+- [x] Similar-artist and genre searches now exclude previously suggested/disliked tracks and persist new suggestions after successful delivery.
 - [x] Suggested-track history is no longer truncated at 2,000 entries.
 - [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
-- [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot.
+- [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot, including no-repeat behaviour across personalized, similar-artist, and genre modes.
 - [ ] Restore the production Telegram dialogue/webhook only after the migration is approved; do not overwrite the live bot during testing.
 
 ## E. Film and series recommendations
@@ -85,10 +88,12 @@ Additional music discovery modes:
 - [x] Recommendation history is committed only after Telegram confirms successful delivery.
 - [x] Viewing-history title matching includes release year, so a different remake is not hidden by a watched title with the same name.
 - [x] Optional dynamic TMDB discovery and D1 caching are implemented.
-- [ ] Expand the catalogue beyond the original 41 static entries using dynamic TMDB discovery and, if a supported source is available, KinoPoisk data.
+- [x] Dynamic TMDB discovery supplements the static catalogue; candidate ranking now uses crime/thriller/mystery fit, Bayesian rating confidence, popularity, and penalties for supernatural/fantasy/sci-fi premises.
+- [ ] Expand source coverage beyond TMDB and verify whether a supported KinoPoisk data source is available.
 - [ ] Preserve exclusions for the full 3,081-entry viewing history (2,763 films and 318 series).
 - [ ] Validate no-repeat behaviour, genre fit, ratings, and fallback behaviour with live credentials.
-- [ ] Run the expanded delivery-failure and year-aware matching tests against the latest branch commits; the latest commits do not yet have a reported Actions test run.
+- [x] Added offline scoring tests for genre fit, rating confidence, supernatural avoidance, and music discovery relevance.
+- [ ] Confirm the latest test workflow run and validate dynamic results with live TMDB credentials.
 - [ ] Do not claim a title is unseen unless it is checked against the viewing history.
 
 ## F. Ozon product search
