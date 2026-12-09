@@ -1,5 +1,6 @@
 import { getJson, putJson } from "./d1-store.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
+import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -647,7 +648,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
   const liveProfile = await getMusicProfile(accessToken, env, { lightweight: true });
   const p = mergeMusicProfiles(liveProfile, cachedProfile);
-  p.yandexMusic = await getJson(db, "yandex-music/profile.json", null).catch(() => null);
+  p.yandexMusic = await maybeSyncYandexMusicProfile(env);
   if (hasUsableMusicProfile(liveProfile)) {
     await putJson(db, profileKey, {
       ...p,
@@ -876,7 +877,7 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   const listenedIds = await getListenedTrackIds(accessToken);
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
-  const yandexProfile = await getJson(db, "yandex-music/profile.json", null).catch(() => null);
+  const yandexProfile = await maybeSyncYandexMusicProfile(env);
   const yandexKeys = new Set([...(yandexProfile?.recent || []), ...(yandexProfile?.saved || [])].map(recommendationTrackKey));
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
   const dislikedArtists = new Set(Object.values(state.feedback || {}).filter(vote => vote?.vote === "dislike").map(vote => String(vote.primaryArtist || "").toLowerCase()));
@@ -908,9 +909,14 @@ async function genreMusic(accessToken, query, chatId, db, env) {
 
 export async function handleSpotifyCommand(text, chatId, env = {}) {
   try {
+    const value = String(text || "").trim();
+    if (/^(?:синхронизируй|обнови)\s+(?:историю\s+)?яндекс\s+музык(?:и|у)|^\/yandex_sync$/i.test(value)) {
+      const result = await syncYandexMusicProfile(env);
+      if (!result.connected) return "Яндекс Музыка пока не подключена. Открой ссылку подключения, чтобы авторизовать аккаунт.";
+      return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." + (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "");
+    }
     const accessToken = await getAccessToken(env);
 
-    const value = String(text || "").trim();
     if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль)$/i.test(value) || value.toLowerCase() === "/music_profile") {
       return renderMusicProfile(await getMusicProfile(accessToken, env));
     }
