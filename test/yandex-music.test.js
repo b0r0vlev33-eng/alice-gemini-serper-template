@@ -70,9 +70,17 @@ test("Yandex Music Device Flow waits for approval, encrypts token and imports pr
     });
     if (target.endsWith("/users/777/likes/tracks")) return Response.json({
       result: { library: { tracks: [
-        { id: 22, title: "Liked Song", artists: [{ id: 2, name: "Liked Band" }] }
+        { id: 22, albumId: 222, timestamp: "2026-12-09T10:00:00Z" }
       ] } }
     });
+    if (target.endsWith("/tracks")) {
+      assert.equal(options.method, "POST");
+      const form = new URLSearchParams(options.body);
+      assert.equal(form.get("track-ids"), "22:222");
+      return Response.json({ result: [
+        { id: 22, title: "Liked Song", artists: [{ id: 2, name: "Liked Band" }] }
+      ] });
+    }
     throw new Error("Unexpected URL " + target);
   };
   try {
