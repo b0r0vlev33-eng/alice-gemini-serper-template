@@ -8,6 +8,7 @@ import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
 import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
+import { resolveTelegramChatId } from "./telegram-destination.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -73,6 +74,7 @@ export default {
       }
 
       const configured = name => typeof env[name] === "string" && env[name].trim().length > 0;
+      const hasTelegramChat = Boolean(await resolveTelegramChatId(env));
       let database = "unavailable";
       try {
         const result = env.DB ? await env.DB.prepare("SELECT 1 AS ok").first() : null;
@@ -88,14 +90,14 @@ export default {
         database,
         integrations: {
           telegramWebhook: configured("TELEGRAM_BOT_TOKEN"),
-          telegramDigest: configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID"),
+          telegramDigest: configured("TELEGRAM_BOT_TOKEN") && hasTelegramChat,
           gemini: configured("GEMINI_API_KEY"),
           ozonSearch: configured("SERPER_API_KEY"),
           cinema: configured("TMDB_API_KEY"),
           spotifyOAuth: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REDIRECT_URI"),
           spotifyApi: configured("SPOTIFY_CLIENT_ID") && configured("SPOTIFY_CLIENT_SECRET") && configured("SPOTIFY_REFRESH_TOKEN"),
           cronSecret: configured("CRON_SECRET"),
-          scheduledDigests: configured("CRON_SECRET") && configured("TELEGRAM_BOT_TOKEN") && configured("TELEGRAM_CHAT_ID")
+          scheduledDigests: configured("CRON_SECRET") && configured("TELEGRAM_BOT_TOKEN") && hasTelegramChat
         }
       });
     }
