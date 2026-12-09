@@ -2,7 +2,7 @@ import { getJson, putJson } from "./d1-store.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 
 const TIME_ZONE = "Europe/Moscow";
-const TELEGRAM_TIMEOUT_MS = 5000;
+const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_TRACKS = 8;
 const YANDEX_DEVICE = "os=unknown; os_version=unknown; manufacturer=unknown; model=unknown; clid=; device_id=unknown; uuid=unknown";
 const METAL_GENRE = /metal|metalcore|deathcore|death metal|black metal|groove metal|progressive metal|nu metal|industrial metal|djent|post.?hardcore|hardcore|thrash|sludge|mathcore|alternative metal/i;
