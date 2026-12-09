@@ -173,8 +173,9 @@ Additional music discovery modes:
 - [x] Vercel `vercel.json` no longer defines Cron Jobs, and the user confirmed disabling Vercel Cron Jobs in project settings.
 - [x] Migration branch CI passes 127/127 tests, including a regression guard that prevents test/production D1 IDs from matching and tests for Spotify 429 classification and Deezer fallback metadata. Main-branch test workflow was fixed to install dependencies; its follow-up run passed.
 - [x] Test Worker now uses a separate EU D1 database (`personal-assistant-test-db`); all test migrations, table checks, storage probes, and deployments use `wrangler.test.toml` only.
-- [x] Fixed stale test Worker Spotify client credentials by re-synchronizing secrets; test Worker refresh-token/read-only API smoke passed. Spotify profile/catalog endpoints can still return HTTP 429, which is now reported as a rate limit rather than invalid credentials.
-- [x] Removed the live production Telegram bot token and production chat destination from the isolated test Worker. Test Worker intentionally has no Telegram bot credentials until a separate test bot is created.
+- [x] Fixed stale test Worker Spotify client credentials by re-synchronizing secrets; token refresh succeeds. Latest profile API check returned HTTP 429 with `Retry-After: 73050` seconds (about 20 hours), now classified as a rate limit rather than invalid credentials.
+- [x] Removed the live production Telegram bot token and production chat destination from the isolated test Worker via one atomic secret-bulk update. The test Worker intentionally has no Telegram bot credentials until a separate test bot is created.
+- [x] Deployed the tested code to production without replacing secrets or changing the Telegram webhook. Production D1 remained connected, both approved Cron Triggers were re-applied, `scheduledDigests` stayed true, and the Alice webhook smoke test passed.
 - [ ] Validate first real scheduled deliveries, retries, rate limits, logs, D1 data parity, and rollback procedure.
 - [ ] Finish separate test-bot / test-Alice-skill end-to-end verification without touching the live bot.
 - [ ] Monitor Spotify 429 responses; when the quota window clears, validate profile endpoints and a fresh personalized recommendation. The Deezer fallback now fills album year and artist genre metadata and always links to Spotify search.
