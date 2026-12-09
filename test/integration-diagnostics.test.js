@@ -67,3 +67,34 @@ test("provider smoke test reports missing integrations without attempting networ
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Spotify HTTP 429 is reported as a rate limit rather than invalid credentials", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).includes("accounts.spotify.com")) {
+      return Response.json({ error: "rate_limited", error_description: "Too many requests" }, {
+        status: 429,
+        headers: { "Retry-After": "45" }
+      });
+    }
+    throw new Error("Unexpected provider request");
+  };
+  try {
+    const result = await runIntegrationSmokeTest({
+      SPOTIFY_CLIENT_ID: "spotify-id",
+      SPOTIFY_CLIENT_SECRET: "spotify-secret",
+      SPOTIFY_REFRESH_TOKEN: "refresh-secret"
+    });
+    assert.deepEqual(result.checks.spotify, {
+      status: "rate_limited",
+      oauthReady: false,
+      stage: "token_refresh",
+      httpStatus: 429,
+      retryAfter: "45",
+      error: "rate_limited",
+      errorDescription: "Too many requests"
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
