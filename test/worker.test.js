@@ -185,3 +185,65 @@ test("provider smoke-test route is protected by CRON_SECRET", async () => {
   assert.equal(wrongMethod.status, 405);
 });
 
+
+
+test("marketplace comparison smoke route is isolated and protected", async () => {
+  const hidden = await worker.fetch(new Request("https://worker.test/_internal/marketplace-compare-check", {
+    method: "POST",
+    headers: { authorization: "Bearer right", "content-type": "application/json" },
+    body: JSON.stringify({ query: "Sony WH-1000XM5" })
+  }), { CRON_SECRET: "right", SERPER_API_KEY: "serper", DB: fakeD1() });
+  assert.equal(hidden.status, 404);
+
+  const unauthorized = await worker.fetch(new Request("https://worker.test/_internal/marketplace-compare-check", {
+    method: "POST"
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: fakeD1() });
+  assert.equal(unauthorized.status, 401);
+
+  const wrongMethod = await worker.fetch(new Request("https://worker.test/_internal/marketplace-compare-check"), {
+    MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: fakeD1()
+  });
+  assert.equal(wrongMethod.status, 405);
+});
+
+test("marketplace comparison smoke route performs real-shaped searches without exposing credentials", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(String(url), "https://google.serper.dev/search");
+    assert.equal(options.headers["X-API-KEY"], "serper-secret");
+    const query = JSON.parse(options.body).q;
+    if (query.includes("site:ozon.ru/product")) {
+      return Response.json({ organic: [{
+        title: "Sony WH-1000XM5 Wireless Headphones",
+        link: "https://www.ozon.ru/product/sony-wh-1000xm5-123",
+        snippet: "Цена 29990 руб. По Ozon Карте 27990 руб."
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 Wireless Headphones",
+      link: "https://market.yandex.ru/product--sony-wh-1000xm5/123",
+      snippet: "Цена 28990 руб. При оплате Яндекс Пэй 26990 руб."
+    }] });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/_internal/marketplace-compare-check", {
+      method: "POST",
+      headers: { authorization: "Bearer right", "content-type": "application/json" },
+      body: JSON.stringify({ query: "Sony WH-1000XM5" })
+    }), {
+      MIGRATION_TEST_MODE: "true",
+      CRON_SECRET: "right",
+      SERPER_API_KEY: "serper-secret",
+      DB: fakeD1()
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.configured, true);
+    assert.equal(body.ozonCardFound, true);
+    assert.equal(body.yandexCardFound, true);
+    assert.match(body.comparison, /Яндекс Маркет/);
+    assert.equal(JSON.stringify(body).includes("serper-secret"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
