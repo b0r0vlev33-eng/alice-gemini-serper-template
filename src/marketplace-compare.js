@@ -20,7 +20,7 @@ function safeProductUrl(value, marketplace) {
     const host = url.hostname.toLowerCase();
     if (marketplace === "ozon") {
       if (!(host === "ozon.ru" || host.endsWith(".ozon.ru"))) return "";
-      const productPath = url.pathname.match(/^\/product\/([^/]+)(?:\/reviews)?\/?$/i);
+      const productPath = url.pathname.match(/^\/product\/([^/]+)(?:\/reviews\/?)?\/?$/i);
       if (!productPath) return "";
       url.pathname = "/product/" + productPath[1] + "/";
       url.hostname = "www.ozon.ru";
