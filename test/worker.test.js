@@ -64,6 +64,7 @@ test("integration readiness reports configured integrations without exposing sec
     spotifyOAuth: true,
     spotifyApi: true,
     cronSecret: true,
+    migrationTestMode: false,
     scheduledDigests: true
   });
   assert.equal(body.database, "connected");
