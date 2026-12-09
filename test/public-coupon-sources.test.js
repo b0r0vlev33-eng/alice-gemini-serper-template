@@ -28,6 +28,7 @@ test("public coupon parser extracts Ozon and Yandex codes with source links and 
   assert.equal(coupons[0].sourceKind, "community");
   assert.equal(coupons[0].sourceUrl, "https://t.me/poblat/123");
   assert.equal(coupons[0].expiresAt, new Date("2026-12-13T23:59:59.999").getTime());
+  assert.equal(coupons[0].expiryInferred, false);
 
   const official = parseTelegramCouponPosts(html, "yndx_market", "Яндекс Маркет", NOW);
   assert.equal(official.length, 0);
