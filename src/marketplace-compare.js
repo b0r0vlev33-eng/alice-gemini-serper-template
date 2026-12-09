@@ -83,7 +83,33 @@ export function extractCompareQuery(value) {
   return String(value || "").trim()
     .replace(/^\/(?:compare|сравнить)(?:@\w+)?\s*/i, "")
     .replace(/^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))\s*/iu, "")
-    .replace(/^(?:(?:товар\\s+)?на|товар)\\s+/iu, "")\n" +
+    .replace(/^товар(?:а|ов)?\s+/iu, "")
+    .replace(/^на\s+/iu, "")
+    .trim().slice(0, 180);
+}
+export function isMarketplaceCompareIntent(value) {
+  const text = String(value || "").trim();
+  return /^\/(?:compare|сравнить)(?:\s|$)/i.test(text) ||
+    /^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))(?:[\s:,-]|$)/iu.test(text);
+}
+async function serperSearch(query, apiKey) {
+  const response = await fetch(SERPER_ENDPOINT, {
+    method: "POST",
+    headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 20 }),
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Search provider HTTP " + response.status);
+  return response.json();
+}
+function money(value) {
+  return value == null ? "" : new Intl.NumberFormat("ru-RU").format(value) + " ₽";
+}
+function formatMarketplace(item, name) {
+  const cardLabel = name === "Ozon" ? "Цена по Ozon Карте" : "Цена при оплате Яндекс Пэй";
+  const card = item.cardPrice ? cardLabel + ": " + money(item.cardPrice) : "Спеццена по карте не подтверждена в сниппете";
+  const regular = item.price ? "Цена в выдаче: " + money(item.price) : "Цена не извлечена";
+  return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
     regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
 }
 export async function compareMarketplacePrices(query, env = {}) {
