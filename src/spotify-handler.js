@@ -429,7 +429,7 @@ async function getDeezerGenres(artistName) {
 }
 async function getDeezerGenresById(artistId) {
   const id = String(artistId || "").replace(/^deezer-artist-/, "");
-  if (!/^\\d+$/.test(id)) return [];
+  if (!/^\d+$/.test(id)) return [];
   const detail = await fetchGenreJson("https://api.deezer.com/artist/" + encodeURIComponent(id));
   const values = [
     detail?.genre?.name,
@@ -439,7 +439,7 @@ async function getDeezerGenresById(artistId) {
 }
 async function getDeezerAlbumReleaseDate(albumId) {
   const id = String(albumId || "").replace(/^deezer-album-/, "");
-  if (!/^\\d+$/.test(id)) return "";
+  if (!/^\d+$/.test(id)) return "";
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id));
   return String(detail?.release_date || "");
 }
