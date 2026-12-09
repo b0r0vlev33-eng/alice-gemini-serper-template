@@ -5,6 +5,7 @@ import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
+import { handleOzonEmail } from "./ozon-email.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -14,6 +15,10 @@ import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
  * temporary D1 read/write probe only when MIGRATION_TEST_MODE is enabled.
  */
 export default {
+  async email(message, env) {
+    await handleOzonEmail(message, env);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
 
