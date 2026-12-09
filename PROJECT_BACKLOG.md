@@ -74,6 +74,9 @@ Additional music discovery modes:
 - [x] Track discovery is ranked by adjacent-artist relevance, popularity balance, and release freshness.
 - [x] Similar-artist and genre searches now exclude previously suggested/disliked tracks and persist new suggestions after successful delivery.
 - [x] Similar-artist and genre searches also exclude Spotify top tracks, recent plays, and saved tracks; this uses a lightweight 3-request lookup instead of loading the full profile/library.
+- [x] Added separate «Русская музыка» and «Зарубежная музыка» discovery sections; classification uses Cyrillic metadata and a curated Russian rock/metal artist list, while preserving listen-history and no-repeat filters.
+- [x] Added mood/activity requests such as «музыка для тренировки», «для работы», «для дороги», «мрачная» and «энергичная»; mapped to relevant metal/progressive styles.
+- [x] Added conversational shortcuts for evening thrillers, detectives, crime films, investigation series, and common daily/world/Russia news phrasings.
 - [x] Suggested-track history is no longer truncated at 2,000 entries.
 - [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
 - [x] Main reply keyboard simplified from 10 crowded rows to 6 grouped rows: cinema, music, news, Spotify, and shopping.
@@ -89,6 +92,7 @@ Additional music discovery modes:
 - [ ] Restore the production Telegram dialogue/webhook only after the migration is approved; do not overwrite the live bot during testing.
 
 ## E. Film and series recommendations
+- [x] Added a weekly Friday free-cinema report in the Cloudflare Worker: ranks crime/thriller/mystery titles and checks explicit free/ad-supported streaming availability for Germany and Russia; excludes subscription, rental and purchase offers. Requires `TMDB_API_KEY` for live checks.
 
 - [x] Existing viewing history and static recommendation catalogue are in the repository.
 - [x] Previously watched items are excluded using the imported viewing history.
