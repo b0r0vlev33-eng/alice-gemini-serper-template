@@ -213,7 +213,9 @@ async function getMusicProfile(accessToken, env = {}) {
   const libraryArtists = [...libraryArtistCounts.values()].sort((a,b)=>b.count-a.count);
   // Spotify has recently returned empty genre arrays for some accounts.
   // Enrich the profile with exact-name matches from independent music catalogs.
-  const genreArtists = [...artists.slice(0, 8), ...libraryArtists]
+  // Reserve slots for both six-month top artists and the saved library.
+  // Previously the first eight top artists could crowd out every library artist.
+  const genreArtists = [...artists.slice(0, 4), ...libraryArtists.slice(0, 8), ...artists.slice(4, 8)]
     .filter((artist, index, all) => artist?.name &&
       all.findIndex(item => (item?.id && artist.id && item.id === artist.id) ||
         String(item?.name || "").toLocaleLowerCase("ru") === String(artist.name).toLocaleLowerCase("ru")) === index)
