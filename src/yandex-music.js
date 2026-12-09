@@ -81,9 +81,10 @@ export async function getYandexAccessToken(env) {
   if (Number(token.expiresAt || 0) < Date.now() + 60000) token = await refreshToken(token, env);
   return token.accessToken;
 }
-async function yandexRequest(path, token) {
+async function yandexRequest(path, token, options = {}) {
   const response = await fetch(API + path, {
-    headers: { Authorization: "OAuth " + token, Accept: "application/json" }
+    ...options,
+    headers: { Authorization: "OAuth " + token, Accept: "application/json", ...(options.headers || {}) }
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Yandex Music API HTTP " + response.status);
@@ -135,7 +136,30 @@ export async function syncYandexMusicProfile(env) {
   ]);
   const old = await getJson(env.DB, PROFILE_KEY, null);
   const history = historyResult.status === "fulfilled" ? historyResult.value : null;
-  const liked = likedResult.status === "fulfilled" ? likedResult.value : null;
+  let liked = likedResult.status === "fulfilled" ? likedResult.value : null;
+
+  // The likes endpoint returns lightweight references { id, albumId }, not
+  // complete Track objects. Resolve them through POST /tracks before normalizing.
+  if (liked) {
+    const references = liked?.library?.tracks || liked?.tracks || [];
+    const fullTracks = references.filter(track => track && (track.title || track.name) && Array.isArray(track.artists));
+    const unresolved = references.filter(track => track?.id != null && !(track.title || track.name));
+    const resolved = [];
+    for (let offset = 0; offset < unresolved.length; offset += 100) {
+      const batch = unresolved.slice(offset, offset + 100);
+      const ids = batch.map(track => String(track.id) + (track.albumId != null ? ":" + String(track.albumId) : ""));
+      const body = new URLSearchParams();
+      for (const id of ids) body.append("track-ids", id);
+      const tracks = await yandexRequest("/tracks", token, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body
+      });
+      if (Array.isArray(tracks)) resolved.push(...tracks);
+      else if (Array.isArray(tracks?.tracks)) resolved.push(...tracks.tracks);
+    }
+    liked = { library: { tracks: [...fullTracks, ...resolved] } };
+  }
   const normalized = normalizeYandexMusicData(history, liked);
   if (!normalized.recent.length && !normalized.saved.length && old) {
     return { connected: true, historyCount: old.recent?.length || 0, likedCount: old.saved?.length || 0, stale: true, errors: [historyResult, likedResult].filter(x => x.status === "rejected").length };
