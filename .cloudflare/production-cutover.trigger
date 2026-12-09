@@ -1,1 +1,3 @@
 Approved production cutover retry 2 (user confirmed SPOTIFY_REFRESH_TOKEN was corrected). Run the guarded Cloudflare cutover workflow: deploy without cron, validate all production integrations, run read-only API and Alice checks, then switch the existing Telegram webhook to the production Worker.
+
+Retry production cutover after correcting the Spotify secret-name mismatch: use repository Actions secret SPOTIFY_REFRESH_TOKEN. Deploy without cron, validate production integrations, run read-only checks, then switch the existing Telegram webhook only after all checks pass.
