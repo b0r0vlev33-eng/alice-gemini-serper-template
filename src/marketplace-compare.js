@@ -177,15 +177,15 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
     !item.merchant || ["Ozon", "Яндекс Маркет"].includes(item.merchant)
   ).slice(0, 10);
   const couponNote = applicableCoupons.length
-    ? "\\n\\n<b>Сохранённые промокоды — проверь перед оплатой:</b>\\n" + applicableCoupons.map(item =>
+    ? "\n\n<b>Сохранённые промокоды — проверь перед оплатой:</b>\n" + applicableCoupons.map(item =>
         "• <b>" + escapeHtml(item.code) + "</b>" +
         (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
         (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "")
-      ).join("\\n") +
-      "\\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
+      ).join("\n") +
+      "\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
     : "";
-  return "<b>Сравнение: " + escapeHtml(cleanQuery) + "</b>\\n\\n" + blocks.join("\\n\\n") +
-    couponNote + "\\n\\n" + conclusion + "\\n\\n<i>" + cardNote + "</i>";
+  return "<b>Сравнение: " + escapeHtml(cleanQuery) + "</b>\n\n" + blocks.join("\n\n") +
+    couponNote + "\n\n" + conclusion + "\n\n<i>" + cardNote + "</i>";
 }
 
 function extractPromo(value) {
