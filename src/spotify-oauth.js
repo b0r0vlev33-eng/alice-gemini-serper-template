@@ -127,7 +127,7 @@ export async function handleSpotifyCallback(request, env = {}) {
     }
 
     const token = String(data.refresh_token).replace(/[&<>"]/g, "");
-    const body = "<p>Аккаунт Spotify авторизован. Чтобы сохранить подключение в Cloudflare, добавь этот токен в Worker Secrets как <code>SPOTIFY_REFRESH_TOKEN</code>.</p>" +
+    const body = "<p>Аккаунт Spotify авторизован. Чтобы сохранить подключение для Production, добавь этот токен в GitHub → Settings → Secrets and variables → Actions → Repository secrets, создав или заменив секрет <code>SPOTIFY_REFRESH_TOKEN</code>.</p>" +
       '<textarea readonly style="box-sizing:border-box;width:100%;height:100px">' + token + "</textarea>" +
       "<p>Не отправляй токен в чат и никому его не показывай. После сохранения секрета повторно разверни Worker.</p>";
     return new Response(htmlPage("Spotify подключён", body), {
