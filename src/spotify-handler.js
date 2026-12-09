@@ -34,13 +34,39 @@ async function spotifyFetch(url, options = {}) {
 }
 
 async function spotifyRequest(path, accessToken, options = {}) {
-  const response = await spotifyFetch(`${SPOTIFY}${path}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
-  });
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await spotifyFetch(`${SPOTIFY}${path}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
+    });
+    if (response.status !== 429 || attempt === 2) break;
+
+    // Respect Spotify's Retry-After header. Never retry earlier than requested;
+    // if the wait is too long for a user-facing Worker request, return the 429.
+    const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+    const waitMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+      ? retryAfterSeconds * 1000
+      : 1000 * (attempt + 1);
+    if (waitMs > 15000) break;
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+  }
   if (response.status === 204) return { response, data: null };
   const data = await response.json().catch(() => ({}));
   return { response, data };
+}
+
+async function searchInWaves(items, worker, batchSize = 3) {
+  const results = [];
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    const batch = items.slice(offset, offset + batchSize);
+    const settled = await Promise.all(batch.map(item => worker(item)));
+    results.push(...settled);
+    if (offset + batchSize < items.length) {
+      await new Promise(resolve => setTimeout(resolve, 700));
+    }
+  }
+  return results;
 }
 
 async function getAccessToken(env) {
@@ -566,16 +592,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const searchGenres = mode === "adjacent"
     ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
     : libraryGenres.slice(0, 5);
-  const genreBatches = await Promise.all(searchGenres.map(async genre =>
+  const genreBatches = await searchInWaves(searchGenres.slice(0, 4), async genre =>
     (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => []))
       .map(track => ({ ...track, _discoveryGenre: genre }))
-  ));
-  const batches = await Promise.all(candidates.slice(0, 12).map(async name => {
+  );
+  const batches = await searchInWaves(candidates.slice(0, 8), async name => {
     try {
       const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     } catch { return []; }
-  }));
+  });
 
   // A recommendation can contain several credited artists. Reserve every
   // credited artist, not only the first one, so collaborations cannot cause
@@ -610,10 +636,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       ...searchGenres,
       "metalcore", "progressive metal", "groove metal", "deathcore",
       "djent", "post-hardcore", "alternative metal", "nu metal"
-    ])].slice(0, 8);
-    const fallbackBatches = await Promise.all(fallbackTerms.map(term =>
+    ])].slice(0, 4);
+    const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(() => [])
-    ));
+    );
 
     // Genre searches can be dominated by a few familiar high-popularity acts.
     // Search a second wave of specific adjacent artists so new-artist mode has
@@ -628,14 +654,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       "Sylosis", "Orbit Culture", "Tesseract", "Rivers of Nihil"
     ].filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) &&
       !candidates.some(candidate => candidate.toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")))
-      .slice(0, 12);
-    const artistFallbackBatches = await Promise.all(discoveryArtists.map(async name => {
+      .slice(0, 8);
+    const artistFallbackBatches = await searchInWaves(discoveryArtists, async name => {
       try {
         const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
       } catch { return []; }
-    }));
+    });
     const fallbackRanked = uniqueTracks([...fallbackBatches.flat(), ...artistFallbackBatches.flat()])
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
