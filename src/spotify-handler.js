@@ -394,6 +394,8 @@ async function renderTrackList(accessToken, title, tracks, note="", chatId, db, 
     reply_markup: { inline_keyboard: keyboard },
     afterSend: () => saveMusicRecommendationState(chatId, {
       ...state,
+      recentTrackIds: [...new Set([...(state.recentTrackIds || []), ...enriched.map(track => String(track.id)).filter(Boolean)])],
+      recentTrackKeys: [...new Set([...(state.recentTrackKeys || []), ...enriched.map(recommendationTrackKey)])],
       trackMeta: state.trackMeta,
       updatedAt: new Date().toISOString()
     }, db)
@@ -516,15 +518,29 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   if(!queries.length)return "Не нашёл ориентир в Spotify. Уточни название.";
   const batches=await Promise.all(queries.map(x=>searchSpotifyTracks(accessToken,x,20).catch(()=>[])));
   const names=new Set((track?.artists||[]).map(x=>x.name.toLowerCase()));
-  const picks=uniqueTracks(batches.flat()).filter(x=>(x.artists||[]).every(y=>!names.has(y.name.toLowerCase()))).slice(0,8);
-  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId,db,env);
+  const state = await loadMusicRecommendationState(chatId, db);
+  const recentIds = new Set(state.recentTrackIds || []);
+  const recentKeys = new Set(state.recentTrackKeys || []);
+  const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
+  const picks=uniqueTracks(batches.flat()).filter(x=>
+    (x.artists||[]).every(y=>!names.has(y.name.toLowerCase())) &&
+    !recentIds.has(String(x.id)) && !recentKeys.has(recommendationTrackKey(x)) && !dislikedIds.has(String(x.id))
+  ).slice(0,8);
+  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId,db,env,state);
 }
 async function genreMusic(accessToken, query, chatId, db, env) {
   const q=String(query||"").trim();
   if(!q)return "Укажи жанр или настроение: «Жанр progressive metal».";
-  let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',20).catch(()=>[]);
-  if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,20);
-  return renderTrackList(accessToken, "Подборка: "+q,uniqueTracks(tracks),"Поиск в каталоге Spotify.",chatId,db,env);
+  let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',50).catch(()=>[]);
+  if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,50);
+  const state = await loadMusicRecommendationState(chatId, db);
+  const recentIds = new Set(state.recentTrackIds || []);
+  const recentKeys = new Set(state.recentTrackKeys || []);
+  const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
+  tracks = uniqueTracks(tracks).filter(track =>
+    !recentIds.has(String(track.id)) && !recentKeys.has(recommendationTrackKey(track)) && !dislikedIds.has(String(track.id))
+  );
+  return renderTrackList(accessToken, "Подборка: "+q,tracks.slice(0,8),"Новые варианты без уже предложенных треков.",chatId,db,env,state);
 }
 
 export async function handleSpotifyCommand(text, chatId, env = {}) {
