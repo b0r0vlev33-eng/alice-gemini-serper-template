@@ -1,0 +1,97 @@
+name: Activate Cloudflare production schedules
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Use DRY_RUN to verify readiness, or ENABLE_CLOUDFLARE_CRONS to activate production schedules."
+        required: true
+        type: choice
+        options:
+          - DRY_RUN
+          - ENABLE_CLOUDFLARE_CRONS
+        default: DRY_RUN
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-production-schedules
+  cancel-in-progress: false
+
+jobs:
+  schedule-cutover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tested migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare/migration-foundation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify production Worker readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            https://personal-assistant.b0r0vlev33.workers.dev/health \
+            | jq -e '.ok == true and .database == "connected"'
+          response="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            https://personal-assistant.b0r0vlev33.workers.dev/health/integrations)"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '
+            .ok == true and .database == "connected" and
+            .integrations.migrationTestMode == false and
+            .integrations.telegramDigest == true and
+            .integrations.gemini == true and
+            .integrations.ozonSearch == true and
+            .integrations.cinema == true and
+            .integrations.spotifyApi == true and
+            .integrations.cronSecret == true and
+            .integrations.scheduledDigests == true
+          '
+
+      - name: Stop after read-only preflight
+        if: inputs.confirmation == 'DRY_RUN'
+        run: |
+          echo "Preflight passed. No Worker deployment or schedule changes were made."
+          echo "To activate, rerun this workflow with confirmation ENABLE_CLOUDFLARE_CRONS."
+          echo "After successful activation, disable the matching Vercel Cron Jobs before their next scheduled run."
+
+      - name: Require explicit schedule-cutover confirmation
+        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        run: |
+          echo "Explicit activation confirmation received."
+          echo "This deploys the existing production Worker config with:"
+          echo "  0 4 * * *   (07:00 Europe/Moscow daily music radar)"
+          echo "  0 16 * * 5  (19:00 Europe/Moscow Friday metal + free-cinema digests)"
+
+      - name: Deploy production Worker with Cron Triggers
+        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          npx --yes wrangler@4 deploy --config wrangler.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
+          grep -F "schedule: 0 4 * * *" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
+          grep -F "schedule: 0 16 * * 5" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
+
+      - name: Verify production Worker after schedule activation
+        if: inputs.confirmation == 'ENABLE_CLOUDFLARE_CRONS'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            https://personal-assistant.b0r0vlev33.workers.dev/health \
+            | jq -e '.ok == true and .database == "connected"'
+          response="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 \
+            https://personal-assistant.b0r0vlev33.workers.dev/health/integrations)"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '.ok == true and .integrations.scheduledDigests == true and .integrations.migrationTestMode == false'
