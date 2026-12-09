@@ -7,6 +7,7 @@ import { handleDailyMetalTrends } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
+import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -53,6 +54,17 @@ export default {
 
     if (url.pathname === "/api/telegram-webhook") {
       return handleTelegramWebhook(request, env);
+    }
+
+    if (url.pathname === "/api/integration-smoke-test") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      }
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const result = await runIntegrationSmokeTest(env);
+      return Response.json(result);
     }
 
     if (url.pathname === "/health/integrations") {
