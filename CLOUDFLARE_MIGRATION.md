@@ -96,7 +96,7 @@ Dynamic film and series recommendations attempt a best-effort Kinopoisk card/rat
 2. Add the final Cloudflare Worker callback URI as a second Redirect URI.
 3. Set the exact same URI as `SPOTIFY_REDIRECT_URI` in Cloudflare.
 4. For initial setup, open `/api/spotify/login` on the isolated Worker host and complete authorization. The isolated callback URI is already declared in `wrangler.test.toml`.
-5. Save the displayed refresh token as the Cloudflare Worker secret `SPOTIFY_REFRESH_TOKEN`. Before production cutover, add the production callback URI to the Spotify app and set the matching `SPOTIFY_REDIRECT_URI` on the production Worker.
+5. Save the displayed refresh token as the Cloudflare Worker secret `SPOTIFY_REFRESH_TOKEN`. The production callback URI is already declared in `wrangler.toml` and `wrangler.bootstrap.toml`; add that exact URI to the Spotify app before production cutover.
 
 The live Telegram bot currently points to the isolated Worker host shown by `getWebhookInfo`. Do not change that webhook during validation. Do not point the Yandex Dialogs/Station skill at the isolated Worker until its separate voice-skill test has passed.
 
