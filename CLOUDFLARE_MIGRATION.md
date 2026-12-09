@@ -107,3 +107,13 @@ Do not point the live Telegram bot or Yandex skill at the test Worker.
 Vercel remains the active production host. Do not remove its environment
 variables, Blob objects, schedules, webhook, or deployment while this branch
 is being validated.
+
+
+## Ozon integrations (new, isolated)
+
+- Telegram product search: `/ozon`, the persistent `Найти на Ozon` keyboard button, and common product/budget descriptions route to `src/ozon-search.js`.
+- Product discovery uses the existing optional `SERPER_API_KEY` secret. Results are restricted to Ozon product URLs and ranked by query relevance. Price, rating, and review count are shown only when found in result snippets. Positive/negative review notes are limited to accessible search snippets; the bot explicitly says when review evidence is insufficient.
+- Ozon pickup notices are handled by the Worker's `email()` entry point in `src/ozon-email.js`. It accepts only Ozon sender domains and explicit pickup-ready language, deduplicates by Message-ID in D1, and queues a Telegram notification until a chat ID and bot token are available.
+- The inbound email code is ready, but no email route is configured yet. Cloudflare Email Routing requires a domain using Cloudflare DNS. Create a dedicated alias (not your main inbox) and forward only Ozon order-status emails to it; this avoids moving or losing your normal mailbox.
+- The existing Yandex Dialogs skill cannot initiate an arbitrary spoken announcement on an idle Station. A voice announcement on BORK needs a separate supported TTS bridge (for example, a locally running home-automation host); Telegram notification is the supported first delivery channel in this implementation.
+- No Ozon account password, session cookie, or buyer API credential is requested or stored.
