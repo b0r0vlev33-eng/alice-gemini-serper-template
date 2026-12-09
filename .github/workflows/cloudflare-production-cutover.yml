@@ -37,12 +37,16 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           set -euo pipefail
+          missing=()
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PROD_TELEGRAM_BOT_TOKEN GEMINI_API_KEY SERPER_API_KEY SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET SPOTIFY_REFRESH_TOKEN TMDB_API_KEY; do
             if [[ -z "${!name}" ]]; then
-              echo "Missing required GitHub Actions secret for: $name"
-              exit 1
+              missing+=("$name")
             fi
           done
+          if [[ "${#missing[@]}" -gt 0 ]]; then
+            printf 'Missing required GitHub Actions secrets: %s\\n' "${missing[*]}"
+            exit 1
+          fi
           identity="$(curl --fail --silent --show-error "https://api.telegram.org/bot$PROD_TELEGRAM_BOT_TOKEN/getMe")"
           echo "$identity" | jq '{ok: .ok, botUsername: .result.username}'
           echo "$identity" | jq -e '.ok == true and .result.username == "MyMetalAssistantBot"'
