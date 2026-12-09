@@ -147,10 +147,24 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   let market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
   // A narrow site: query can miss product pages that Google indexes under alternate paths.
   // Spend extra searches only for a marketplace whose first pass returned no valid cards.
-  if (!ozon.length || !market.length) {
+  const mergeProducts = (current, incoming) => {
+    const merged = new Map(current.map(item => [item.link, item]));
+    for (const item of incoming) {
+      const previous = merged.get(item.link);
+      if (!previous || (!previous.price && item.price) || (!previous.cardPrice && item.cardPrice) || item.score > previous.score) {
+        merged.set(item.link, item);
+      }
+    }
+    return [...merged.values()].sort((a, b) => b.score - a.score || (a.price || Infinity) - (b.price || Infinity)).slice(0, MAX_RESULTS);
+  };
+  if (!ozon.length || !market.length || !ozon.some(item => item.price) || !market.some(item => item.price)) {
     const fallbackQueries = [];
-    if (!ozon.length && ozonData) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
-    if (!market.length && marketData) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
+    if ((!ozon.length || !ozon.some(item => item.price)) && ozonData) {
+      fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
+    }
+    if ((!market.length || !market.some(item => item.price)) && marketData) {
+      fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
+    }
     const fallbackResults = await Promise.allSettled(fallbackQueries.map(([, searchQuery]) =>
       serperSearch(searchQuery, env.SERPER_API_KEY)
     ));
@@ -164,11 +178,11 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       }
       const parsed = parseMarketplaceResults(cleanQuery, result.value?.organic, marketplace);
       if (marketplace === "ozon" && parsed.length) {
-        ozon = parsed;
+        ozon = mergeProducts(ozon, parsed);
         ozonError = "";
       }
       if (marketplace === "yandex" && parsed.length) {
-        market = parsed;
+        market = mergeProducts(market, parsed);
         marketError = "";
       }
     }
