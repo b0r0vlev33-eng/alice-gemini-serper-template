@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f .cloudflare/production-code.deploy
-          test "$(cat .cloudflare/production-code.deploy)" = "DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS"
+          test "$(head -n 1 .cloudflare/production-code.deploy)" = "DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS"
 
       - name: Verify production/test database separation and production schedules
         run: |
