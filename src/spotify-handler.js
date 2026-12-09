@@ -169,7 +169,6 @@ async function getPagedLibrary(accessToken, path, maxPages = 3) {
 async function getMusicProfile(accessToken) {
   const paths = [
     "/me/top/artists?time_range=medium_term&limit=20",
-    "/me/top/tracks?time_range=medium_term&limit=20",
     "/me/player/recently-played?limit=20"
   ];
   const results = await Promise.all(paths.map(async path => {
@@ -177,14 +176,31 @@ async function getMusicProfile(accessToken) {
     if (!response.ok) return [];
     return Array.isArray(data?.items) ? data.items : [];
   }));
-  const [artists, tracksRaw, recentRaw] = results;
+  const [artists, recentRaw] = results;
+  // Spotify may return an empty or unavailable top-tracks collection even when
+  // the account has listening history. Try all supported periods before fallback.
+  let tracksRaw = [];
+  for (const range of ["medium_term", "long_term", "short_term"]) {
+    const { response, data } = await spotifyRequest(
+      "/me/top/tracks?time_range=" + range + "&limit=20",
+      accessToken
+    );
+    if (response.ok && Array.isArray(data?.items) && data.items.length) {
+      tracksRaw = data.items;
+      break;
+    }
+  }
   const [savedTrackItems, savedAlbumItems] = await Promise.all([
     getPagedLibrary(accessToken, "/me/tracks"),
     getPagedLibrary(accessToken, "/me/albums")
   ]);
-  const tracks = tracksRaw;
   const recent = recentRaw.map(x => x.track).filter(Boolean);
   const saved = savedTrackItems.map(x => x.track).filter(Boolean);
+  const topTracksAvailable = tracksRaw.length > 0;
+  const fallbackTracks = [...recent, ...saved].filter((track, index, all) =>
+    track?.id && all.findIndex(item => item?.id === track.id) === index
+  );
+  const tracks = topTracksAvailable ? tracksRaw : fallbackTracks;
   const libraryArtistCounts = new Map();
   const addLibraryArtist = artist => {
     if (!artist?.id || !artist?.name) return;
@@ -203,7 +219,7 @@ async function getMusicProfile(accessToken) {
   for (const artist of artists) for (const genre of artist.genres || []) counts.set(genre, (counts.get(genre) || 0) + 2);
   for (const genres of genreResults) for (const genre of genres) counts.set(genre, (counts.get(genre) || 0) + 1);
   const genres = [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(x=>x[0]);
-  return { artists, tracks, recent, saved, genres, libraryArtists, savedAlbumCount: savedAlbumItems.length };
+  return { artists, tracks, recent, saved, genres, libraryArtists, savedAlbumCount: savedAlbumItems.length, topTracksAvailable };
 }
 
 
@@ -213,8 +229,9 @@ function escapeTelegram(value) {
 function renderMusicProfile(profile) {
   const artists = profile.artists.slice(0,8).map((a,i)=>(i+1)+". "+escapeTelegram(a.name)).join("\n") || "Пока нет списка исполнителей.";
   const tracks = profile.tracks.slice(0,8).map((t,i)=>(i+1)+". "+escapeTelegram(t.name)+" — "+escapeTelegram((t.artists||[]).map(a=>a.name).join(", "))).join("\n") || "Пока нет списка треков.";
+  const tracksHeading = profile.topTracksAvailable ? "Топ треков" : "Треки из недавних и любимых";
   const genres = profile.genres.length ? profile.genres.map(escapeTelegram).join(", ") : "Жанры не предоставлены Spotify.";
-  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>Топ треков</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
+  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
 async function getListenedTrackIds(accessToken) {
   const paths = [
