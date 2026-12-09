@@ -201,7 +201,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
         "• <b>" + escapeHtml(item.code) + "</b>" +
         (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
         (item.expiresAt ? " · до " + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "") +
-        (item.source ? " · " + escapeHtml(item.source) : "") + (item.sourceUrl ? " · <a href=\\""+escapeHtml(item.sourceUrl)+"\\">пост</a>" : "")
+        (item.source ? " · " + escapeHtml(item.source) : "") + (item.sourceUrl ? ' · <a href="' + escapeHtml(item.sourceUrl) + '">пост</a>' : "")
       ).join("\n") +
       "\nКупоны не вычтены из итоговой цены: применимость и условия нужно проверить в корзине."
     : "";
