@@ -132,8 +132,28 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
       '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
   }
-  const ozon = parseMarketplaceResults(cleanQuery, ozonData?.organic, "ozon");
-  const market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
+  let ozon = parseMarketplaceResults(cleanQuery, ozonData?.organic, "ozon");
+  let market = parseMarketplaceResults(cleanQuery, marketData?.organic, "yandex");
+  // A narrow site: query can miss product pages that Google indexes under alternate paths.
+  // Spend extra searches only for a marketplace whose first pass returned no valid cards.
+  if (!ozon.length || !market.length) {
+    try {
+      const fallbackQueries = [];
+      if (!ozon.length) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
+      if (!market.length) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
+      const fallbackResults = await Promise.all(fallbackQueries.map(async ([marketplace, searchQuery]) => ({
+        marketplace,
+        data: await serperSearch(searchQuery, env.SERPER_API_KEY)
+      })));
+      for (const result of fallbackResults) {
+        const parsed = parseMarketplaceResults(cleanQuery, result.data?.organic, result.marketplace);
+        if (result.marketplace === "ozon" && parsed.length) ozon = parsed;
+        if (result.marketplace === "yandex" && parsed.length) market = parsed;
+      }
+    } catch (error) {
+      console.warn("Marketplace fallback search unavailable:", error?.name || "Error");
+    }
+  }
   if (!ozon.length && !market.length) {
     return "Не нашёл подтверждённых карточек товара на обеих площадках. Уточни модель или открой поиск: " +
       '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
