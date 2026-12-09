@@ -170,8 +170,8 @@ test("comparison retries broad search when cards are found but prices are missin
   try {
     const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
     assert.equal(queries.length, 4);
-    assert.match(result, /Цена в выдаче: 31\\s990 ₽/);
-    assert.match(result, /Предварительно выгоднее <b>Яндекс Маркет<\\/b>/);
+    assert.match(result, /Цена в выдаче: 31\s990 ₽/);
+    assert.match(result, /Предварительно выгоднее <b>Яндекс Маркет<\/b>/);
   } finally {
     globalThis.fetch = originalFetch;
   }
