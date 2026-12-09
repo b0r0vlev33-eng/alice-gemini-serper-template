@@ -50,23 +50,16 @@ jobs:
             .integrations.scheduledDigests == true
           '
 
-      - name: Stop after read-only preflight
-        if: false
-        run: |
-          echo "Preflight passed. No Worker deployment or schedule changes were made."
-          echo "To activate, rerun this workflow with confirmation ENABLE_CLOUDFLARE_CRONS."
-          echo "After successful activation, disable the matching Vercel Cron Jobs before their next scheduled run."
-
       - name: Require explicit schedule-cutover confirmation
-        if: true
         run: |
+          set -euo pipefail
+          grep -Fx "I_APPROVE_CLOUDFLARE_SCHEDULE_ACTIVATION" .cloudflare/schedules.enable
           echo "Explicit activation confirmation received."
-          echo "This deploys the existing production Worker config with:"
+          echo "Deploying the existing production config with:"
           echo "  0 4 * * *   (07:00 Europe/Moscow daily music radar)"
           echo "  0 16 * * 5  (19:00 Europe/Moscow Friday metal + free-cinema digests)"
 
       - name: Deploy production Worker with Cron Triggers
-        if: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -80,7 +73,6 @@ jobs:
           grep -F "schedule: 0 16 * * 5" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
 
       - name: Verify production Worker after schedule activation
-        if: true
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-delay 2 \
