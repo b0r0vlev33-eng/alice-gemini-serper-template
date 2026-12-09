@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { diagnoseGemini, handleAliceRequest } from "../src/alice-handler.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
+// Russian Cyrillic casing is validated explicitly in the isolated webhook workflow.
 test("Gemini diagnostics classify upstream 5xx errors as temporary, not healthy", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json(
