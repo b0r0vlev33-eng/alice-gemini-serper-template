@@ -250,6 +250,32 @@ test("Ozon search uses Serper product and review searches and returns direct pro
   }
 });
 
+test("Ozon search retries a broader domain query when strict product search returns no cards", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    const payload = JSON.parse(options.body);
+    calls.push(payload.q);
+    const isFallback = payload.q.startsWith("ozon.ru ");
+    return Response.json({
+      organic: isFallback ? [{
+        title: "Робот-пылесос Roborock S8 Pro Ultra 89999 ₽",
+        snippet: "Станция самоочистки, рейтинг 4,8",
+        link: "https://www.ozon.ru/product/roborock-s8-pro-ultra-123/"
+      }] : []
+    });
+  };
+  try {
+    const result = await searchOzonProducts("Roborock S8 Pro Ultra", { SERPER_API_KEY: "test-key" });
+    assert.equal(calls.length, 3);
+    assert.match(calls[2], /^ozon\\.ru Roborock S8 Pro Ultra/);
+    assert.match(result, /Подборка Ozon/);
+    assert.match(result, /Открыть карточку Ozon/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Ozon search has a safe direct-search fallback when Serper is not configured", async () => {
   const result = await searchOzonProducts("наушники до 5000", {});
   assert.match(result, /SERPER_API_KEY/);
