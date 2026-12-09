@@ -33,11 +33,11 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         telegram: { status: "ok" },
         ozon: { status: "ok", ozonProductResults: 1 },
         cinema: { status: "ok" },
-        spotify: { status: "ok" }
+        spotify: { status: "configured_not_verified", oauthReady: false }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
