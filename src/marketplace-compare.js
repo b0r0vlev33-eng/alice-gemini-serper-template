@@ -142,8 +142,8 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   // Spend extra searches only for a marketplace whose first pass returned no valid cards.
   if (!ozon.length || !market.length) {
     const fallbackQueries = [];
-    if (!ozon.length) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
-    if (!market.length) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
+    if (!ozon.length && ozonData) fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
+    if (!market.length && marketData) fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
     const fallbackResults = await Promise.allSettled(fallbackQueries.map(([, searchQuery]) =>
       serperSearch(searchQuery, env.SERPER_API_KEY)
     ));
