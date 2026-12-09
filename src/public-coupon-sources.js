@@ -137,7 +137,7 @@ export async function syncPublicCouponSources(db, now = Date.now()) {
       return { source: source.username, status: "ok", couponsFound: coupons.length };
     } catch (error) {
       console.warn("Public coupon source unavailable:", source.username, error?.name || "Error");
-      return { source: source.username, status: "unavailable", couponsFound: 0 };
+      return { source: source.username, status: "unavailable", couponsFound: 0, error: String(error?.message || "fetch failed").slice(0, 120) };
     }
   }));
   const items = [...byKey.values()]
