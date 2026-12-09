@@ -338,6 +338,7 @@ test("Film recommendation history is committed only after successful Telegram de
 });
 
 
+// Guard the persisted queue/cursor so catalogue discovery can continue past page 12.
 test("Film recommendations progressively load and persist TMDB pages", async () => {
   const originalFetch = globalThis.fetch;
   const rows = new Map();
