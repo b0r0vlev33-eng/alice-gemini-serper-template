@@ -37,7 +37,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
       readOnly: true,
       checks: {
         telegram: { status: "ok", botUsername: "test_bot", webhookHost: "personal-assistant-migration-test.b0r0vlev33.workers.dev" },
-        ozon: { status: "ok", ozonProductResults: 1, reviewEvidenceMatches: 1 },
+        ozon: { status: "ok", ozonProductResults: 1, searchMode: "strict_product_path", reviewEvidenceMatches: 1 },
         cinema: { status: "ok" },
         kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
         spotify: { status: "ok", oauthReady: false, apiVerified: true }
