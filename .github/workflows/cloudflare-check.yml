@@ -117,6 +117,12 @@ jobs:
       - name: Test Worker health endpoint and D1 binding
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health
 
+      - name: Report configured integrations without exposing credentials
+        run: |
+          response="$(curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health/integrations)"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '.ok == true and .stage == "integration-readiness"'
+
       - name: Test D1 JSON storage read/write/delete
         run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
 
