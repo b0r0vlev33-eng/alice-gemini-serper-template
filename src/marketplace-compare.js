@@ -96,11 +96,15 @@ async function serperSearch(query, apiKey) {
   const response = await fetch(SERPER_ENDPOINT, {
     method: "POST",
     headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 20 }),
+    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 10 }),
     signal: AbortSignal.timeout(7000)
   });
-  if (!response.ok) throw new Error("Search provider HTTP " + response.status);
-  return response.json();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = String(data?.message || data?.error?.message || data?.error || "").slice(0, 100);
+    throw new Error("Search provider HTTP " + response.status + (detail ? ": " + detail : ""));
+  }
+  return data;
 }
 function money(value) {
   return value == null ? "" : new Intl.NumberFormat("ru-RU").format(value) + " ₽";
@@ -123,8 +127,8 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   let ozonData = null, marketData = null;
   let ozonError = "", marketError = "";
   const errorReason = error => {
-    const status = String(error?.message || "").match(/HTTP (\d{3})/)?.[1];
-    return status ? "HTTP " + status :
+    const match = String(error?.message || "").match(/HTTP (\d{3})(?:: ([^\\n]{1,100}))?/);
+    return match ? "HTTP " + match[1] + (match[2] ? ": " + match[2] : "") :
       error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
   };
   const initialResults = await Promise.allSettled([
