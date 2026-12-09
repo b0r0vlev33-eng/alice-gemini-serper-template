@@ -10,7 +10,7 @@ function post(channel, id, body) {
     body + "</div></div></div>";
 }
 
-// These fixtures mirror public Telegram post markup and verify source attribution.
+// These fixtures mirror public Telegram post markup and verify source attribution.\n// The worker diagnostics expose fetch failures without disclosing credentials.
 test("public coupon parser extracts Ozon and Yandex codes with source links and expiry", () => {
   const html = [
     post("poblat", 123, "Скидка 20% на наборы. Промокод на скидку 20%: <code>D47BFBCFDC70</code>. Акция доступна для всех пользователей Ozon до 13 декабря."),
