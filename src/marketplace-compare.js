@@ -144,12 +144,24 @@ export async function compareMarketplacePrices(query, env = {}) {
   )[0];
   const ozonBest = best(ozon);
   const marketBest = best(market);
-  const compareCardPrices = ozonBest?.cardPrice != null && marketBest?.cardPrice != null;
-  const ozonFinal = (compareCardPrices ? ozonBest?.cardPrice : ozonBest?.price) ?? null;
-  const marketFinal = (compareCardPrices ? marketBest?.cardPrice : marketBest?.price) ?? null;
+  const queryTokens = tokenize(cleanQuery).filter(token => token.length > 1);
+  const modelTokens = queryTokens.filter(token => /\\d/.test(token));
+  const titleTokens = item => new Set(tokenize(item.title));
+  const coversRequestedModel = item => {
+    const tokens = titleTokens(item);
+    const required = modelTokens.length ? modelTokens : queryTokens.slice(0, Math.min(3, queryTokens.length));
+    return required.length > 0 && required.every(token => tokens.has(token));
+  };
+  const sameModel = Boolean(ozonBest && marketBest &&
+    coversRequestedModel(ozonBest) && coversRequestedModel(marketBest));
+  const compareCardPrices = sameModel && ozonBest?.cardPrice != null && marketBest?.cardPrice != null;
+  const ozonFinal = sameModel ? ((compareCardPrices ? ozonBest?.cardPrice : ozonBest?.price) ?? null) : null;
+  const marketFinal = sameModel ? ((compareCardPrices ? marketBest?.cardPrice : marketBest?.price) ?? null) : null;
   const priceBasis = compareCardPrices ? "по специальным ценам карт" : "по обычным ценам из выдачи";
-  let conclusion = "Не удалось честно определить победителя: не хватает подтверждённых цен.";
-  if (ozonFinal != null && marketFinal != null) {
+  let conclusion = sameModel
+    ? "Не удалось честно определить победителя: не хватает подтверждённых цен."
+    : "Не сравниваю цены как равнозначные: поисковая выдача не подтвердила одну и ту же модель/модификацию на обеих площадках. Проверь объём памяти, цвет, комплектацию и продавца по ссылкам.";
+  if (sameModel && ozonFinal != null && marketFinal != null) {
     const delta = Math.abs(ozonFinal - marketFinal);
     const winner = ozonFinal < marketFinal ? "Ozon" : marketFinal < ozonFinal ? "Яндекс Маркет" : "одинаковая цена";
     conclusion = winner === "одинаковая цена"
