@@ -104,10 +104,35 @@ async function checkSpotify(env) {
   const hasClient = Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET);
   const oauthReady = hasClient && Boolean(env.SPOTIFY_REDIRECT_URI);
   const apiReady = hasClient && Boolean(env.SPOTIFY_REFRESH_TOKEN);
-  return {
-    status: apiReady ? "configured_not_verified" : "not_configured",
-    oauthReady
-  };
+  if (!apiReady) return { status: "not_configured", oauthReady };
+
+  try {
+    const credentials = btoa(String(env.SPOTIFY_CLIENT_ID) + ":" + String(env.SPOTIFY_CLIENT_SECRET));
+    const token = await requestJson(SPOTIFY_AUTH + "/api/token", {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + credentials,
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: String(env.SPOTIFY_REFRESH_TOKEN)
+      })
+    });
+    if (!token.ok || !token.data?.access_token) {
+      return { status: "rejected", oauthReady, httpStatus: token.status };
+    }
+
+    const profile = await requestJson("https://api.spotify.com/v1/me", {
+      headers: { Authorization: "Bearer " + token.data.access_token }
+    });
+    if (!profile.ok || !profile.data?.id) {
+      return { status: "rejected", oauthReady, httpStatus: profile.status };
+    }
+    return { status: "ok", oauthReady, apiVerified: true };
+  } catch {
+    return { status: "unreachable", oauthReady };
+  }
 }
 
 export async function runIntegrationSmokeTest(env = {}) {
