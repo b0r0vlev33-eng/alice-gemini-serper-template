@@ -604,8 +604,56 @@ export function isRussianLanguageTrack(track) {
   return hasCyrillic || knownRussianAct;
 }
 
+function hasUsableMusicProfile(profile) {
+  return Boolean(profile && (
+    (profile.artists || []).length || (profile.tracks || []).length ||
+    (profile.recent || []).length || (profile.saved || []).length ||
+    (profile.libraryArtists || []).length
+  ));
+}
+
+function mergeMusicProfiles(live, cached) {
+  if (!hasUsableMusicProfile(live)) return cached || live;
+  const merge = (a, b, key) => {
+    const seen = new Set();
+    return [...(a || []), ...(b || [])].filter(item => {
+      const id = String(item?.id || "");
+      const name = String(item?.name || "").toLocaleLowerCase("ru");
+      const identity = id || name;
+      if (!identity || seen.has(identity)) return false;
+      seen.add(identity);
+      return true;
+    }).slice(0, 500);
+  };
+  return {
+    ...cached,
+    ...live,
+    artists: merge(live.artists, cached?.artists),
+    tracks: merge(live.tracks, cached?.tracks),
+    recent: merge(live.recent, cached?.recent),
+    saved: merge(live.saved, cached?.saved),
+    libraryArtists: merge(live.libraryArtists, cached?.libraryArtists),
+    genres: merge(live.genres, cached?.genres, "name"),
+    primaryGenres: merge(live.primaryGenres, cached?.primaryGenres, "name"),
+    broadGenres: merge(live.broadGenres, cached?.broadGenres, "name"),
+    topTracksAvailable: Boolean(live.topTracksAvailable || cached?.topTracksAvailable),
+    snapshotUpdatedAt: new Date().toISOString(),
+    snapshotSources: ["Spotify live", ...(cached?.snapshotSources || [])]
+  };
+}
+
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
-  const p = await getMusicProfile(accessToken, env, { lightweight: true });
+  const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
+  const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
+  const liveProfile = await getMusicProfile(accessToken, env, { lightweight: true });
+  const p = mergeMusicProfiles(liveProfile, cachedProfile);
+  if (hasUsableMusicProfile(liveProfile)) {
+    await putJson(db, profileKey, {
+      ...p,
+      snapshotUpdatedAt: new Date().toISOString(),
+      snapshotSources: ["Spotify"]
+    }).catch(error => console.warn("Spotify profile snapshot could not be saved:", error?.name || "Error"));
+  }
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
   const previouslySuggested = new Set(state.recentTrackIds);
