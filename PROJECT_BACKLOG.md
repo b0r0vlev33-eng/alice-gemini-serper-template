@@ -101,7 +101,9 @@ Additional music discovery modes:
 - Use a fallback search path if Ozon API access is unavailable or unstable. Never claim to have read reviews that were not actually accessible.
 
 **Status**
-- [ ] Not implemented. No Ozon API/search/reviews integration is currently present.
+- [x] Added Telegram `/ozon`, persistent keyboard entry, natural product-description intent detection, Ozon-only product-card filtering, relevance ranking, price/rating/review-count extraction when present, and review-snippet evidence when available.
+- [x] Added direct Ozon search fallback when the search provider is unavailable.
+- [ ] Configure/verify `SERPER_API_KEY` on the isolated Worker and validate live Ozon results. Public search snippets are not a substitute for reading every full review; unavailable review evidence is explicitly marked.
 
 ## G. Ozon pickup notifications through Alice / Yandex smart home
 
@@ -110,7 +112,11 @@ Additional music discovery modes:
 - Desired spoken notification: «У тебя появился заказ в пункте выдачи Ozon».
 
 **Status**
-- [ ] Not implemented. This requires a supported Ozon event source and a separate Yandex smart-home integration; no ready-made working chain is currently configured.
+- [x] Added an inbound-email event handler for Ozon pickup-ready messages, strict sender/status checks, D1 deduplication, and a pending Telegram notification queue.
+- [x] Added a Telegram chat-id registration step so the next bot interaction can deliver queued notifications.
+- [ ] Configure a Cloudflare Email Routing address on a domain already managed by Cloudflare DNS, then forward only Ozon order emails to that address. Cloudflare Email Routing is available on Workers Free, but it requires a domain.
+- [ ] Configure a separate test Telegram bot/chat and verify a real Ozon pickup-ready email end to end.
+- [ ] Voice announcement on BORK is not implemented: the standard Yandex Dialogs webhook responds during an active user session and is not a general unsolicited TTS channel. Do not claim that the Station can speak proactively until a supported local/third-party TTS bridge is configured.
 
 ## H. Hosting and migration gates
 
