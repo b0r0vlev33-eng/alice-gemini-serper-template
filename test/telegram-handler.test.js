@@ -458,8 +458,8 @@ test("Telegram 'Ещё фильмы' returns the next unseen batch instead of re
       }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
       assert.equal(response.status, 200);
     }
-    const firstTitle = sent[0].text.match(/1\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1];
-    const secondTitle = sent[1].text.match(/1\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1];
+    const firstTitle = sent[0].text.match(/1\. <b>(.*?)<\/b> \(\d{4}\)/)?.[1];
+    const secondTitle = sent[1].text.match(/1\. <b>(.*?)<\/b> \(\d{4}\)/)?.[1];
     assert.ok(firstTitle);
     assert.ok(secondTitle);
     assert.notEqual(firstTitle, secondTitle);
