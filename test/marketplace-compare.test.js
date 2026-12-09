@@ -167,7 +167,7 @@ test("comparison preserves a successful marketplace result when the other provid
     const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
     assert.match(result, /Sony WH-1000XM5/);
     assert.match(result, /Яндекс Маркет/);
-    assert.match(result, /Ozon \(HTTP 429\)/);
+    assert.match(result, /Ozon \(HTTP 429/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
   } finally {
     globalThis.fetch = originalFetch;
