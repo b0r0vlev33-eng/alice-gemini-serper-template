@@ -418,7 +418,7 @@ test("Telegram /help gives a short, grouped guide and removes the bulky reply ke
     assert.match(sentPayload.text, /Музыка/);
     assert.match(sentPayload.text, /Spotify/);
     assert.match(sentPayload.text, /Покупки/);
-    assert.match(sentPayload.text, /Ещё фильмы/);
+    assert.match(sentPayload.text, /одной кнопке «Команды»/);
     assert.deepEqual(sentPayload.reply_markup, { remove_keyboard: true });
   } finally {
     globalThis.fetch = originalFetch;
