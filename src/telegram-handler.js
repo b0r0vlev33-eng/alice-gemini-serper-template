@@ -895,6 +895,7 @@ async function handler(req, res, env = {}) {
   else if (!command && /^\/(?:top10)(?:\s|$)/i.test(normalized)) command = "top";
   else if (!command && /^\/(?:rostov)(?:\s|$)/i.test(normalized)) command = "rostov";
   else if (!command && /^\/(?:digest)(?:\s|$)/i.test(normalized)) command = "all";
+  else if (!command && /^(?:\\/yandex_sync|синхронизируй(?:\\s+историю)?\\s+яндекс\\s+музык(?:и|у)|обнови(?:\\s+историю)?\\s+яндекс\\s+музык(?:и|у))(?:[.!?\\s]|$)/i.test(normalized)) command = "spotify";
   else if (!command && /^\/(?:spotify_connect)(?:\s|$)/i.test(normalized)) command = "spotify-connect";
   else if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:новости сегодня|главные новости сегодня|главное за сегодня|главные события дня|что произошло сегодня|что нового в мире|новости мира|новости россии|сводка новостей)(?:[.!?\s]|$)/i.test(normalized)) command = "news";
   else if (/^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
