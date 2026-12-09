@@ -82,13 +82,14 @@ export function parseMarketplaceResults(query, organic, marketplace) {
 export function extractCompareQuery(value) {
   return String(value || "").trim()
     .replace(/^\/(?:compare|сравнить)(?:@\w+)?\s*/i, "")
-    .replace(/^(?:сравни\s+(?:цены|товары|маркетплейсы)|где\s+дешевле|сравнить\s+цены|найди\s+самую\s+низкую\s+цену)\s*/iu, "")
+    .replace(/^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))\s*/iu, "")
+    .replace(/^(?:на|товар)\s+/iu, "")
     .trim().slice(0, 180);
 }
 export function isMarketplaceCompareIntent(value) {
   const text = String(value || "").trim();
   return /^\/(?:compare|сравнить)(?:\s|$)/i.test(text) ||
-    /^(?:сравни\s+(?:цены|товары|маркетплейсы)|где\s+дешевле|сравнить\s+цены|найди\s+самую\s+низкую\s+цену)(?:[\s:,-]|$)/iu.test(text);
+    /^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))(?:[\s:,-]|$)/iu.test(text);
 }
 async function serperSearch(query, apiKey) {
   const response = await fetch(SERPER_ENDPOINT, {
