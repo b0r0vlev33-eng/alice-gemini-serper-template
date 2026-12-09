@@ -647,6 +647,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
   const liveProfile = await getMusicProfile(accessToken, env, { lightweight: true });
   const p = mergeMusicProfiles(liveProfile, cachedProfile);
+  p.yandexMusic = await getJson(db, "yandex-music/profile.json", null).catch(() => null);
   if (hasUsableMusicProfile(liveProfile)) {
     await putJson(db, profileKey, {
       ...p,
@@ -654,7 +655,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       snapshotSources: ["Spotify"]
     }).catch(error => console.warn("Spotify profile snapshot could not be saved:", error?.name || "Error"));
   }
-  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const yandexArtists = p.yandexMusic?.artists || [];
+  const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
+  const yandexTrackKeys = new Set(yandexTracks.map(recommendationTrackKey));
+  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || []), ...yandexArtists].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
   const previouslySuggested = new Set(state.recentTrackIds);
   const previouslySuggestedKeys = new Set(state.recentTrackKeys || []);
@@ -662,7 +666,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const dislikedTrackIds = new Set(Object.entries(feedback).filter(([,v]) => v?.vote === "dislike").map(([id]) => id));
   const likedArtistNames = [...new Set(Object.values(feedback).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean))];
   const dislikedArtistNames = new Set(Object.values(feedback).filter(v => v?.vote === "dislike").map(v => String(v.primaryArtist || "").toLocaleLowerCase("ru")));
-  const excluded = new Set([...p.tracks, ...p.recent, ...p.saved].map(t => t.id));
+  const excluded = new Set([...p.tracks, ...p.recent, ...p.saved, ...yandexTracks].map(t => t.id));
   const libraryGenres = (p.primaryGenres || p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
 
   // Expand the user's actual top artists into adjacent scenes instead of searching
@@ -686,7 +690,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     "jinjer": ["Spiritbox", "Unprocessed", "Twelve Foot Ninja", "VOLA", "Sicksense", "Tesseract"]
   };
   const candidates = [];
-  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40)];
+  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40)];
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
@@ -746,7 +750,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (error?.status !== 429) throw error;
     spotifyRateLimited = true;
   }
-  if (spotifyRateLimited && (!p.artists.length || (!p.recent.length && !p.saved.length && !p.tracks.length))) {
+  if (spotifyRateLimited && ((!p.artists.length && !yandexArtists.length) || (!p.recent.length && !p.saved.length && !p.tracks.length && !yandexTracks.length))) {
     return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
   }
   let deezerFallback = [];
@@ -779,7 +783,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   for (const track of rankedTracks) {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
-    if (excluded.has(track.id) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track)) || dislikedTrackIds.has(String(track.id))) continue;
+    if (excluded.has(track.id) || yandexTrackKeys.has(recommendationTrackKey(track)) || previouslySuggested.has(track.id) || previouslySuggestedKeys.has(recommendationTrackKey(track)) || dislikedTrackIds.has(String(track.id))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     if (trackArtists.some(name => dislikedArtistNames.has(name.toLocaleLowerCase("ru")))) continue;
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
@@ -872,11 +876,13 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   const listenedIds = await getListenedTrackIds(accessToken);
   const recentIds = new Set(state.recentTrackIds || []);
   const recentKeys = new Set(state.recentTrackKeys || []);
+  const yandexProfile = await getJson(db, "yandex-music/profile.json", null).catch(() => null);
+  const yandexKeys = new Set([...(yandexProfile?.recent || []), ...(yandexProfile?.saved || [])].map(recommendationTrackKey));
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
   const dislikedArtists = new Set(Object.values(state.feedback || {}).filter(vote => vote?.vote === "dislike").map(vote => String(vote.primaryArtist || "").toLowerCase()));
   const picks=uniqueTracks(batches.flat()).filter(x=>
     (x.artists||[]).every(y=>!names.has(y.name.toLowerCase()) && !dislikedArtists.has(y.name.toLowerCase())) &&
-    !listenedIds.has(String(x.id)) && !recentIds.has(String(x.id)) &&
+    !listenedIds.has(String(x.id)) && !yandexKeys.has(recommendationTrackKey(x)) && !recentIds.has(String(x.id)) &&
     !recentKeys.has(recommendationTrackKey(x)) && !dislikedIds.has(String(x.id))
   ).slice(0,8);
   return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId,db,env,state);
@@ -893,7 +899,7 @@ async function genreMusic(accessToken, query, chatId, db, env) {
   const dislikedIds = new Set(Object.entries(state.feedback || {}).filter(([, vote]) => vote?.vote === "dislike").map(([id]) => id));
   const dislikedArtists = new Set(Object.values(state.feedback || {}).filter(vote => vote?.vote === "dislike").map(vote => String(vote.primaryArtist || "").toLowerCase()));
   tracks = uniqueTracks(tracks).filter(track =>
-    !listenedIds.has(String(track.id)) && !recentIds.has(String(track.id)) &&
+    !listenedIds.has(String(track.id)) && !yandexKeys.has(recommendationTrackKey(track)) && !recentIds.has(String(track.id)) &&
     !recentKeys.has(recommendationTrackKey(track)) && !dislikedIds.has(String(track.id)) &&
     (track.artists || []).every(artist => !dislikedArtists.has(String(artist.name || "").toLowerCase()))
   );
