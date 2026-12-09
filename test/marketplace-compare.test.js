@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   compareMarketplacePrices,
   extractCompareQuery,
+  extractStructuredProductPrice,
   isMarketplaceCompareIntent,
   listSavedCoupons,
   parseMarketplaceResults,
@@ -120,6 +121,46 @@ test("comparison searches both marketplaces and reports a provisional winner", a
     assert.match(result, /выгоднее <b>Ozon<\/b>/);
     assert.match(result, /31/);
     assert.match(result, /32/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("structured product price parser reads RUB offers and price metadata", () => {
+  const jsonLd = '<script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"19 990.00","priceCurrency":"RUB"}}</script>';
+  const meta = '<meta property="product:price:amount" content="25990">';
+  assert.equal(extractStructuredProductPrice(jsonLd), 19990);
+  assert.equal(extractStructuredProductPrice(meta), 25990);
+  assert.equal(extractStructuredProductPrice("<html></html>"), null);
+});
+
+test("comparison normalizes Ozon review URLs and reads product page price when snippets omit it", async () => {
+  const originalFetch = globalThis.fetch;
+  const productPage = '<script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"19 990","priceCurrency":"RUB"}}</script>';
+  const ozonReviewUrl = "https://www.ozon.ru/product/sony-wh-1000xm5-123/reviews/";
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.startsWith("https://www.ozon.ru/product/sony-wh-1000xm5-123/")) return new Response(productPage);
+    const query = JSON.parse(options.body).q;
+    if (query.startsWith("site:ozon.ru") || query.startsWith("ozon.ru ")) {
+      return Response.json({ organic: [{
+        title: "Sony WH-1000XM5 беспроводные наушники",
+        snippet: "Официальная карточка Sony WH-1000XM5",
+        link: ozonReviewUrl
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 беспроводные наушники",
+      snippet: "Цена 22 000 ₽",
+      link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /Цена на странице товара: 19 990 ₽/);
+    assert.match(result, /Предварительно выгоднее <b>Ozon<\/b>/);
+    assert.match(result, /https:\/\/www\.ozon\.ru\/product\/sony-wh-1000xm5-123\//);
+    assert.doesNotMatch(result, /\/reviews\//);
   } finally {
     globalThis.fetch = originalFetch;
   }
