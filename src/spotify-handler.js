@@ -429,11 +429,10 @@ async function renderTrackList(accessToken, title, tracks, note="", chatId, db, 
 }
 const RUSSIAN_ARTIST_NAMES = new Set([
   "слот", "stigmata", "amatory", "louna", "tracktor bowling", "wildways",
-  "the korea", "5diez", "психея", "нуки", "сруб", "маврин", "ария",
-  "catharsis", "оригами", "jane air", "animal джаз", "анимаджаз",
-  "порнофильмы", "пилот", "эпидемия", "анacondaz", "анacondaz",
-  "анакондаз", "киш", "король и шут", "аркона", "слaughter to prevail",
-  "stardown", "яс", "lumen", "конец солнечных дней", "ддт"
+  "the korea", "5diez", "7000$", "психея", "нуки", "сруб", "маврин", "ария",
+  "catharsis", "оригами", "jane air", "animal джаз", "порнофильмы", "пилот",
+  "эпидемия", "anacondaz", "король и шут", "княzz", "аркона",
+  "slaughter to prevail", "lumen", "конец солнечных дней", "ддт", "ногу свело!"
 ]);
 export function isRussianLanguageTrack(track) {
   const title = String(track?.name || "");
