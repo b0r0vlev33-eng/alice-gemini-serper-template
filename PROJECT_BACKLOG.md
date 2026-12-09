@@ -78,6 +78,8 @@ Additional music discovery modes:
 - [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
 - [x] Main reply keyboard simplified from 10 crowded rows to 6 grouped rows: cinema, music, news, Spotify, and shopping.
 - [x] `/help` rewritten as a short guide grouped by task; unknown messages now point users to `/help` and give examples.
+- [x] Telegram delivery timeout increased from 3.5–5 seconds to 8 seconds to reduce transient aborted sends; recommendation state still saves only after confirmed delivery.
+- [x] Spotify profile library scan capped at 150 saved tracks/albums and 10 artist genre lookups to keep profile requests more responsive.
 - [x] Added natural-language shortcuts «Ещё фильмы» and «Ещё сериалы» for the next unseen batch; «Ещё» remains the next music batch.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
