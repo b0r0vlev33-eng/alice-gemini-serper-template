@@ -1,1 +1,1 @@
-Approved production cutover (retry after repository secrets were added). Run the guarded Cloudflare cutover workflow: deploy without cron, validate all production integrations, run read-only API and Alice checks, then switch the existing Telegram webhook to the production Worker.
+Approved production cutover retry 2 (user confirmed SPOTIFY_REFRESH_TOKEN was corrected). Run the guarded Cloudflare cutover workflow: deploy without cron, validate all production integrations, run read-only API and Alice checks, then switch the existing Telegram webhook to the production Worker.
