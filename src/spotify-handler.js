@@ -166,7 +166,7 @@ async function getPagedLibrary(accessToken, path, maxPages = 3) {
   }
   return all;
 }
-async function getMusicProfile(accessToken, env = {}) {
+async function getMusicProfile(accessToken, env = {}, options = {}) {
   const paths = [
     "/me/top/artists?time_range=medium_term&limit=20",
     "/me/player/recently-played?limit=20"
@@ -190,10 +190,8 @@ async function getMusicProfile(accessToken, env = {}) {
       break;
     }
   }
-  const [savedTrackItems, savedAlbumItems] = await Promise.all([
-    getPagedLibrary(accessToken, "/me/tracks"),
-    getPagedLibrary(accessToken, "/me/albums")
-  ]);
+  const savedTrackItems = await getPagedLibrary(accessToken, "/me/tracks", options.lightweight ? 1 : 3);
+  const savedAlbumItems = options.lightweight ? [] : await getPagedLibrary(accessToken, "/me/albums");
   const recent = recentRaw.map(x => x.track).filter(Boolean);
   const saved = savedTrackItems.map(x => x.track).filter(Boolean);
   const topTracksAvailable = tracksRaw.length > 0;
@@ -220,14 +218,16 @@ async function getMusicProfile(accessToken, env = {}) {
       all.findIndex(item => (item?.id && artist.id && item.id === artist.id) ||
         String(item?.name || "").toLocaleLowerCase("ru") === String(artist.name).toLocaleLowerCase("ru")) === index)
     .slice(0, 8);
-  const genreResults = await Promise.all(genreArtists.map(async artist => {
-    const [musicbrainz, deezer, lastfm] = await Promise.all([
-      getMusicBrainzGenres(artist.name),
-      getDeezerGenres(artist.name),
-      getLastFmGenres(artist.name, env)
-    ]);
-    return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], musicbrainz, deezer, lastfm };
-  }));
+  const genreResults = options.lightweight
+    ? genreArtists.map(artist => ({ artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], musicbrainz: [], deezer: [], lastfm: [] }))
+    : await Promise.all(genreArtists.map(async artist => {
+      const [musicbrainz, deezer, lastfm] = await Promise.all([
+        getMusicBrainzGenres(artist.name),
+        getDeezerGenres(artist.name),
+        getLastFmGenres(artist.name, env)
+      ]);
+      return { artist: artist.name, spotify: Array.isArray(artist.genres) ? artist.genres : [], musicbrainz, deezer, lastfm };
+    }));
   const genreCounts = new Map();
   for (const result of genreResults) {
     for (const [source, values] of [["Spotify", result.spotify], ["MusicBrainz", result.musicbrainz], ["Deezer", result.deezer], ["Last.fm", result.lastfm]]) {
@@ -499,7 +499,7 @@ export function isRussianLanguageTrack(track) {
 }
 
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
-  const p = await getMusicProfile(accessToken, env);
+  const p = await getMusicProfile(accessToken, env, { lightweight: true });
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || [])].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
   const previouslySuggested = new Set(state.recentTrackIds);
@@ -570,9 +570,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     (await searchSpotifyTracks(accessToken, 'genre:"' + genre + '"', 50).catch(() => []))
       .map(track => ({ ...track, _discoveryGenre: genre }))
   ));
-  const batches = await Promise.all(candidates.slice(0, 16).map(async name => {
+  const batches = await Promise.all(candidates.slice(0, 12).map(async name => {
     try {
-      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 50);
+      const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
       return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     } catch { return []; }
   }));
@@ -610,7 +610,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       ...searchGenres,
       "metalcore", "progressive metal", "groove metal", "deathcore",
       "djent", "post-hardcore", "alternative metal", "nu metal"
-    ])].slice(0, 10);
+    ])].slice(0, 8);
     const fallbackBatches = await Promise.all(fallbackTerms.map(term =>
       searchSpotifyTracks(accessToken, term, 50).catch(() => [])
     ));
