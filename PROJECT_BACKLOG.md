@@ -73,8 +73,12 @@ Additional music discovery modes:
 - [x] Similar-artist graph now includes discovery paths around Gojira, Meshuggah, Lamb of God, and Jinjer.
 - [x] Track discovery is ranked by adjacent-artist relevance, popularity balance, and release freshness.
 - [x] Similar-artist and genre searches now exclude previously suggested/disliked tracks and persist new suggestions after successful delivery.
+- [x] Similar-artist and genre searches also exclude Spotify top tracks, recent plays, and saved tracks; this uses a lightweight 3-request lookup instead of loading the full profile/library.
 - [x] Suggested-track history is no longer truncated at 2,000 entries.
 - [x] Persistent Telegram command menu registration is now part of the explicit, authenticated setup endpoint.
+- [x] Main reply keyboard simplified from 10 crowded rows to 6 grouped rows: cinema, music, news, Spotify, and shopping.
+- [x] `/help` rewritten as a short guide grouped by task; unknown messages now point users to `/help` and give examples.
+- [x] Added natural-language shortcuts «Ещё фильмы» and «Ещё сериалы» for the next unseen batch; «Ещё» remains the next music batch.
 - [x] /help now lists the slash commands and their purpose.
 - [ ] Run the setup endpoint using a separate test bot to register its webhook and command menu.
 - [ ] Verify the complete dialogue, inline feedback, and delivery with the test bot, including no-repeat behaviour across personalized, similar-artist, and genre modes.
@@ -92,8 +96,10 @@ Additional music discovery modes:
 - [ ] Expand source coverage beyond TMDB and verify whether a supported KinoPoisk data source is available.
 - [ ] Preserve exclusions for the full 3,081-entry viewing history (2,763 films and 318 series).
 - [ ] Validate no-repeat behaviour, genre fit, ratings, and fallback behaviour with live credentials.
+- [ ] Current static recommendation catalogue contains 41 entries (23 films, 18 series); dynamic TMDB discovery remains dependent on `TMDB_API_KEY` and needs live validation.
 - [x] Added offline scoring tests for genre fit, rating confidence, supernatural avoidance, and music discovery relevance.
 - [ ] Confirm the latest test workflow run and validate dynamic results with live TMDB credentials.
+- [ ] Validate that the six-row keyboard and natural-language next-batch shortcuts feel clear in a separate Telegram test bot.
 - [ ] Do not claim a title is unseen unless it is checked against the viewing history.
 
 ## F. Ozon product search
