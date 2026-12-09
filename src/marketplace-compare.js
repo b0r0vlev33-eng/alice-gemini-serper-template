@@ -127,8 +127,11 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
   let ozonData = null, marketData = null;
   let ozonError = "", marketError = "";
   const errorReason = error => {
-    const match = String(error?.message || "").match(/HTTP (\d{3})(?:: ([^\n]{1,100}))?/);
-    return match ? "HTTP " + match[1] + (match[2] ? ": " + match[2] : "") :
+    const message = String(error?.message || "");
+    const status = message.match(/HTTP (\d{3})/)?.[1];
+    const marker = status ? "HTTP " + status : "";
+    const detail = marker ? message.slice(message.indexOf(marker) + marker.length).replace(/^:\s*/, "").slice(0, 80) : "";
+    return status ? "HTTP " + status + (detail ? ": " + detail : "") :
       error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
   };
   const initialResults = await Promise.allSettled([
