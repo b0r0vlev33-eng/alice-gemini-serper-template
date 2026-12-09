@@ -797,7 +797,7 @@ test("Telegram routes /yandex_sync to the music handler instead of the unsupport
       method: "POST",
       headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
       body: JSON.stringify({ message: { chat: { id: 123, type: "private" }, text: "/yandex_sync" } })
-    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: { prepare() { return { bind() { return this; }, async first() { return null; } }; } } });
     assert.equal(response.status, 200);
     assert.doesNotMatch(sentPayload.text, /Не совсем понял запрос/);
     assert.match(sentPayload.text, /Яндекс Музыка|синхрониз/i);
