@@ -319,10 +319,13 @@ async function searchSpotifyTracks(accessToken, query, limit=20) {
   if(!response.ok) {
     const message = String(data?.error?.message || data?.error || "unknown").slice(0,120);
     console.warn("Spotify catalog search failed:", response.status, message);
+    const retryAfter = response.headers.get("Retry-After");
     const error = new Error(response.status === 429
-      ? "Spotify временно ограничил частоту поиска (HTTP 429). Повтори запрос после паузы."
+      ? "Spotify временно ограничил частоту поиска (HTTP 429)." +
+        (retryAfter ? " Retry-After: " + retryAfter + " сек." : " Заголовок Retry-After не передан.")
       : "Не удалось выполнить поиск в каталоге Spotify.");
     error.status = response.status;
+    error.retryAfter = retryAfter;
     throw error;
   }
   return (data.tracks?.items||[]).filter(x=>x?.id);
