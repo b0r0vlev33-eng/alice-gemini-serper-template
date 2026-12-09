@@ -23,6 +23,8 @@ function safeProductUrl(value, marketplace) {
       const productPath = url.pathname.match(/^\/product\/([^/]+)/i);
       if (!productPath) return "";
       url.pathname = "/product/" + productPath[1] + "/";
+      url.hostname = "www.ozon.ru";
+    } else {
       if (!(host === "market.yandex.ru" || host.endsWith(".market.yandex.ru"))) return "";
       if (!/^\/product--[^/]+\/\d+\/?$/i.test(url.pathname) && !/^\/card\/[^/]+\/?$/i.test(url.pathname)) return "";
       url.hostname = "market.yandex.ru";
@@ -32,6 +34,7 @@ function safeProductUrl(value, marketplace) {
     return url.toString();
   } catch { return ""; }
 }
+
 export function extractStructuredProductPrice(html) {
   const source = String(html || "");
   const parseValue = value => {
