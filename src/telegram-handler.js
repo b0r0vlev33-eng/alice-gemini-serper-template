@@ -562,7 +562,7 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
     "Новых рекомендаций в этой подборке: " + newlySelected + ".\n" +
     "Ещё доступно для будущих подборок: " + result.remainingCount + " из " + result.unseenCount + " найденных непросмотренных вариантов.\n\n";
-  const rendered = items.map((item, index) => {
+  const messages = items.map((item, index) => {
     const isTmdb = item.ratingSource === "TMDB";
     const kpSection = item.type === "series" ? "series" : "film";
     const cardUrl = item.kinopoiskUrl || (item.kinopoiskId
@@ -575,26 +575,28 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     const rating = hasKinopoiskRating ? kpRating : Number(item.tmdbRating || 0);
     const ratingLabel = hasKinopoiskRating ? "Кинопоиск" : isTmdb ? "TMDB" : "Кинопоиск";
     const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
-    return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+    const cardText = (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
       "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
       "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
       escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
       '\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
-  }).join("\n\n");
+    const key = recommendationKey(item);
+    return {
+      text: (index === 0 ? header : "") + cardText,
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "Уже смотрел", callback_data: "cf:w:" + key },
+          { text: "Не интересно", callback_data: "cf:d:" + key }
+        ]]
+      }
+    };
+  });
   const attribution = items.some(item => item.ratingSource === "TMDB")
     ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
     : "";
+  if (messages.length && attribution) messages[messages.length - 1].text += attribution;
   return {
-    text: header + rendered + attribution,
-    reply_markup: {
-      inline_keyboard: items.map(item => {
-        const key = recommendationKey(item);
-        return [
-          { text: "Уже смотрел", callback_data: "cf:w:" + key },
-          { text: "Не интересно", callback_data: "cf:d:" + key }
-        ];
-      })
-    },
+    messages,
     afterSend: () => saveRecommendationState(chatId, {
       recentIds: result.nextRecentIds,
       recentTitleKeys: result.nextRecentTitleKeys,
@@ -922,11 +924,20 @@ async function handler(req, res, env = {}) {
   }
   try {
     const reply = await handleCommand(command, chatId, text, env);
-    const telegramPayload = typeof reply === "string" ? reply : {
-      text: reply.text,
-      ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
-    };
-    const sent = await sendTelegram(botToken, chatId, telegramPayload);
+    let sent = false;
+    if (Array.isArray(reply?.messages)) {
+      sent = reply.messages.length > 0;
+      for (const messagePayload of reply.messages) {
+        const delivered = await sendTelegram(botToken, chatId, messagePayload);
+        if (!delivered) { sent = false; break; }
+      }
+    } else {
+      const telegramPayload = typeof reply === "string" ? reply : {
+        text: reply.text,
+        ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
+      };
+      sent = await sendTelegram(botToken, chatId, telegramPayload);
+    }
     if (sent && typeof reply?.afterSend === "function") {
       try {
         await reply.afterSend();
