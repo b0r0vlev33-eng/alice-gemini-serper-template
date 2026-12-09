@@ -2,7 +2,7 @@
 // Scores are intentionally deterministic so they can be covered by offline tests.
 const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е");
 
-export function scoreMusicDiscoveryTrack(track, preferredArtists = []) {
+export function scoreMusicDiscoveryTrack(track, preferredArtists = [], preferredGenres = []) {
   const popularity = Math.max(0, Math.min(100, Number(track?.popularity || 0)));
   const release = String(track?.album?.release_date || "");
   const year = Number(release.slice(0, 4));
@@ -11,11 +11,16 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = []) {
   const artistNames = (track?.artists || []).map(artist => normalize(artist?.name));
   const preferred = new Set(preferredArtists.map(normalize));
   const artistMatch = artistNames.some(name => preferred.has(name));
-  // Prefer credible discoveries: avoid both ultra-obscure results and obvious mega-hits.
-  const popularityFit = Math.max(0, 14 - Math.abs(popularity - 48) * 0.22);
-  const freshness = Math.max(0, 7 - age * 0.7);
+  const genre = normalize(track?._discoveryGenre || "");
+  const genreMatch = preferredGenres.some(value => normalize(value) === genre);
+  // Favor credible, current discoveries in the user's own metal subgenres.
+  // Artist-neighbor matches remain strongest; genre-search matches can fill gaps
+  // with genuinely new artists instead of allowing broad search popularity to win.
+  const popularityFit = Math.max(0, 14 - Math.abs(popularity - 42) * 0.2);
+  const freshness = Math.max(0, 6 - age * 0.45);
   const collaborationPenalty = artistNames.length > 2 ? 1.5 : 0;
-  return Math.round((popularityFit + freshness + (artistMatch ? 18 : 0) - collaborationPenalty) * 100) / 100;
+  const genreBonus = genreMatch ? 5 : 0;
+  return Math.round((popularityFit + freshness + (artistMatch ? 18 : 0) + genreBonus - collaborationPenalty) * 100) / 100;
 }
 
 export function scoreCinemaCandidate(item) {
