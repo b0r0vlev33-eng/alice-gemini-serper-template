@@ -32,6 +32,23 @@ function isRelevantRockEvent(item) {
   return isRock && isConcert && isRostov;
 }
 
+const ROSTOV_REGION_PATTERN = /ростов|донск|таганрог|шахт(?:ы|ах|инск|инске|инска)|новочеркас|волгодон|батайск|азов(?:е|а)?|аксай|новошахтин|сальск|миллеров|каменск-шахтин|белая калитва|морозовск|зерноград|неклинов|усть-донец|чертков|шолохов|верхнедон|красный сулин/iu;
+const MAJOR_NATIONAL_PATTERN = /президент|правительств|госдум|государственн(?:ая|ой) дума|кремл|центральн(?:ый|ого) банк|\bцб\b|бензин|нефт|тариф|налог|пенси|социальн(?:ые|ых) выплат|инфляц|ключев(?:ая|ую) ставк|федеральн(?:ый|ого) закон|орви|грипп|здравоохран/iu;
+
+function isRostovRegionNews(item) {
+  return ROSTOV_REGION_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
+}
+function rostovNewsScore(item) {
+  const title = String(item.title || "");
+  const snippet = String(item.snippet || "");
+  return (ROSTOV_REGION_PATTERN.test(title) ? 5 : 0) +
+    (ROSTOV_REGION_PATTERN.test(snippet) ? 2 : 0) +
+    (/ростов|таганрог|шахт|новочеркас|волгодон|батайск|азов|аксай/iu.test(title) ? 2 : 0);
+}
+function isMajorNationalNews(item) {
+  return MAJOR_NATIONAL_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
 }
@@ -56,7 +73,7 @@ function renderItems(items, limit = MAX_ITEMS) {
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
     const time = item.date ? new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(item.date)) : "";
     const fallbackDate = item.recentFallback && item.date ? " · " + new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "short" }).format(new Date(item.date)) : "";
-    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time + fallbackDate : "") + "\n" + source + "\n" + snippet + "\n" + (link ? '<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
+    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time + fallbackDate : "") + "\n" + source + (snippet ? "\n<tg-spoiler>" + snippet + "</tg-spoiler>" : "") + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
   }).join("\n\n");
 }
 function section(title, items, limit = MAX_ITEMS) {
@@ -559,7 +576,17 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       '\n\n<a href="https://61rostov.ru/afisha/rok">Открыть полную рок-афишу 61Ростов</a>';
   }
   if (command === "rostov") {
-    return section("Топ новостей Ростова-на-Дону · " + todayLabel(), await loadToday("rostov", 100), 10);
+    const items = await loadToday("rostov", 160);
+    const localItems = items.filter(isRostovRegionNews).sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date));
+    const local = localItems.slice(0, 10);
+    const remaining = Math.max(0, 10 - local.length);
+    const national = remaining ? items.filter(item => !isRostovRegionNews(item) && isMajorNationalNews(item))
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, remaining) : [];
+    const blocks = [];
+    if (local.length) blocks.push(section("Ростов и Ростовская область", local, 10));
+    if (national.length) blocks.push(section("Важные новости России (дополнение)", national, remaining));
+    if (!blocks.length) return "За последние 48 часов не нашёл подтверждённых новостей, относящихся непосредственно к Ростову и области.";
+    return "<b>Топ новостей Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + blocks.join("\n\n");
   }
   if (command === "top") {
     const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
