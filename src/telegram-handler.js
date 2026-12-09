@@ -353,6 +353,8 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     items,
     nextRecentIds: nextRecent,
     nextRecommendationMeta,
+    watchedKeys: state.watchedKeys || [],
+    dislikedKeys: state.dislikedKeys || [],
     unseenCount: uniqueCatalogue.length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item))).length
   };
@@ -402,10 +404,9 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
       })
     },
     afterSend: () => saveRecommendationState(chatId, {
-      ...result,
       recentIds: result.nextRecentIds,
-      watchedKeys: (await loadRecommendationState(chatId, db)).watchedKeys || [],
-      dislikedKeys: (await loadRecommendationState(chatId, db)).dislikedKeys || [],
+      watchedKeys: result.watchedKeys,
+      dislikedKeys: result.dislikedKeys,
       recommendationMeta: result.nextRecommendationMeta,
       updatedAt: new Date().toISOString()
     }, db)
