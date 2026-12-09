@@ -1,0 +1,2 @@
+Bootstrap the main Cloudflare Worker without activating Cron Triggers.
+This Worker is separate from Vercel Production and does not receive Telegram webhooks.

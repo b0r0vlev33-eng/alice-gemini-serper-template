@@ -1,0 +1,862 @@
+import { deleteObject, getJson, putJson } from "./d1-store.js";
+import { handleSpotifyCommand } from "./spotify-handler.js";
+import { TELEGRAM_REPLY_KEYBOARD } from "./telegram-keyboard.js";
+import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
+import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons, renderSavedCoupons, saveCouponMessage } from "./marketplace-compare.js";
+import { sendPendingOzonNotifications } from "./ozon-email.js";
+import { fetchDigestCategory } from "../api/_rss.js";
+import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
+import { scoreCinemaCandidate } from "./recommendation-scoring.js";
+import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
+
+const TIME_ZONE = "Europe/Moscow";
+const RSS_TIMEOUT_MS = 8500;
+const TELEGRAM_TIMEOUT_MS = 8000;
+const MAX_ITEMS = 10;
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function isRelevantMetalNews(item) {
+  const text = (String(item.title || "") + " " + String(item.snippet || "")).toLocaleLowerCase("ru");
+  try { if (new URL(String(item.link || "")).hostname.endsWith("darkside.ru")) return true; } catch {}
+  return /\b(?:heavy metal|death metal|black metal|thrash metal|doom metal|power metal|progressive metal|metalcore|deathcore|groove metal|nu metal|metallica|slipknot|gojira|meshuggah|lamb of god|jinjer|iron maiden|judas priest|slayer|megadeth|anthrax|pantera|tool|opeth|sepultura|nightwish|rammstein|ghost|behemoth|amon amarth|arch enemy|parkway drive|bring me the horizon|system of a down|korn|deftones|dream theater|mastodon|sabaton|within temptation)\b|метал[- ]групп|тяж[её]л(?:ая|ой)\s+музык|металкор|дэткор|блэк[- ]метал|дэт[- ]метал|трэш[- ]метал|дум[- ]метал/iu.test(text);
+}
+
+function isRelevantRockEvent(item) {
+  const text = (String(item.title || "") + " " + String(item.snippet || "")).toLocaleLowerCase("ru");
+  const isRock = /\b(?:rock|metal|punk|indie rock|alternative rock)\b|рок|метал|панк|альтернативн(?:ый|ого)\s+рок/iu.test(text);
+  const isConcert = /концерт|выступ|тур\b|фестивал|афиш|билет|concert|tour|live show/iu.test(text);
+  const isRostov = /ростов(?:-на-дону|е|а|ский|скую|ской)?\b/iu.test(text);
+  return isRock && isConcert && isRostov;
+}
+
+const ROSTOV_REGION_PATTERN = /ростов|донск|таганрог|шахт(?:ы|ах|инск|инске|инска)|новочеркас|волгодон|батайск|азов(?:е|а)?|аксай|новошахтин|сальск|миллеров|каменск-шахтин|белая калитва|морозовск|зерноград|неклинов|усть-донец|чертков|шолохов|верхнедон|красный сулин/iu;
+const MAJOR_NATIONAL_PATTERN = /президент|правительств|госдум|государственн(?:ая|ой) дума|кремл|центральн(?:ый|ого) банк|\bцб\b|бензин|нефт|тариф|налог|пенси(?:я|и|й|ями|ях)|социальн(?:ые|ых) выплат|инфляц|ключев(?:ая|ую) ставк|федеральн(?:ый|ого) закон|орви|грипп|здравоохран/iu;
+const OTHER_REGION_PATTERN = /ураль|екатеринбург|краснояр|москв|петербург|волгоград|кубан|сибир|примор|нижегород|казан|новосибир|челябин|омск|перм|самар|воронеж/iu;
+
+function isRostovRegionNews(item) {
+  return ROSTOV_REGION_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
+}
+function rostovNewsScore(item) {
+  const title = String(item.title || "");
+  const snippet = String(item.snippet || "");
+  return (ROSTOV_REGION_PATTERN.test(title) ? 5 : 0) +
+    (ROSTOV_REGION_PATTERN.test(snippet) ? 2 : 0) +
+    (/ростов|таганрог|шахт|новочеркас|волгодон|батайск|азов|аксай/iu.test(title) ? 2 : 0);
+}
+function isMajorNationalNews(item) {
+  const text = String(item.title || "") + " " + String(item.snippet || "");
+  return MAJOR_NATIONAL_PATTERN.test(text) && !OTHER_REGION_PATTERN.test(text);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
+}
+function localDateKey(value = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
+  const fields = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return fields.year + "-" + fields.month + "-" + fields.day;
+}
+function todayLabel() {
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(new Date());
+}
+function onlyToday(items) {
+  const key = localDateKey();
+  return items.filter(item => item.date && localDateKey(new Date(item.date)) === key).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
+function renderItems(items, limit = MAX_ITEMS) {
+  if (!items.length) return "В подключённых источниках пока нет подтверждённых публикаций за последние 48 часов.";
+  return items.slice(0, limit).map((item, index) => {
+    const title = escapeHtml(item.title || "Без заголовка");
+    const source = escapeHtml(item.source || "Источник");
+    const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
+    const time = item.date ? new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(item.date)) : "";
+    const fallbackDate = item.recentFallback && item.date ? " · " + new Intl.DateTimeFormat("ru-RU", { timeZone: TIME_ZONE, day: "numeric", month: "short" }).format(new Date(item.date)) : "";
+    return (index + 1) + ". <b>" + title + "</b>" + (time ? " · " + time + fallbackDate : "") + "\n" + source + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "");
+  }).join("\n\n");
+}
+function renderNewsDetails(items) {
+  let previousGroup = "";
+  return items.map((item, index) => {
+    const group = String(item.newsGroup || "");
+    const groupHeading = group && group !== previousGroup ? (previousGroup ? "\n\n" : "") + "<b>" + escapeHtml(group) + "</b>\n" : "";
+    if (group) previousGroup = group;
+    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 360));
+    const source = escapeHtml(item.source || "Источник");
+    const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
+    return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>\n" +
+      snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
+  }).join("\n\n");
+}
+function newsReply(title, items, limit = MAX_ITEMS) {
+  const selected = items.slice(0, limit);
+  if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\nНет подтверждённых публикаций за выбранный период.";
+  return "<b>" + escapeHtml(title) + "</b>\n\n" + renderNewsDetails(selected);
+}
+function section(title, items, limit = MAX_ITEMS) {
+  return "<b>" + title + "</b>\n" + renderItems(items, limit);
+}
+async function sendTelegramDetailed(botToken, chatId, message) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+  try {
+    const payload = typeof message === "string" ? { text: message } : message;
+    const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: TELEGRAM_REPLY_KEYBOARD, ...payload }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.ok !== true) { console.error("Telegram reply failed:", data?.description || response.status); return null; }
+    return data.result || null;
+  } finally { clearTimeout(timer); }
+}
+async function sendTelegram(botToken, chatId, message) {
+  return Boolean(await sendTelegramDetailed(botToken, chatId, message));
+}
+async function editNewsMessage(botToken, chatId, messageId, text, replyMarkup) {
+  const response = await fetch("https://api.telegram.org/bot" + botToken + "/editMessageText", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: replyMarkup })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data?.ok !== true) throw new Error(data?.description || "Telegram message edit failed");
+  return true;
+}
+async function answerTelegramCallback(botToken, callbackQueryId, message) {
+  try {
+    await fetch("https://api.telegram.org/bot" + botToken + "/answerCallbackQuery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callback_query_id: callbackQueryId, text: message, show_alert: false })
+    });
+  } catch (error) {
+    console.warn("Telegram callback acknowledgement failed:", error?.name || "Error");
+  }
+}
+async function rememberTelegramAudio(chatId, audio, db) {
+  const pathname = "music-trends/telegram-audio-chat-" + String(chatId) + ".json";
+  let items = [];
+  try {
+    const parsed = await getJson(db, pathname, { items: [] });
+    items = Array.isArray(parsed?.items) ? parsed.items : [];
+  } catch (error) {
+    console.warn("Telegram audio cache unavailable:", error?.name || "Error");
+  }
+  const fileId = String(audio.file_id || "");
+  if (!fileId) return 0;
+  const entry = {
+    fileId,
+    title: String(audio.title || audio.file_name || "").slice(0, 180),
+    performer: String(audio.performer || "").slice(0, 120),
+    fileName: String(audio.file_name || "").slice(0, 180),
+    updatedAt: new Date().toISOString()
+  };
+  items = [entry, ...items.filter(item => item.fileId !== fileId)].slice(0, 100);
+  await putJson(db, pathname, { items, updatedAt: new Date().toISOString() });
+  return items.length;
+}
+async function recordMusicFeedback(chatId, trackId, vote, db) {
+  const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
+  let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
+  try {
+    state = { ...state, ...(await getJson(db, pathname, {}) || {}) };
+  } catch (error) {
+    console.warn("Could not load music feedback state:", error?.name || "Error");
+  }
+  const meta = state.trackMeta?.[trackId] || {};
+  if (!meta.name) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
+  state.feedback = state.feedback && typeof state.feedback === "object" ? state.feedback : {};
+  state.feedback[trackId] = {
+    vote,
+    name: meta.name,
+    artists: meta.artists || "",
+    primaryArtist: meta.primaryArtist || "",
+    updatedAt: new Date().toISOString()
+  };
+  await putJson(db, pathname, state);
+  return { ok: true, message: vote === "like" ? "Учту: такие рекомендации тебе нравятся 👍" : "Понял. Буду реже предлагать похожее 👎" };
+}
+async function loadToday(category, limit = 80) {
+  const items = await fetchDigestCategory(category, { timeoutMs: RSS_TIMEOUT_MS, maxAgeHours: 72, maxFutureHours: 2, limit });
+  const today = onlyToday(items);
+  if (today.length) return today;
+  const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+  return items
+    .filter(item => Date.parse(item.date) >= cutoff && Date.parse(item.date) <= Date.now() + 2 * 60 * 60 * 1000)
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .map(item => ({ ...item, recentFallback: true }));
+}
+function normalizeTitle(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+async function loadRecommendationState(chatId, db) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  const parsed = await getJson(db, pathname, null);
+  if (!parsed) return { recentIds: ["712745", "5121669"], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {} };
+  return {
+    recentIds: Array.isArray(parsed.recentIds) ? parsed.recentIds.map(String) : [],
+    recentTitleKeys: Array.isArray(parsed.recentTitleKeys) ? parsed.recentTitleKeys.map(String) : [],
+    watchedKeys: Array.isArray(parsed.watchedKeys) ? parsed.watchedKeys.map(String) : [],
+    dislikedKeys: Array.isArray(parsed.dislikedKeys) ? parsed.dislikedKeys.map(String) : [],
+    recommendationMeta: parsed.recommendationMeta && typeof parsed.recommendationMeta === "object" ? parsed.recommendationMeta : {}
+  };
+}
+
+async function saveRecommendationState(chatId, state, db) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  await putJson(db, pathname, state);
+}
+
+function recommendationTitleKeys(item) {
+  const year = String(item?.year || "");
+  return [item?.title, item?.originalTitle]
+    .map(title => normalizeTitle(title) + "|" + year)
+    .filter(key => key !== "|" + year);
+}
+function isCinemaFeedbackExcluded(item, excludedKeys) {
+  return recommendationTitleKeys(item).some(key => excludedKeys.has(key));
+}
+
+async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
+  const pathname = "recommendations/chat-" + String(chatId) + ".json";
+  const state = await loadRecommendationState(chatId, db);
+  const meta = state.recommendationMeta?.[recommendationId];
+  if (!meta?.title) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
+  const keys = recommendationTitleKeys(meta);
+  if (vote === "watched") state.watchedKeys = [...new Set([...(state.watchedKeys || []), ...keys])];
+  else state.dislikedKeys = [...new Set([...(state.dislikedKeys || []), ...keys])];
+  state.recentIds = [...new Set([...(state.recentIds || []), recommendationId])];
+  state.recentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...keys])];
+  state.updatedAt = new Date().toISOString();
+  await putJson(db, pathname, state);
+  return {
+    ok: true,
+    message: vote === "watched" ? "Отметил просмотренным — больше не предложу этот фильм или сериал." : "Понял — исключу этот вариант из будущих рекомендаций."
+  };
+}
+
+function getUnseenRecommendations() {
+  const watchedImdbIds = new Set(VIEWING_HISTORY.map(item => item.imdbId).filter(Boolean));
+  const watchedKinopoiskIds = new Set(VIEWING_HISTORY.map(item => String(item.kinopoiskId || "")).filter(Boolean));
+  const watchedKeys = watchedTitleKeys();
+  return RECOMMENDATION_CATALOG.filter(item =>
+    (!item.id || !watchedImdbIds.has(item.id)) &&
+    !watchedKinopoiskIds.has(String(item.kinopoiskId)) &&
+    !isWatchedDynamic(item, watchedKeys)
+  );
+}
+
+function recommendationKey(item) {
+  return String(item.recommendationId || item.kinopoiskId || item.id || "");
+}
+
+function watchedTitleKeys() {
+  return new Set(VIEWING_HISTORY.flatMap(item => [
+    normalizeTitle(item.title) + "|" + String(item.year || ""),
+    normalizeTitle(item.originalTitle) + "|" + String(item.year || "")
+  ]).filter(Boolean));
+}
+
+export function isWatchedDynamic(item, watchedKeys) {
+  const year = String(item.year || "");
+  return [
+    normalizeTitle(item.title) + "|" + year,
+    normalizeTitle(item.originalTitle) + "|" + year
+  ].some(key => watchedKeys.has(key));
+}
+
+async function getTmdbPage(kind, page, env, db) {
+  const cacheKey = "cinema/tmdb-cache/" + kind + "/" + page + ".json";
+  const cached = await getJson(db, cacheKey, null).catch(() => null);
+  if (cached?.expiresAt && cached.expiresAt > Date.now() && Array.isArray(cached.results)) {
+    return cached.results;
+  }
+
+  const params = new URLSearchParams({
+    api_key: env.TMDB_API_KEY,
+    language: "ru-RU",
+    sort_by: "vote_average.desc",
+    "vote_average.gte": "6.5",
+    "vote_average.lte": "7.8",
+    "vote_count.gte": "100",
+    include_adult: "false",
+    page: String(page)
+  });
+  const isFilm = kind === "film";
+  params.set("with_genres", isFilm ? "53|80|9648|27" : "80|9648|53|18");
+  params.set("without_genres", isFilm ? "14,16,10751,878" : "10765,16,10762,10751");
+  if (!isFilm) params.set("first_air_date.gte", "1990-01-01");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch("https://api.themoviedb.org/3/discover/" + (isFilm ? "movie" : "tv") + "?" + params, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("TMDB HTTP " + response.status);
+    const data = await response.json();
+    const results = Array.isArray(data.results) ? data.results : [];
+    await putJson(db, cacheKey, {
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      results
+    });
+    return results;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getTmdbRecommendations(kind, env, db, pages = [1, 2, 3]) {
+  if (!env.TMDB_API_KEY) return [];
+  const types = kind === "film" ? ["film"] : kind === "series" ? ["series"] : ["film", "series"];
+  const watchedKeys = watchedTitleKeys();
+  const groups = await Promise.all(types.map(async type => {
+    const pagesData = await Promise.all(pages.map(page => getTmdbPage(type, page, env, db).catch(error => {
+      console.warn("TMDB catalogue page unavailable:", type, page, error?.name || "Error");
+      return [];
+    })));
+    return pagesData.flat().map(item => {
+      const isFilm = type === "film";
+      const title = String(isFilm ? item.title || "" : item.name || "");
+      const originalTitle = String(isFilm ? item.original_title || "" : item.original_name || "");
+      const date = String(isFilm ? item.release_date || "" : item.first_air_date || "");
+      const year = date.slice(0, 4);
+      const id = String(item.id || "");
+      return {
+        recommendationId: "tmdb:" + type + ":" + id,
+        tmdbId: id,
+        tmdbUrl: "https://www.themoviedb.org/" + (isFilm ? "movie/" : "tv/") + id,
+        id: null,
+        title,
+        originalTitle,
+        year: year || "—",
+        type,
+        tmdbRating: Number(item.vote_average || 0),
+        ratingSource: "TMDB",
+        genreIds: Array.isArray(item.genre_ids) ? item.genre_ids : [],
+        voteCount: Number(item.vote_count || 0),
+        popularity: Number(item.popularity || 0),
+        overview: String(item.overview || ""),
+        description: String(item.overview || "Описание пока отсутствует."),
+        why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
+      };
+    }).filter(item =>
+      item.tmdbId && item.title && item.tmdbRating >= 6.5 && item.voteCount >= 100 &&
+      !isWatchedDynamic(item, watchedKeys)
+    ).map(item => ({ ...item, recommendationScore: scoreCinemaCandidate(item) }))
+      .sort((a, b) => b.recommendationScore - a.recommendationScore);
+  }));
+  const unique = new Map();
+  for (const item of groups.flat()) {
+    if (!unique.has(item.recommendationId)) unique.set(item.recommendationId, item);
+  }
+  return [...unique.values()];
+}
+
+async function getRecommendations(kind = "all", chatId, db, env = {}) {
+  const state = await loadRecommendationState(chatId, db);
+  const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
+  const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
+  const recent = new Set(state.recentIds);
+  const recentTitleKeys = new Set(state.recentTitleKeys || []);
+  const isAlreadyRecommended = item => recent.has(recommendationKey(item)) ||
+    recommendationTitleKeys(item).some(key => recentTitleKeys.has(key));
+  const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
+  const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
+  const staticFilms = staticUnseen.filter(item => item.type === "film" && !isAlreadyRecommended(item)).length;
+  const staticSeries = staticUnseen.filter(item => item.type === "series" && !isAlreadyRecommended(item)).length;
+
+  let catalogue = staticUnseen;
+  if (env.TMDB_API_KEY && (staticFilms < requestedFilmCount || staticSeries < requestedSeriesCount)) {
+    let dynamic = await getTmdbRecommendations(kind, env, db, [1, 2, 3]);
+    const initial = [...catalogue, ...dynamic];
+    const filmAvailable = initial.filter(item => item.type === "film" && !recent.has(recommendationKey(item))).length;
+    const seriesAvailable = initial.filter(item => item.type === "series" && !recent.has(recommendationKey(item))).length;
+    if (filmAvailable < requestedFilmCount || seriesAvailable < requestedSeriesCount) {
+      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [4, 5, 6]));
+    }
+    const expanded = [...catalogue, ...dynamic].filter(item =>
+      !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
+    );
+    const expandedFilms = expanded.filter(item => item.type === "film").length;
+    const expandedSeries = expanded.filter(item => item.type === "series").length;
+    if (expandedFilms < requestedFilmCount || expandedSeries < requestedSeriesCount) {
+      dynamic = dynamic.concat(await getTmdbRecommendations(kind, env, db, [7, 8, 9, 10, 11, 12]));
+    }
+    catalogue = [...catalogue, ...dynamic];
+  }
+
+  const uniqueCatalogue = [...new Map(catalogue
+    .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
+    .map(item => [recommendationKey(item), item])).values()];
+  const pick = (type, count) => uniqueCatalogue
+    .filter(item => item.type === type && !isAlreadyRecommended(item))
+    .slice(0, count);
+
+  let items;
+  if (kind === "film") items = pick("film", 5);
+  else if (kind === "series") items = pick("series", 5);
+  else {
+    const films = pick("film", 4);
+    const series = pick("series", 1);
+    items = [...films, ...series];
+    if (items.length < 5) {
+      const selected = new Set(items.map(recommendationKey));
+      const fill = uniqueCatalogue.filter(item => !isAlreadyRecommended(item) && !selected.has(recommendationKey(item)));
+      items.push(...fill.slice(0, 5 - items.length));
+    }
+  }
+
+  const remaining = uniqueCatalogue.filter(item => !isAlreadyRecommended(item));
+  if (!items.length) return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
+  // Do not consume recommendations until Telegram confirms delivery.
+  // Keep the full history: truncating it would eventually allow old repeats.
+  const nextRecent = [...new Set([...state.recentIds, ...items.map(recommendationKey)])];
+  const nextRecentSet = new Set(nextRecent);
+  const nextRecentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...items.flatMap(recommendationTitleKeys)])];
+  const nextRecommendationMeta = { ...(state.recommendationMeta || {}) };
+  for (const item of items) {
+    nextRecommendationMeta[recommendationKey(item)] = { title: item.title, originalTitle: item.originalTitle, year: item.year };
+  }
+  return {
+    items,
+    nextRecentIds: nextRecent,
+    nextRecentTitleKeys,
+    nextRecommendationMeta,
+    watchedKeys: state.watchedKeys || [],
+    dislikedKeys: state.dislikedKeys || [],
+    unseenCount: uniqueCatalogue.length,
+    remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
+  };
+}
+
+async function renderRecommendations(kind = "all", chatId, db, env = {}) {
+  const result = await getRecommendations(kind, chatId, db, env);
+  let items = result.items;
+  if (items.length && env.SERPER_API_KEY) {
+    items = await attachKinopoiskMetadata(items, env, db);
+  }
+  if (!items.length) {
+    return {
+      text: env.TMDB_API_KEY
+        ? "Все найденные непросмотренные варианты уже предложены. Каталог TMDB будет обновляться автоматически по мере появления новых подходящих фильмов и сериалов."
+        : "Все непросмотренные варианты текущего каталога уже предложены. Чтобы расширить каталог, нужно подключить бесплатный API-ключ TMDB."
+    };
+  }
+  const heading = kind === "film" ? "Фильмы на вечер" : kind === "series" ? "Сериалы для просмотра" : "Персональные рекомендации";
+  const newlySelected = items.length;
+  const header = "<b>" + heading + "</b>\n" +
+    VIEWING_HISTORY.length.toLocaleString("ru-RU") + " записей из истории исключено.\n" +
+    "Новых рекомендаций в этой подборке: " + newlySelected + ".\n" +
+    "Ещё доступно для будущих подборок: " + result.remainingCount + " из " + result.unseenCount + " найденных непросмотренных вариантов.\n\n";
+  const rendered = items.map((item, index) => {
+    const isTmdb = item.ratingSource === "TMDB";
+    const kpSection = item.type === "series" ? "series" : "film";
+    const cardUrl = item.kinopoiskUrl || (item.kinopoiskId
+      ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/"
+      : item.tmdbUrl);
+    const hasKinopoiskCard = Boolean(item.kinopoiskUrl || item.kinopoiskId);
+    const cardLabel = hasKinopoiskCard ? "Карточка на Кинопоиске" : "Карточка TMDB";
+    const kpRating = Number(item.kpRating || 0);
+    const hasKinopoiskRating = Number.isFinite(kpRating) && kpRating >= 1 && kpRating <= 10;
+    const rating = hasKinopoiskRating ? kpRating : Number(item.tmdbRating || 0);
+    const ratingLabel = hasKinopoiskRating ? "Кинопоиск" : isTmdb ? "TMDB" : "Кинопоиск";
+    const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
+    return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+      "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
+      "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
+      escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+      '\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink;
+  }).join("\n\n");
+  const attribution = items.some(item => item.ratingSource === "TMDB")
+    ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
+    : "";
+  return {
+    text: header + rendered + attribution,
+    reply_markup: {
+      inline_keyboard: items.map(item => {
+        const key = recommendationKey(item);
+        return [
+          { text: "Уже смотрел", callback_data: "cf:w:" + key },
+          { text: "Не интересно", callback_data: "cf:d:" + key }
+        ];
+      })
+    },
+    afterSend: () => saveRecommendationState(chatId, {
+      recentIds: result.nextRecentIds,
+      recentTitleKeys: result.nextRecentTitleKeys,
+      watchedKeys: result.watchedKeys,
+      dislikedKeys: result.dislikedKeys,
+      recommendationMeta: result.nextRecommendationMeta,
+      updatedAt: new Date().toISOString()
+    }, db)
+  };
+}
+
+function stripHtml(value) {
+  return String(value || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ").trim();
+}
+
+async function fetchRostovRockAgenda() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2800);
+  try {
+    const response = await fetch("https://61rostov.ru/afisha/rok", {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; AliceDigest/1.0)" },
+      signal: controller.signal
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const cards = [...html.matchAll(/<article class="city-event">([\s\S]*?)<\/article>/gi)];
+    return cards.map(match => {
+      const block = match[1];
+      const heading = block.match(/<h3>\s*<a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h3>/i);
+      if (!heading) return null;
+      const paragraphs = [...block.matchAll(/<p>([\s\S]*?)<\/p>/gi)].map(x => stripHtml(x[1]));
+      const price = block.match(/<div class="city-event-badges"><b>([\s\S]*?)<\/b>/i);
+      return {
+        title: stripHtml(heading[2]),
+        dateText: paragraphs[0] || "Дата уточняется",
+        venue: paragraphs[1] || "Площадка уточняется",
+        price: price ? stripHtml(price[1]) : "",
+        link: new URL(heading[1], "https://61rostov.ru").toString()
+      };
+    }).filter(Boolean);
+  } catch (error) {
+    console.warn("61Rostov rock agenda unavailable:", error?.name || "Error");
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderRockAgenda(items) {
+  if (!items.length) return "Не удалось получить актуальные концерты с сайта 61Ростов. Попробуй позже или открой афишу напрямую.";
+  return items.slice(0, 10).map((item, index) =>
+    (index + 1) + ". <b>" + escapeHtml(item.title) + "</b>\n" +
+    escapeHtml(item.dateText) + " · " + escapeHtml(item.venue) +
+    (item.price ? "\n" + escapeHtml(item.price) : "") +
+    '\n<a href="' + escapeHtml(item.link) + '">Карточка концерта</a>'
+  ).join("\n\n");
+}
+
+async function handleCommand(command, chatId, originalText = "", env = {}) {
+  if (command === "compare") {
+    const query = extractCompareQuery(originalText);
+    if (!query) {
+      if (env.DB) await putJson(env.DB, "marketplace-compare/pending-chat-" + String(chatId), { expiresAt: Date.now() + 10 * 60 * 1000 });
+      return "Какой товар сравнить на Ozon и Яндекс Маркете? Напиши точную модель, например: «Sony WH-1000XM5».";
+    }
+    if (env.DB) await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+    return compareMarketplacePrices(query, env);
+  }
+  if (command === "coupons") {
+    return renderSavedCoupons(await listSavedCoupons(env.DB, chatId));
+  }
+  if (command === "ozon") {
+    const query = extractOzonQuery(originalText);
+    if (!query) {
+      if (env.DB) await putJson(env.DB, "ozon-search/pending-chat-" + String(chatId), { expiresAt: Date.now() + 10 * 60 * 1000 });
+      return "Что ищем на Ozon? Напиши товар, бюджет и важные характеристики. Например: «робот-пылесос для квартиры до 15000 рублей».";
+    }
+    if (env.DB) await deleteObject(env.DB, "ozon-search/pending-chat-" + String(chatId));
+    return searchOzonProducts(query, env);
+  }
+  if (command === "spotify") return handleSpotifyCommand(originalText, chatId, env);
+  if (command === "spotify-connect") {
+    const baseUrl = String(env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
+    if (!baseUrl) return "Не удалось определить адрес Cloudflare Worker. Повтори команду позже.";
+    return '<b>Подключение Spotify</b>\n<a href="' + escapeHtml(baseUrl + "/api/spotify/login") + '">Открыть авторизацию Spotify</a>\nПосле входа Spotify покажет токен, который нужно сохранить в Cloudflare Worker как секрет SPOTIFY_REFRESH_TOKEN. Старый бот и его подключение не затрагиваются.';
+  }
+  if (command === "recommend") return renderRecommendations("all", chatId, env.DB, env);
+  if (command === "film") return renderRecommendations("film", chatId, env.DB, env);
+  if (command === "series") return renderRecommendations("series", chatId, env.DB, env);
+  if (command === "news") {
+    const results = await Promise.all([
+      loadToday("world", 80),
+      loadToday("russia", 100),
+      loadToday("rostov", 100)
+    ]);
+    const seen = new Set();
+    const unique = results.flat()
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+      .filter(item => {
+        const key = normalizeTitle(item.title);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    return newsReply("Новости сегодня · мир, Россия и Ростов · " + todayLabel(), unique, 10);
+  }
+  if (command === "music") {
+    const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
+    return "<b>Тяжёлая музыка · " + escapeHtml(todayLabel()) + "</b>\nТолько публикации за текущий день по Москве.\n\n" + renderItems(items, 8);
+  }
+  if (command === "cinema") {
+    const items = await loadToday("cinema", 100);
+    return section("Кино · новости, премьеры и трейлеры · " + todayLabel(), items, 10) +
+      '\n\n<b>Каталог VoKino.pro</b>\n<a href="https://web.vokino.pro">Открыть VoKino</a> · каталог сервиса требует входа. Пока нет подтверждённого публичного RSS/API каталога, поэтому новости кино не выдаются за новые поступления на VoKino.';
+  }
+  if (command === "rock") {
+    const items = await fetchRostovRockAgenda();
+    return "<b>Рок-афиша Ростова-на-Дону</b>\nАктуальные события из отдельного раздела афиши 61Ростов.\n\n" +
+      renderRockAgenda(items) +
+      '\n\n<a href="https://61rostov.ru/afisha/rok">Открыть полную рок-афишу 61Ростов</a>';
+  }
+  if (command === "rostov") {
+    const items = await loadToday("rostov", 160);
+    const localItems = items.filter(isRostovRegionNews).sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date));
+    const local = localItems.slice(0, 10);
+    const remaining = Math.max(0, 10 - local.length);
+    const national = remaining ? items.filter(item => !isRostovRegionNews(item) && isMajorNationalNews(item))
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, remaining) : [];
+    const blocks = [];
+    if (local.length) blocks.push(section("Ростов и Ростовская область", local, 10));
+    if (national.length) blocks.push(section("Важные новости России (дополнение)", national, remaining));
+    if (!blocks.length) return "За последние 48 часов не нашёл подтверждённых новостей, относящихся непосредственно к Ростову и области.";
+    const selected = [
+      ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
+      ...national.map(item => ({ ...item, newsGroup: "Важные новости России" }))
+    ].slice(0, 10);
+    return "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected);
+  }
+  if (command === "top") {
+    const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
+    const combined = results.flat().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    const seen = new Set();
+    const unique = combined.filter(item => {
+      const key = String(item.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+    return newsReply("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
+  }
+  if (command === "all") {
+    const [music, cinema, rock, world, russia, rostov] = await Promise.all([
+      loadToday("music", 100), loadToday("cinema", 100),
+      fetchRostovRockAgenda(),
+      loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)
+    ]);
+    const metal = music.filter(isRelevantMetalNews);
+    const gigs = rock;
+    const combined = [...world, ...russia, ...rostov].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 4);
+    return [
+      "<b>Дайджест дня · " + escapeHtml(todayLabel()) + "</b>",
+      section("Тяжёлая музыка", metal, 2),
+      section("Кино и премьеры", cinema, 2),
+      "<b>Рок-афиша Ростова</b>\n" + renderRockAgenda(gigs.slice(0, 2)),
+      section("Главные новости: мир, Россия, Ростов", combined, 4)
+    ].join("\n\n");
+  }
+  return "";
+}
+
+async function handler(req, res, env = {}) {
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ ok: false }); }
+  const cronSecret = env.CRON_SECRET;
+  const expectedSecret = cronSecret ? await sha256Hex(cronSecret) : "";
+  if (!expectedSecret || req.headers["x-telegram-bot-api-secret-token"] !== expectedSecret) return res.status(401).json({ ok: false });
+
+  const update = req.body && typeof req.body === "object" ? req.body : {};
+  const botToken = env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return res.status(503).json({ ok: false });
+
+  const callback = update.callback_query;
+  if (callback) {
+    const callbackChatId = callback.message?.chat?.id;
+    const callbackChatType = callback.message?.chat?.type;
+    const callbackData = String(callback.data || "");
+    const newsMatch = callbackData.match(/^rn:(\d{1,2})$/);
+    const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9_-]+)$/);
+    const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch)) {
+      await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
+      return res.status(200).json({ ok: true, ignored: true });
+    }
+    try {
+      const result = cinemaMatch
+        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB)
+        : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB);
+      await answerTelegramCallback(botToken, callback.id, result.message);
+      return res.status(200).json({ ok: result.ok });
+    } catch (error) {
+      console.error("Recommendation feedback save failed:", error?.name || "Error");
+      await answerTelegramCallback(botToken, callback.id, "Не удалось раскрыть информацию. Попробуй ещё раз.");
+      return res.status(200).json({ ok: true });
+    }
+  }
+
+  const message = update.message;
+  const chatId = message?.chat?.id;
+  const chatType = message?.chat?.type;
+  if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
+  if (env.DB) {
+    try {
+      await putJson(env.DB, "ozon:telegram-chat-id", String(chatId));
+      await sendPendingOzonNotifications(env, chatId);
+    } catch (error) {
+      console.warn("Ozon notification queue check failed:", error?.name || "Error");
+    }
+  }
+  const incomingAudio = message.audio || (
+    message.document && String(message.document.mime_type || "").startsWith("audio/")
+      ? message.document : null
+  );
+  if (incomingAudio) {
+    try {
+      const count = await rememberTelegramAudio(chatId, incomingAudio, env.DB);
+      await sendTelegram(botToken, chatId, "Сохранил аудиозапись для музыкального радара. Если этот трек попадёт в будущую подборку, попробую приложить его прямо к сообщению.");
+      return res.status(200).json({ ok: true, audioSaved: true, cached: count });
+    } catch (error) {
+      console.error("Telegram audio caching failed:", error?.name || "Error");
+      await sendTelegram(botToken, chatId, "Не удалось сохранить аудиозапись для будущих подборок.");
+      return res.status(200).json({ ok: true, audioSaved: false });
+    }
+  }
+  const text = String(message?.text || "").trim();
+  if (!text) return res.status(200).json({ ok: true, ignored: true });
+
+  if (env.DB) {
+    try {
+      const saved = await saveCouponMessage(env.DB, chatId, text);
+      if (saved.saved) {
+        const expiry = saved.coupon.expiresAt ? " Срок: до " + new Date(saved.coupon.expiresAt).toLocaleDateString("ru-RU") + "." : " Срок действия не указан — проверяй перед применением.";
+        await sendTelegram(botToken, chatId, "Сохранил промокод <b>" + escapeHtml(saved.coupon.code) + "</b>." + expiry + "\nПосмотреть список: /coupon");
+        return res.status(200).json({ ok: true, couponSaved: true });
+      }
+    } catch (error) {
+      console.warn("Coupon save failed:", error?.name || "Error");
+    }
+  }
+  const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
+  if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
+    await sendTelegram(botToken, chatId,
+      "<b>Привет! Я твой персональный помощник.</b>\nВсе команды собраны в одной кнопке «Команды» рядом с полем ввода. Нажми её и выбери нужную команду.\n\nМожно также писать обычным текстом: «Что посмотреть?», «Новости Ростова», «Включи Gojira» или «Найти на Ozon».\n\nОсновные разделы: Кино, Музыка и Spotify, Новости, Покупки.");
+    return res.status(200).json({ ok: true });
+  }
+
+  let command = "";
+  if (!/^\/(?:start|help)(?:\s|$)/i.test(normalized) && env.DB) {
+    try {
+      const comparePending = await getJson(env.DB, "marketplace-compare/pending-chat-" + String(chatId), null);
+      if (comparePending?.expiresAt > Date.now()) {
+        command = "compare";
+        await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+      } else if (comparePending) {
+        await deleteObject(env.DB, "marketplace-compare/pending-chat-" + String(chatId));
+      }
+      const pending = command ? null : await getJson(env.DB, "ozon-search/pending-chat-" + String(chatId), null);
+      if (pending?.expiresAt > Date.now()) {
+        command = "ozon";
+        await deleteObject(env.DB, "ozon-search/pending-chat-" + String(chatId));
+      } else if (pending) {
+        await deleteObject(env.DB, "ozon-search/pending-chat-" + String(chatId));
+      }
+    } catch (error) {
+      console.warn("Ozon search context unavailable:", error?.name || "Error");
+    }
+  }
+  if (!command && isMarketplaceCompareIntent(normalized)) command = "compare";
+  else if (!command && /^\/(?:coupon|coupons)(?:\s|$)/i.test(normalized)) command = "coupons";
+  else if (!command && /^(?:мои купоны|мои промокоды)(?:[.!?\s]|$)/i.test(normalized)) command = "coupons";
+  else if (!command && (/^\/(?:ozon|products|shop)(?:\s|$)/i.test(normalized) || /^(?:найти на ozon|найти на озоне|найди на озоне|подбери на озоне|поиск ozon|озон\s*:|ozon\s*:)/i.test(normalized) || isOzonShoppingIntent(normalized))) command = "ozon";
+  else if (!command && /^\/(?:music_today)(?:\s|$)/i.test(normalized)) command = "music";
+  else if (!command && /^\/(?:cinema_today)(?:\s|$)/i.test(normalized)) command = "cinema";
+  else if (!command && /^\/(?:rock_rostov)(?:\s|$)/i.test(normalized)) command = "rock";
+  else if (!command && /^\/(?:top10)(?:\s|$)/i.test(normalized)) command = "top";
+  else if (!command && /^\/(?:rostov)(?:\s|$)/i.test(normalized)) command = "rostov";
+  else if (!command && /^\/(?:digest)(?:\s|$)/i.test(normalized)) command = "all";
+  else if (!command && /^\/(?:spotify_connect)(?:\s|$)/i.test(normalized)) command = "spotify-connect";
+  else if (/^\/news(?:\s|$)/i.test(normalized) || /^(?:новости сегодня|главные новости сегодня|главное за сегодня|главные события дня|что произошло сегодня|что нового в мире|новости мира|новости россии|сводка новостей)(?:[.!?\s]|$)/i.test(normalized)) command = "news";
+  else if (/^(?:музыка сегодня|музыкальные новости сегодня|новости музыки|дай новости музыки)(?:[.!?\s]|$)/i.test(normalized)) command = "music";
+  else if (/^(?:кино сегодня|новости кино|новинки кино|кино)(?:[.!?\s]|$)/i.test(normalized)) command = "cinema";
+  else if (/^(?:рок афиша ростов|рок концерты ростов|афиша рок концертов|концерты ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rock";
+  else if (/^(?:новости ростова|ростов сегодня|ростов)(?:[.!?\s]|$)/i.test(normalized)) command = "rostov";
+  else if (/^(?:топ 10|топ10|главные новости|новости дня|топ)(?:[.!?\s]|$)/i.test(normalized)) command = "top";
+  else if (/^(?:всё|все новости|полный дайджест|дайджест)(?:[.!?\s]|$)/i.test(normalized)) command = "all";
+  else if (/^(?:что посмотреть вечером|кино на выходные|триллер на вечер|детектив на вечер|фильм с неожиданной концовкой|посоветуй напряж[её]нный фильм|хочу криминальный фильм)(?:[.!?\s]|$)/i.test(normalized)) command = "film";
+  else if (/^(?:сериал про расследование|криминальный сериал|детективный сериал|триллер сериал)(?:[.!?\s]|$)/i.test(normalized)) command = "series";
+  else if (/^(?:\/(?:recommend|what-to-watch)|что посмотреть|посоветуй фильм и сериал|рекомендации|рекомендации на вечер)(?:[.!?\s]|$)/i.test(normalized)) command = "recommend";
+  else if (/^(?:\/film|фильм на вечер|посоветуй фильм|подбери фильм|фильм)(?:[.!?\s]|$)/i.test(normalized) || /^(?:ещ[её]\s+)?(?:фильмы|кино)\s+ещ[её]$/i.test(normalized) || /^ещ[её]\s+фильмы$/i.test(normalized)) command = "film";
+  else if (/^(?:русская музыка|российская музыка|русский рок|русский металл|русская подборка|\/music_ru)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|\/music_foreign)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:подключить spotify|spotify подключить|\/spotify)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify-connect";
+  else if (/^(?:\/expand|расширь поиск|расширь жанры|смежные жанры)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:\/familiar|знакомые исполнители|включи знакомых исполнителей|новые треки знакомых)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:\/music_profile|\/music_recommend|\/similar(?:\s|$)|\/genre(?:\s|$)|мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль|персональные рекомендации|подбери мне музыку|посоветуй музыку|что мне послушать|ещё|еще|ещё рекомендации|еще рекомендации|ещё музыку|еще музыку|другие варианты|следующую подборку)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:(?:похожее на|похоже на|музыка похожая на|найди похожее на|в стиле|жанр|подборка по жанру|музыка для настроения|настроение)\s+.+)$/i.test(normalized)) command = "spotify";
+  else if (/^(?:музыка|подборка)\s+(?:для|на)\s+(?:тренировк|спорт|бег|работ|концентрац|уч[её]б|дорог|поездк|машин|ночн|мрач|т[её]мн|атмосфер|спокой|расслаб|отдых|энерг|бодр).+$/iu.test(normalized)) command = "spotify";
+  else if (/^(?:включи|запусти|поставь|проиграй)\s+.+$/i.test(normalized) || /^(?:включи музыку|запусти музыку|проиграй музыку|пауза|останови|поставь на паузу|продолжи|возобнови|следующий трек|переключи трек|предыдущий трек|перемешай|включи перемешивание|что играет сейчас|громче|тише|громкость|звук|включи плейлист|мой плейлист|мои плейлисты|любимые треки|мои любимые|включи любимые|найди плейлист|поищи плейлист|подбери плейлист)(?:[.!?\s]|$)/i.test(normalized)) command = "spotify";
+  else if (/^(?:\/series|посоветуй сериал|подбери сериал|сериал)(?:[.!?\s]|$)/i.test(normalized) || /^ещ[её]\s+сериалы$/i.test(normalized)) command = "series";
+
+  if (!command) {
+    await sendTelegram(botToken, chatId, "Не совсем понял запрос. Нажми /help — покажу, что умею, или выбери раздел на клавиатуре. Можно написать обычной фразой: «Что посмотреть?», «Включи Gojira», «Найти на Ozon» или «Сравнить цены».");
+    return res.status(200).json({ ok: true, unsupported: true });
+  }
+  try {
+    const reply = await handleCommand(command, chatId, text, env);
+    const telegramPayload = typeof reply === "string" ? reply : {
+      text: reply.text,
+      ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
+    };
+    const sent = await sendTelegram(botToken, chatId, telegramPayload);
+    if (sent && typeof reply?.afterSend === "function") {
+      try {
+        await reply.afterSend();
+      } catch (error) {
+        console.error("Recommendation history save failed after delivery:", error?.name || "Error");
+      }
+    }
+    return res.status(200).json({ ok: sent });
+  } catch (error) {
+    console.error("Telegram digest failed:", command, error?.name || "unknown");
+    await sendTelegram(botToken, chatId, "Не удалось собрать этот раздел прямо сейчас. Попробуй повторить запрос немного позже.");
+    return res.status(200).json({ ok: true });
+  }
+}
+
+
+function createResponseAdapter() {
+  let statusCode = 200;
+  let body = "";
+  const headers = new Headers();
+  return {
+    status(code) { statusCode = Number(code) || 200; return this; },
+    setHeader(name, value) { headers.set(name, String(value)); return this; },
+    json(value) {
+      headers.set("Content-Type", "application/json; charset=utf-8");
+      body = JSON.stringify(value);
+      return this;
+    },
+    send(value) { body = String(value ?? ""); return this; },
+    end(value = "") { body = String(value ?? ""); return this; },
+    toResponse() { return new Response(body, { status: statusCode, headers }); }
+  };
+}
+
+/** Adapt the original webhook logic to the Fetch API used by Cloudflare Workers. */
+export async function handleTelegramWebhook(request, env) {
+  let body = {};
+  if (request.method === "POST") {
+    try { body = await request.json(); } catch { body = {}; }
+  }
+  const req = {
+    method: request.method,
+    headers: Object.fromEntries(request.headers.entries()),
+    body
+  };
+  const res = createResponseAdapter();
+  const runtimeEnv = { ...env, PUBLIC_BASE_URL: new URL(request.url).origin };
+  await handler(req, res, runtimeEnv);
+  return res.toResponse();
+}

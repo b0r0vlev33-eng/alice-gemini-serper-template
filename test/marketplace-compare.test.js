@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  compareMarketplacePrices,
+  extractCompareQuery,
+  isMarketplaceCompareIntent,
+  listSavedCoupons,
+  parseMarketplaceResults,
+  renderSavedCoupons,
+  saveCouponMessage
+} from "../src/marketplace-compare.js";
+
+function makeDb() {
+  const objects = new Map();
+  return {
+    objects,
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (sql.includes("FROM blob_objects")) {
+            const value = objects.get(args[0]);
+            return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+          }
+          return null;
+        },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) {
+            objects.set(args[0], args[1]);
+            return { meta: { changes: 1 } };
+          }
+          if (sql.includes("DELETE FROM blob_objects")) {
+            const existed = objects.delete(args[0]);
+            return { meta: { changes: existed ? 1 : 0 } };
+          }
+          return { meta: { changes: 0 } };
+        }
+      };
+    }
+  };
+}
+
+test("comparison intent and query extraction recognize button and natural phrases", () => {
+  assert.equal(isMarketplaceCompareIntent("Сравнить цены"), true);
+  assert.equal(isMarketplaceCompareIntent("сравни цены на Sony WH-1000XM5"), true);
+  assert.equal(isMarketplaceCompareIntent("где дешевле Roborock Q8 Max"), true);
+  assert.equal(isMarketplaceCompareIntent("сравни стоимость Dyson V15"), true);
+  assert.equal(extractCompareQuery("сравни цены на Sony WH-1000XM5"), "Sony WH-1000XM5");
+  assert.equal(extractCompareQuery("где дешевле Roborock Q8 Max"), "Roborock Q8 Max");
+  assert.equal(extractCompareQuery("сравни стоимость товара на Dyson V15"), "Dyson V15");
+  assert.equal(extractCompareQuery("/compare Roborock Q8 Max"), "Roborock Q8 Max");
+  assert.equal(isMarketplaceCompareIntent("Музыка сегодня"), false);
+});
+
+test("marketplace parser filters unrelated domains and extracts separate card price", () => {
+  const ozon = parseMarketplaceResults("Sony WH-1000XM5", [
+    {
+      title: "Sony WH-1000XM5 беспроводные наушники",
+      snippet: "Цена 34 990 ₽. Цена по Ozon Карте: 31 990 ₽. Рейтинг 4,8 из 5",
+      link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/"
+    },
+    {
+      title: "Sony WH-1000XM5",
+      snippet: "Цена 1 ₽",
+      link: "https://fake-ozon.ru/product/123"
+    }
+  ], "ozon");
+  assert.equal(ozon.length, 1);
+  assert.equal(ozon[0].price, 34990);
+  assert.equal(ozon[0].cardPrice, 31990);
+  const market = parseMarketplaceResults("Sony WH-1000XM5", [
+    {
+      title: "Sony WH-1000XM5",
+      snippet: "Обычная цена 33 500 ₽, зелёная цена 32 400 ₽ при оплате Яндекс Пэй",
+      link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+    }
+  ], "yandex");
+  assert.equal(market.length, 1);
+  assert.equal(market[0].price, 33500);
+  assert.equal(market[0].cardPrice, 32400);
+});
+
+test("comparison searches both marketplaces and reports a provisional winner", async () => {
+  const originalFetch = globalThis.fetch;
+  const queries = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    const query = JSON.parse(options.body).q;
+    queries.push(query);
+    if (query.includes("market.yandex.ru")) {
+      return Response.json({ organic: [{
+        title: "Sony WH-1000XM5 наушники",
+        snippet: "Цена 33 500 ₽, зелёная цена 32 400 ₽ при оплате Яндекс Пэй",
+        link: "https://market.yandex.ru/product--sony-wh-1000xm5/12345"
+      }] });
+    }
+    return Response.json({ organic: [{
+      title: "Sony WH-1000XM5 наушники",
+      snippet: "Цена 34 990 ₽. Цена по Ozon Карте: 31 990 ₽",
+      link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/"
+    }] });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.equal(queries.length, 2);
+    assert.match(result, /Ozon/);
+    assert.match(result, /Яндекс Маркет/);
+    assert.match(result, /выгоднее <b>Ozon<\/b>/);
+    assert.match(result, /31/);
+    assert.match(result, /32/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("comparison falls back to direct marketplace searches without Serper", async () => {
+  const result = await compareMarketplacePrices("робот-пылесос", {});
+  assert.match(result, /SERPER_API_KEY/);
+  assert.match(result, /ozon.ru\/search/);
+  assert.match(result, /market.yandex.ru\/search/);
+});
+
+test("forwarded coupon text is saved, deduplicated, listed, and expired codes are filtered", async () => {
+  const db = makeDb();
+  const first = await saveCouponMessage(db, "42", "Промокод: METAL2026 на скидку 15% в Ozon. Действует до 31.12.2099");
+  assert.equal(first.saved, true);
+  assert.equal(first.coupon.code, "METAL2026");
+  assert.equal(first.coupon.merchant, "Ozon");
+  const duplicate = await saveCouponMessage(db, "42", "Купон METAL2026 скидка");
+  assert.equal(duplicate.saved, true);
+  const invalid = await saveCouponMessage(db, "42", "Сегодня хорошие скидки без кода");
+  assert.equal(invalid.saved, false);
+  const items = await listSavedCoupons(db, "42");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].code, "METAL2026");
+  assert.match(renderSavedCoupons(items), /METAL2026/);
+  const expired = await saveCouponMessage(db, "42", "Промокод: OLD2025 скидка до 01.01.2020");
+  assert.equal(expired.saved, true);
+  assert.equal((await listSavedCoupons(db, "42")).length, 1);
+});

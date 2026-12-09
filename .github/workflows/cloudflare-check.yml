@@ -1,0 +1,224 @@
+name: Cloudflare access check
+
+on:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Cloudflare authentication
+        run: npx --yes wrangler@4 whoami
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: List accessible D1 databases
+        run: npx --yes wrangler@4 d1 list
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify test D1 is isolated from production
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const readId = path => fs.readFileSync(path, "utf8").match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
+          const testId = readId("wrangler.test.toml");
+          const productionId = readId("wrangler.toml");
+          if (!testId || !productionId || testId === productionId) {
+            throw new Error("Test and production D1 database IDs must both exist and must differ.");
+          }
+          console.log("Verified separate test D1 database.");
+          NODE
+
+      - name: Apply pending remote D1 migrations
+        run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.test.toml --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify remote migration status
+        run: npx --yes wrangler@4 d1 migrations list DB --remote --config wrangler.test.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify created tables
+        run: npx --yes wrangler@4 d1 execute DB --remote --config wrangler.test.toml --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy isolated test Worker
+        run: npx --yes wrangler@4 deploy --config wrangler.test.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Diagnose public DNS and test Worker reachability
+        run: |
+          set +e
+          host="personal-assistant-migration-test.b0r0vlev33.workers.dev"
+          echo "Runner resolver:"
+          getent ahosts "$host" || true
+          echo "Cloudflare DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Google DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 "https://dns.google/resolve?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Worker health response:"
+          curl --silent --show-error --max-time 15 -i "https://$host/health" || true
+
+      - name: Retry isolated Telegram setup after DNS propagation
+        if: github.event_name == 'push' && (github.event.head_commit.message == 'Retry isolated Telegram setup after DNS propagation' || github.event.head_commit.message == 'Diagnose Cloudflare worker hostname DNS')
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_TELEGRAM_BOT_TOKEN" || { echo "Missing TEST_TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$TEST_CRON_SECRET" || { echo "Missing TEST_CRON_SECRET"; exit 1; }
+          printf '%s' "$TEST_TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN --config wrangler.test.toml
+          printf '%s' "$TEST_CRON_SECRET" | npx --yes wrangler@4 secret put CRON_SECRET --config wrangler.test.toml
+          me="$(curl --silent --show-error --max-time 10 "https://api.telegram.org/bot$TEST_TELEGRAM_BOT_TOKEN/getMe")"
+          echo "$me" | jq '{ok: .ok, username: .result.username}'
+          echo "$me" | jq -e '.ok == true'
+          echo "Waiting for the newly deployed workers.dev hostname to propagate..."
+          sleep 45
+          for attempt in 1 2 3; do
+            response="$(curl --silent --show-error --max-time 30 \
+              -X POST \
+              -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              --data '{}' \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)"
+            echo "$response" | jq .
+            if echo "$response" | jq -e '.ok == true and .webhook == "registered" and .commands == "registered" and .menuButton == "commands"' >/dev/null; then
+              echo "Isolated Telegram webhook and command menu are ready."
+              exit 0
+            fi
+            detail="$(echo "$response" | jq -r '.detail // ""')"
+            if [[ "$detail" != *"resolve host"* ]]; then
+              echo "Telegram setup failed for a non-DNS reason; stopping without retry."
+              exit 1
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Telegram DNS is still propagating; retrying in 30 seconds (attempt $((attempt + 1))/3)."
+              sleep 30
+            fi
+          done
+          echo "Telegram could not resolve the test Worker hostname after retries."
+          exit 1
+
+      - name: Test Worker health endpoint and D1 binding
+        run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health
+
+      - name: Report configured integrations without exposing credentials
+        run: |
+          response="$(curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health/integrations)"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '.ok == true and .stage == "integration-readiness"'
+
+      - name: Smoke-test configured provider APIs without changing account data
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped provider smoke test: TEST_CRON_SECRET is not configured in GitHub Actions."
+            exit 0
+          fi
+          response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+          echo "$response" | jq '{readOnly, checks}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and
+            (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
+            (.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") and
+            (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
+            (.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") and
+            (.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true)'
+
+      - name: Allow Spotify rate-limit window to clear
+        run: sleep 35
+
+      - name: Generate a real Spotify recommendation in isolated test mode
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped Spotify recommendation test: TEST_CRON_SECRET is not configured."
+            exit 0
+          fi
+          passed=0
+          for mode in personal; do
+            response="$(curl --retry 2 --retry-delay 2 --retry-connrefused --silent --show-error \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode")"
+            echo "$response" | jq '{ok, readOnly, mode, trackCount, recommendationText}'
+            if echo "$response" | jq -e '.ok == true and .readOnly == true and .trackCount >= 1' >/dev/null; then
+              passed=1
+            fi
+          done
+          test "$passed" = "1"
+
+      - name: Test D1 JSON storage read/write/delete
+        run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
+
+      - name: Verify Telegram webhook route is mounted and protected
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST -H "Content-Type: application/json" -d '{}' https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook)
+          test "$status" = "401"
+
+      - name: Verify Telegram setup endpoint is protected
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)
+          test "$status" = "401"
+
+      - name: Verify Alice webhook route
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
+          test "$status" = "200"
+
+      - name: Smoke test Gemini through the isolated Alice webhook
+        run: |
+          response=$(curl --fail --silent --show-error --max-time 10 \
+            -X POST \
+            -H "Content-Type: application/json" \
+            --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
+          echo "Alice webhook response:"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
+
+      - name: Verify scheduled digest routes stay protected
+        run: |
+          daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
+          weekly=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/weekly-metal-digest)
+          cinema=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/weekly-free-cinema)
+          test "$daily" = "401"
+          test "$weekly" = "401"
+          test "$cinema" = "401"
+
+      - name: Verify Spotify OAuth routes remain gated without secrets
+        run: |
+          login=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/login)
+          callback=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback)
+          [[ "$login" = "503" || "$login" = "302" ]]
+          [[ "$callback" = "503" || "$callback" = "400" ]]

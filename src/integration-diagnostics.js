@@ -1,0 +1,164 @@
+const SERPER_ENDPOINT = "https://google.serper.dev/search";
+const TMDB_ENDPOINT = "https://api.themoviedb.org/3";
+const SPOTIFY_AUTH = "https://accounts.spotify.com";
+import { parseOzonProductResults } from "./ozon-search.js";
+import { parseKinopoiskResult } from "./kinopoisk-lookup.js";
+
+function statusForMissing(required) {
+  return required.every(Boolean) ? null : "not_configured";
+}
+
+async function requestJson(url, options = {}, timeoutMs = 7000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkTelegram(env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return { status: "not_configured" };
+  try {
+    const base = "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/";
+    const [identity, webhook] = await Promise.all([
+      requestJson(base + "getMe"),
+      requestJson(base + "getWebhookInfo")
+    ]);
+    if (!identity.ok || !identity.data?.ok) return { status: "rejected" };
+    const webhookUrl = String(webhook.data?.result?.url || "");
+    let webhookHost = "not_registered";
+    try { if (webhookUrl) webhookHost = new URL(webhookUrl).hostname; } catch {}
+    return { status: "ok", botUsername: String(identity.data?.result?.username || ""), webhookHost };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
+async function checkSerper(env) {
+  if (!env.SERPER_API_KEY) return { status: "not_configured" };
+  try {
+    const [primary, reviews] = await Promise.all([
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 5 })
+      }),
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 5 })
+      })
+    ]);
+    if (!primary.ok) return { status: "rejected", httpStatus: primary.status };
+    const products = parseOzonProductResults(
+      "робот-пылесос",
+      primary.data?.organic,
+      reviews.ok ? reviews.data?.organic : []
+    );
+    return {
+      status: "ok",
+      ozonProductResults: products.length,
+      reviewEvidenceMatches: products.filter(item => item.reviewEvidenceCount > 0).length
+    };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
+
+async function checkKinopoisk(env) {
+  if (!env.SERPER_API_KEY) return { status: "not_configured" };
+  try {
+    const result = await requestJson(SERPER_ENDPOINT, {
+      method: "POST",
+      headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', gl: "ru", hl: "ru", num: 5 })
+    });
+    if (!result.ok) return { status: "rejected", httpStatus: result.status };
+    const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.data?.organic);
+    return {
+      status: "ok",
+      cardFound: Boolean(match?.kinopoiskUrl),
+      ratingFound: Boolean(match?.kpRating)
+    };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
+async function checkTmdb(env) {
+  if (!env.TMDB_API_KEY) return { status: "not_configured" };
+  try {
+    const result = await requestJson(TMDB_ENDPOINT + "/configuration?" + new URLSearchParams({ api_key: env.TMDB_API_KEY }));
+    return { status: result.ok && result.data?.images ? "ok" : "rejected", ...(result.ok ? {} : { httpStatus: result.status }) };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
+async function checkSpotify(env) {
+  const hasClient = Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET);
+  const oauthReady = hasClient && Boolean(env.SPOTIFY_REDIRECT_URI);
+  const apiReady = hasClient && Boolean(env.SPOTIFY_REFRESH_TOKEN);
+  if (!apiReady) return { status: "not_configured", oauthReady };
+
+  try {
+    const credentials = btoa(String(env.SPOTIFY_CLIENT_ID) + ":" + String(env.SPOTIFY_CLIENT_SECRET));
+    const token = await requestJson(SPOTIFY_AUTH + "/api/token", {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + credentials,
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: String(env.SPOTIFY_REFRESH_TOKEN)
+      })
+    });
+    if (!token.ok || !token.data?.access_token) {
+      return {
+        status: "rejected",
+        oauthReady,
+        stage: "token_refresh",
+        httpStatus: token.status,
+        error: String(token.data?.error || "unknown").slice(0, 80),
+        errorDescription: String(token.data?.error_description || "").slice(0, 160)
+      };
+    }
+
+    const profile = await requestJson("https://api.spotify.com/v1/me", {
+      headers: { Authorization: "Bearer " + token.data.access_token }
+    });
+    if (!profile.ok || !profile.data?.id) {
+      return {
+        status: "rejected",
+        oauthReady,
+        stage: "profile",
+        httpStatus: profile.status,
+        error: String(profile.data?.error?.message || profile.data?.error || "unknown").slice(0, 160)
+      };
+    }
+    return { status: "ok", oauthReady, apiVerified: true };
+  } catch {
+    return { status: "unreachable", oauthReady };
+  }
+}
+
+export async function runIntegrationSmokeTest(env = {}) {
+  const [telegram, ozon, cinema, kinopoisk, spotify] = await Promise.all([
+    checkTelegram(env),
+    checkSerper(env),
+    checkTmdb(env),
+    checkKinopoisk(env),
+    checkSpotify(env)
+  ]);
+  return {
+    ok: true,
+    readOnly: true,
+    checks: { telegram, ozon, cinema, kinopoisk, spotify }
+  };
+}

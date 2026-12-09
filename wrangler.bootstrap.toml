@@ -1,0 +1,21 @@
+name = "personal-assistant"
+main = "src/worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "personal-assistant-db"
+database_id = "95e0096a-2a88-40b3-9221-6388c4669f9d"
+migrations_dir = "migrations"
+
+[vars]
+APP_TIME_ZONE = "Europe/Moscow"
+PUBLIC_BASE_URL = "https://personal-assistant.b0r0vlev33.workers.dev"
+SPOTIFY_REDIRECT_URI = "https://personal-assistant.b0r0vlev33.workers.dev/api/spotify/callback"
+
+# Deliberately no Cron Triggers in this bootstrap deployment.
+# Scheduled jobs are activated only after secrets and integrations are verified.

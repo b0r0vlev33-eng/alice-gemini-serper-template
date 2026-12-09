@@ -1,0 +1,24 @@
+name = "personal-assistant-migration-test"
+main = "src/worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "personal-assistant-test-db"
+database_id = "a4dfd4fd-3f50-46ad-9f25-2515ea7bb67b"
+migrations_dir = "migrations"
+
+[vars]
+MIGRATION_TEST_MODE = "true"
+APP_TIME_ZONE = "Europe/Moscow"
+PUBLIC_BASE_URL = "https://personal-assistant-migration-test.b0r0vlev33.workers.dev"
+SPOTIFY_REDIRECT_URI = "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback"
+
+[triggers]
+# Safe schedule validation only: scheduled() exits immediately in MIGRATION_TEST_MODE.
+# Mirrors production cadence without sending messages or changing D1 state.
+crons = ["0 4 * * *", "0 16 * * 5"]

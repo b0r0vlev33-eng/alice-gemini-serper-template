@@ -1,0 +1,673 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleTelegramWebhook, isWatchedDynamic } from "../src/telegram-handler.js";
+import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
+import { handleAliceRequest } from "../src/alice-handler.js";
+import worker from "../src/worker.js";
+import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
+
+test("Telegram webhook rejects non-POST requests", async () => {
+  const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
+    method: "GET"
+  }), {});
+  assert.equal(response.status, 405);
+  assert.deepEqual(await response.json(), { ok: false });
+});
+
+test("Telegram webhook rejects requests without a configured secret", async () => {
+  const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: { text: "/start" } })
+  }), {});
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { ok: false });
+});
+
+test("Telegram webhook requires the bot token after validating the secret", async () => {
+  const secret = "test-only-secret";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-telegram-bot-api-secret-token": signature
+    },
+    body: JSON.stringify({ message: { text: "/start" } })
+  }), { CRON_SECRET: secret });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { ok: false });
+});
+
+
+test("Russian music classifier separates Cyrillic and known Russian rock acts", () => {
+  assert.equal(isRussianLanguageTrack({ name: "Путь", artists: [{ name: "Unknown Artist" }] }), true);
+  assert.equal(isRussianLanguageTrack({ name: "The Heaviest Matter", artists: [{ name: "Gojira" }] }), false);
+  assert.equal(isRussianLanguageTrack({ name: "The Void", artists: [{ name: "Louna" }] }), true);
+});
+
+test("Spotify command reports missing Cloudflare credentials without crashing", async () => {
+  const result = await handleSpotifyCommand("мой музыкальный профиль", "123", {});
+  assert.match(result, /SPOTIFY_CLIENT_ID/);
+  assert.match(result, /Cloudflare Worker/);
+});
+
+test("Spotify recommendation expansion modes are recognized before API access", async () => {
+  for (const phrase of ["расширь поиск", "знакомые исполнители"]) {
+    const result = await handleSpotifyCommand(phrase, "123", {});
+    assert.match(result, /SPOTIFY_CLIENT_ID/);
+  }
+});
+
+
+test("Alice webhook GET route is available without activating integrations", async () => {
+  const response = await handleAliceRequest(new Request("https://example.com/api", { method: "GET" }), {});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.service, "alice-gemini-serper");
+});
+
+test("Alice webhook handles an empty POST without external credentials", async () => {
+  const response = await handleAliceRequest(new Request("https://example.com/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request: { command: "" } })
+  }), {});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.response.end_session, false);
+  assert.match(payload.response.text, /Привет/);
+});
+
+test("Worker mounts Alice and Telegram endpoints independently", async () => {
+  const alice = await worker.fetch(new Request("https://example.com/api", { method: "GET" }), {});
+  assert.equal(alice.status, 200);
+  const telegram = await worker.fetch(new Request("https://example.com/api/telegram-webhook", { method: "POST" }), {});
+  assert.equal(telegram.status, 401);
+});
+
+
+test("Scheduled digest endpoints stay disabled without secrets", async () => {
+  const daily = await worker.fetch(new Request("https://example.com/api/daily-metal-trends", {
+    method: "POST"
+  }), {});
+  assert.equal(daily.status, 503);
+
+  const weekly = await worker.fetch(new Request("https://example.com/api/weekly-metal-digest", {
+    method: "POST"
+  }), {});
+  assert.equal(weekly.status, 503);
+});
+
+
+test("Spotify OAuth endpoints fail closed until secrets are configured", async () => {
+  const login = await handleSpotifyLogin(new Request("https://example.com/api/spotify/login"), {});
+  assert.equal(login.status, 503);
+
+  const callback = await handleSpotifyCallback(new Request("https://example.com/api/spotify/callback?code=x&state=y"), {});
+  assert.equal(callback.status, 503);
+});
+
+test("Telegram Spotify connect command links to the Cloudflare OAuth route", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (_url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "telegram-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://test-worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": signature
+      },
+      body: JSON.stringify({
+        message: { chat: { id: 123, type: "private" }, text: "/spotify_connect" }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentPayload.text, /https:\/\/test-worker\.example\/api\/spotify\/login/);
+    assert.match(sentPayload.text, /SPOTIFY_REFRESH_TOKEN/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Spotify OAuth state round-trip succeeds with a mocked token exchange", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options = {}) => {
+    assert.equal(options.method, "POST");
+    return Response.json({ refresh_token: "mock-refresh-token" });
+  };
+  try {
+    const env = {
+      SPOTIFY_CLIENT_ID: "mock-client-id",
+      SPOTIFY_CLIENT_SECRET: "mock-client-secret",
+      SPOTIFY_REDIRECT_URI: "https://worker.example/api/spotify/callback"
+    };
+    const login = await handleSpotifyLogin(new Request("https://worker.example/api/spotify/login"), env);
+    assert.equal(login.status, 302);
+    const location = new URL(login.headers.get("location"));
+    assert.equal(location.origin, "https://accounts.spotify.com");
+    assert.equal(location.pathname, "/authorize");
+    const state = location.searchParams.get("state");
+    assert.ok(state);
+    const cookie = login.headers.get("set-cookie").split(";")[0];
+
+    const callback = await handleSpotifyCallback(new Request(
+      "https://worker.example/api/spotify/callback?code=mock-code&state=" + encodeURIComponent(state),
+      { headers: { cookie } }
+    ), env);
+    assert.equal(callback.status, 200);
+    const html = await callback.text();
+    assert.match(html, /mock-refresh-token/);
+    assert.match(html, /SPOTIFY_REFRESH_TOKEN/);
+    assert.equal(callback.headers.get("cache-control"), "no-store");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Telegram /news returns current-day headlines across world, Russia and Rostov feeds", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentMessage = "";
+  let sentPayload;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("api.telegram.org")) {
+      const payload = JSON.parse(options.body || "{}");
+      sentPayload = payload;
+      sentMessage = payload.text || "";
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Тестовая новость дня</title><link>https://news.example/story</link><description>Краткое описание новости.</description><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+
+  try {
+    const secret = "news-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": signature
+      },
+      body: JSON.stringify({
+        message: { chat: { id: 123, type: "private" }, text: "/news" }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-bot-token" });
+
+    assert.equal(response.status, 200);
+    assert.match(sentMessage, /Новости сегодня/);
+    assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
+    assert.match(sentMessage, /Краткое описание новости\./);
+    assert.match(sentMessage, /Читать источник/);
+    assert.match(sentMessage, /news\.example\/story/);
+    assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+
+test("Telegram Ростов news prioritizes local stories and separates major national additions", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentMessage = "";
+  let sentPayload;
+  globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("api.telegram.org")) {
+      sentPayload = JSON.parse(options.body || "{}");
+      sentMessage = sentPayload.text || "";
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    const url = String(input);
+    const entries = url.includes("161.ru/rss")
+      ? [
+          ["В Ростове ночью убрали снег с центральных улиц", "Коммунальные службы Ростова работали всю ночь."],
+          ["В Кремле рассказали о федеральных мерах поддержки", "Правительство объявило о новых выплатах."]
+        ]
+      : [
+          ["Уральская пенсионерка обманула мошенников", "История из Екатеринбурга."]
+        ];
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel>${entries.map(([title, description], i) => `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${description}</description><pubDate>${new Date(Date.now() - i * 60000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const secret = "rostov-news-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 456, type: "private" }, text: "Новости Ростова" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentMessage, /Новости Ростова-на-Дону/);
+    assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);
+    assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);
+    assert.match(sentMessage, /<b>Важные новости России<\/b>/);
+    assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\./);
+    assert.match(sentMessage, /Источник:/);
+    assert.match(sentMessage, /Читать источник/);
+    assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
+    assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Film recommendations are not consumed when Telegram delivery fails", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async () => Response.json({ ok: false, description: "test delivery failure" });
+  try {
+    const secret = "film-failure-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: false });
+    assert.equal(rows.has("recommendations/chat-987.json"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Film recommendation history is committed only after successful Telegram delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async () => Response.json({ ok: true, result: { message_id: 1 } });
+  try {
+    const secret = "film-success-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 988, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    const saved = JSON.parse(rows.get("recommendations/chat-988.json"));
+    assert.ok(saved.recentIds.length > 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Film history excludes the same title and year without hiding a different remake", () => {
+  const watched = new Set(["the ninth gate|1999", "the ninth gate|1999"]);
+  assert.equal(isWatchedDynamic({ title: "Девятые врата", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
+  assert.equal(isWatchedDynamic({ title: "The Ninth Gate", originalTitle: "The Ninth Gate", year: "2025" }, watched), false);
+  assert.equal(isWatchedDynamic({ title: "Другое название", originalTitle: "The Ninth Gate", year: "1999" }, watched), true);
+});
+
+
+test("Spotify recommendations retain feedback buttons and commit history only after delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  const makeDb = () => {
+    const rows = new Map();
+    return {
+      rows,
+      prepare() {
+        let key = "";
+        let value = "";
+        return {
+          bind(...args) { key = args[0]; value = args[1]; return this; },
+          async first() {
+            const stored = rows.get(key);
+            return stored ? { key, value: stored, content_type: "application/json" } : null;
+          },
+          async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+        };
+      }
+    };
+  };
+
+  for (const deliveryOk of [false, true]) {
+    const db = makeDb();
+    let telegramPayload;
+    globalThis.fetch = async (input, options = {}) => {
+      const url = new URL(String(input));
+      if (url.hostname === "accounts.spotify.com") return Response.json({ access_token: "mock-access-token" });
+      if (url.hostname === "api.telegram.org") {
+        telegramPayload = JSON.parse(options.body || "{}");
+        return Response.json(deliveryOk
+          ? { ok: true, result: { message_id: 1 } }
+          : { ok: false, description: "mock delivery failure" });
+      }
+      if (url.hostname === "api.spotify.com") {
+        if (url.pathname === "/v1/me/top/artists") {
+          return Response.json({ items: [{ id: "artistgojira", name: "Gojira", genres: ["progressive metal"] }] });
+        }
+        if (url.pathname === "/v1/me/top/tracks" || url.pathname === "/v1/me/player/recently-played") {
+          return Response.json({ items: [] });
+        }
+        if (url.pathname === "/v1/me/tracks" || url.pathname === "/v1/me/albums") {
+          return Response.json({ items: [], next: null });
+        }
+        if (/^\/v1\/artists\//.test(url.pathname)) return Response.json({ genres: [] });
+        if (url.pathname === "/v1/search") {
+          const query = url.searchParams.get("q") || "";
+          const artistMatch = query.match(/^artist:"(.+)"$/);
+          if (artistMatch) {
+            const artistName = artistMatch[1];
+            const slug = artistName.toLowerCase().replace(/[^a-z0-9]/g, "");
+            const artistId = "artist" + slug;
+            return Response.json({
+              tracks: { items: [{
+                id: "track" + slug,
+                uri: "spotify:track:track" + slug,
+                name: artistName + " test track",
+                artists: [{ id: artistId, name: artistName }],
+                album: { name: "Test album", release_date: "2026-01-01" },
+                external_urls: { spotify: "https://open.spotify.com/track/track" + slug }
+              }] }
+            });
+          }
+          return Response.json({
+            tracks: { items: Array.from({ length: 8 }, (_, index) => ({
+              id: "discovery-track-" + index,
+              uri: "spotify:track:discovery-track-" + index,
+              name: "Discovery test track " + index,
+              artists: [{ id: "discovery-artist-" + index, name: "Discovery Artist " + index }],
+              album: { name: "Discovery album", release_date: "2026-01-01" },
+              external_urls: { spotify: "https://open.spotify.com/track/discovery-track-" + index }
+            })) }
+          });
+        }
+      }
+      return Response.json({ artists: [], data: [] });
+    };
+
+    try {
+      const secret = "spotify-delivery-test-secret";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+      const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+        body: JSON.stringify({
+          message: { chat: { id: 321, type: "private" }, text: "персональные рекомендации" }
+        })
+      }), {
+        CRON_SECRET: secret,
+        TELEGRAM_BOT_TOKEN: "test-token",
+        SPOTIFY_CLIENT_ID: "test-client",
+        SPOTIFY_CLIENT_SECRET: "test-secret",
+        SPOTIFY_REFRESH_TOKEN: "test-refresh",
+        DB: db
+      });
+
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).ok, deliveryOk);
+      assert.equal(telegramPayload.reply_markup.inline_keyboard.length, 8);
+      const saved = db.rows.get("music-recommendations/chat-321.json");
+      if (deliveryOk) {
+        assert.ok(saved);
+        assert.ok(JSON.parse(saved).recentTrackIds.length > 0);
+        assert.ok(Object.keys(JSON.parse(saved).trackMeta).length > 0);
+      } else {
+        assert.equal(saved, undefined);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+});
+
+
+test("Music feedback accepts Deezer fallback track IDs", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  rows.set("music-recommendations/chat-321.json", JSON.stringify({
+    recentTrackIds: ["deezer-123"],
+    recentTrackKeys: ["another life|motionless in white"],
+    feedback: {},
+    trackMeta: {
+      "deezer-123": {
+        name: "Another Life",
+        artists: "Motionless In White",
+        primaryArtist: "Motionless In White"
+      }
+    }
+  }));
+  const db = {
+    prepare() {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          const value = rows.get(args[0]);
+          return value ? { key: args[0], value, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(args[0], args[1]); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  let callbackAnswer = "";
+  globalThis.fetch = async (url, options = {}) => {
+    const payload = JSON.parse(options.body || "{}");
+    if (String(url).includes("answerCallbackQuery")) callbackAnswer = payload.text || "";
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "music-deezer-feedback-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "music-callback-1",
+          data: "mf:l:deezer-123",
+          message: { chat: { id: 321, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(response.status, 200);
+    assert.match(callbackAnswer, /Учту/);
+    const saved = JSON.parse(rows.get("music-recommendations/chat-321.json"));
+    assert.equal(saved.feedback["deezer-123"].vote, "like");
+    assert.equal(saved.feedback["deezer-123"].primaryArtist, "Motionless In White");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Telegram /help gives a short, grouped guide and removes the bulky reply keyboard", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (_url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "help-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 123, type: "private" }, text: "/help" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentPayload.text, /Кино/);
+    assert.match(sentPayload.text, /Музыка/);
+    assert.match(sentPayload.text, /Spotify/);
+    assert.match(sentPayload.text, /Покупки/);
+    assert.match(sentPayload.text, /одной кнопке «Команды»/);
+    assert.deepEqual(sentPayload.reply_markup, { remove_keyboard: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram 'Ещё фильмы' returns the next unseen batch instead of repeating the first batch", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (!sql.includes("SELECT key, value")) return null;
+          const value = rows.get(args[0]);
+          return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) rows.set(args[0], args[1]);
+          else if (sql.includes("DELETE FROM blob_objects")) rows.delete(args[0]);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const sent = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    sent.push(JSON.parse(options.body || "{}"));
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  };
+  try {
+    const secret = "more-films-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    for (const phrase of ["/film", "Ещё фильмы"]) {
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+        body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: phrase } })
+      }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+      assert.equal(response.status, 200);
+    }
+    const firstTitle = sent[0].text.match(/1\. <b>(.*?)<\/b> \(\d{4}\)/)?.[1];
+    const secondTitle = sent[1].text.match(/1\. <b>(.*?)<\/b> \(\d{4}\)/)?.[1];
+    assert.ok(firstTitle);
+    assert.ok(secondTitle);
+    assert.notEqual(firstTitle, secondTitle);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("One-tap cinema feedback marks a title watched and excludes it from later batches", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map([[
+    "recommendations/chat-987.json",
+    JSON.stringify({
+      recentIds: [],
+      watchedKeys: [],
+      dislikedKeys: [],
+      recommendationMeta: { "839823": { title: "Трудный день", year: 2014 } }
+    })
+  ]]);
+  const db = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (!sql.includes("SELECT key, value")) return null;
+          const value = rows.get(args[0]);
+          return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) rows.set(args[0], args[1]);
+          else if (sql.includes("DELETE FROM blob_objects")) rows.delete(args[0]);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const sent = [];
+  let callbackAnswer = "";
+  globalThis.fetch = async (url, options = {}) => {
+    const payload = JSON.parse(options.body || "{}");
+    if (String(url).includes("answerCallbackQuery")) callbackAnswer = payload.text || "";
+    else sent.push(payload);
+    return Response.json({ ok: true, result: { message_id: sent.length + 1 } });
+  };
+  try {
+    const secret = "cinema-feedback-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const callbackResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "callback-1",
+          data: "cf:w:839823",
+          message: { chat: { id: 987, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(callbackResponse.status, 200);
+    assert.match(callbackAnswer, /Отметил просмотренным/);
+    const savedState = JSON.parse(rows.get("recommendations/chat-987.json"));
+    assert.ok(savedState.watchedKeys.includes("трудный день|2014"));
+
+    const filmResponse = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 987, type: "private" }, text: "/film" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+    assert.equal(filmResponse.status, 200);
+    assert.equal(sent.length, 1);
+    assert.doesNotMatch(sent[0].text, /Трудный день/);
+    assert.equal(sent[0].reply_markup.inline_keyboard.length, 5);
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][0].text, "Уже смотрел");
+    assert.equal(sent[0].reply_markup.inline_keyboard[0][1].text, "Не интересно");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

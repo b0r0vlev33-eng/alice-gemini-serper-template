@@ -1,0 +1,164 @@
+name: Cloudflare production cutover (Telegram and APIs, no cron)
+
+on:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+    paths:
+      - ".cloudflare/production-cutover.trigger"
+
+permissions:
+  contents: read
+
+jobs:
+  production-cutover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tested migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: cloudflare/migration-foundation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate required credentials and identify the existing bot
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+          SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PROD_TELEGRAM_BOT_TOKEN GEMINI_API_KEY SERPER_API_KEY SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET SPOTIFY_REFRESH_TOKEN TMDB_API_KEY; do
+            if [[ -z "${!name}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if [[ "${#missing[@]}" -gt 0 ]]; then
+            printf 'Missing required GitHub Actions secrets: %s\\n' "${missing[*]}"
+            exit 1
+          fi
+          identity="$(curl --fail --silent --show-error "https://api.telegram.org/bot$PROD_TELEGRAM_BOT_TOKEN/getMe")"
+          echo "$identity" | jq '{ok: .ok, botUsername: .result.username}'
+          echo "$identity" | jq -e '.ok == true and .result.username == "MyMetalAssistantBot"'
+
+      - name: Generate a separate production route secret
+        id: route_secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "PROD_CRON_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "secret=$secret" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy production Worker with secrets and without Cron Triggers
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+          SPOTIFY_REFRESH_TOKEN: ${{ secrets.SPOTIFY_REFRESH_TOKEN }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PROD_CRON_SECRET: ${{ steps.route_secret.outputs.secret }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const path = process.env.RUNNER_TEMP + "/worker-secrets.json";
+          const secrets = {
+            TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+            CRON_SECRET: process.env.PROD_CRON_SECRET,
+            GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+            SERPER_API_KEY: process.env.SERPER_API_KEY,
+            SPOTIFY_CLIENT_ID: process.env.SPOTIFY_CLIENT_ID,
+            SPOTIFY_CLIENT_SECRET: process.env.SPOTIFY_CLIENT_SECRET,
+            SPOTIFY_REFRESH_TOKEN: process.env.SPOTIFY_REFRESH_TOKEN,
+            TMDB_API_KEY: process.env.TMDB_API_KEY
+          };
+          for (const [key, value] of Object.entries(secrets)) {
+            if (!value) throw new Error("Missing secret value: " + key);
+          }
+          fs.writeFileSync(path, JSON.stringify(secrets), { mode: 0o600 });
+          NODE
+          npx --yes wrangler@4 deploy --config wrangler.bootstrap.toml --secrets-file "$RUNNER_TEMP/worker-secrets.json"
+          rm -f "$RUNNER_TEMP/worker-secrets.json"
+
+      - name: Verify production health and configured integrations
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 "https://personal-assistant.b0r0vlev33.workers.dev/health" | jq -e '.ok == true and .database == "connected"'
+          response="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 "https://personal-assistant.b0r0vlev33.workers.dev/health/integrations")"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '
+            .ok == true and .database == "connected" and
+            .integrations.telegramWebhook == true and
+            .integrations.gemini == true and
+            .integrations.ozonSearch == true and
+            .integrations.cinema == true and
+            .integrations.spotifyOAuth == true and
+            .integrations.spotifyApi == true and
+            .integrations.cronSecret == true and
+            .integrations.migrationTestMode == false
+          '
+
+      - name: Run read-only production provider checks
+        env:
+          PROD_CRON_SECRET: ${{ steps.route_secret.outputs.secret }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $PROD_CRON_SECRET" \
+            "https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test")"
+          echo "$response" | jq '{readOnly, checks}'
+          echo "$response" | jq -e '
+            .ok == true and .readOnly == true and
+            .checks.telegram.status == "ok" and
+            .checks.telegram.botUsername == "MyMetalAssistantBot" and
+            .checks.ozon.status == "ok" and
+            .checks.cinema.status == "ok" and
+            .checks.kinopoisk.status == "ok" and
+            .checks.spotify.status == "ok" and
+            .checks.spotify.apiVerified == true
+          '
+
+      - name: Smoke-test the production Alice webhook
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -X POST -H "Content-Type: application/json" \
+            --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
+            "https://personal-assistant.b0r0vlev33.workers.dev/api")"
+          echo "$response" | jq '{response: {text: .response.text}}'
+          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
+
+      - name: Switch the existing Telegram bot webhook to production
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            -X POST -H "Authorization: Bearer $PROD_CRON_SECRET" \
+            "https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-setup")"
+          echo "$response" | jq '{ok, webhook, commands, menuButton, url}'
+          echo "$response" | jq -e '.ok == true and .webhook == "registered" and .commands == "registered" and .menuButton == "commands" and (.url | contains("personal-assistant.b0r0vlev33.workers.dev"))'
+
+      - name: Verify Telegram now points to production
+        env:
+          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error "https://api.telegram.org/bot$PROD_TELEGRAM_BOT_TOKEN/getWebhookInfo")"
+          echo "$response" | jq '{ok, webhookHost: (.result.url | split("/")[2]), pendingUpdateCount: .result.pending_update_count}'
+          echo "$response" | jq -e '.ok == true and (.result.url | contains("personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook"))'
