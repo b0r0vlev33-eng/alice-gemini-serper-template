@@ -406,6 +406,23 @@ async function handler(req, res, env = {}) {
   }
 }
 
+export async function diagnoseGemini(env = {}) {
+  const startedAt = Date.now();
+  const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
+  try {
+    const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, env);
+    return { status: "ok", model, latencyMs: Date.now() - startedAt, answer: answer.slice(0, 60) };
+  } catch (error) {
+    const code = String(error?.message || "UNKNOWN_ERROR").slice(0, 80);
+    return {
+      status: code === "MISSING_GEMINI_KEY" ? "not_configured" : code === "GEMINI_QUOTA" ? "rate_limited" : "error",
+      model,
+      latencyMs: Date.now() - startedAt,
+      errorCode: code
+    };
+  }
+}
+
 export { aliceResponse, buildDigestSearchContext, digestKey, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, safeHistory, updateDigestSeen };
 
 
