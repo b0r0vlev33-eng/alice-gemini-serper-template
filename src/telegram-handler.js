@@ -80,8 +80,10 @@ function renderItems(items, limit = MAX_ITEMS) {
 function renderNewsDetails(items, expanded = new Set()) {
   return items.map((item, index) => {
     const snippet = escapeHtml(String(item.snippet || "Дополнительная информация пока отсутствует.").slice(0, 210));
+    const source = escapeHtml(item.source || "Источник");
+    const link = /^https?:\\/\\//i.test(String(item.link || "")) ? String(item.link) : "";
     return (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>" +
-      (expanded.has(index) ? "\n" + snippet : "");
+      (expanded.has(index) ? "\n" + snippet + "\n" + source + (link ? '\\n<a href="' + escapeHtml(link) + '">Открыть источник</a>' : "") : "");
   }).join("\n\n");
 }
 function newsDetailsKeyboard(items, expanded = new Set()) {
@@ -92,8 +94,8 @@ function newsDetailsKeyboard(items, expanded = new Set()) {
 }
 function newsReply(title, items, limit = MAX_ITEMS) {
   const selected = items.slice(0, limit);
-  if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\\nНет подтверждённых публикаций за выбранный период.";
-  return { text: "<b>" + escapeHtml(title) + "</b>\\n" + selected.length + " публикаций. Нажми «Подробнее» под темой.", reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
+  if (!selected.length) return "<b>" + escapeHtml(title) + "</b>\nНет подтверждённых публикаций за выбранный период.";
+  return { text: "<b>" + escapeHtml(title) + "</b>\n" + selected.length + " публикаций. Нажми «Подробнее» под темой.", reply_markup: newsDetailsKeyboard(selected), newsDetails: { items: selected, expanded: [] } };
 }
 function section(title, items, limit = MAX_ITEMS) {
   return "<b>" + title + "</b>\n" + renderItems(items, limit);
