@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleTelegramWebhook, isWatchedDynamic } from "../src/telegram-handler.js";
-import { handleSpotifyCommand } from "../src/spotify-handler.js";
+import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
@@ -40,6 +40,12 @@ test("Telegram webhook requires the bot token after validating the secret", asyn
   assert.deepEqual(await response.json(), { ok: false });
 });
 
+
+test("Russian music classifier separates Cyrillic and known Russian rock acts", () => {
+  assert.equal(isRussianLanguageTrack({ name: "Путь", artists: [{ name: "Unknown Artist" }] }), true);
+  assert.equal(isRussianLanguageTrack({ name: "The Heaviest Matter", artists: [{ name: "Gojira" }] }), false);
+  assert.equal(isRussianLanguageTrack({ name: "The Void", artists: [{ name: "Louna" }] }), true);
+});
 
 test("Spotify command reports missing Cloudflare credentials without crashing", async () => {
   const result = await handleSpotifyCommand("мой музыкальный профиль", "123", {});
