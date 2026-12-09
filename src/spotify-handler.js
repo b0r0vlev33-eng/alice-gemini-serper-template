@@ -427,29 +427,55 @@ async function getDeezerGenres(artistName) {
     return detail?.genre?.name ? [detail.genre.name] : [];
   } catch { return []; }
 }
+async function getDeezerGenresById(artistId) {
+  const id = String(artistId || "").replace(/^deezer-artist-/, "");
+  if (!/^\\d+$/.test(id)) return [];
+  const detail = await fetchGenreJson("https://api.deezer.com/artist/" + encodeURIComponent(id));
+  const values = [
+    detail?.genre?.name,
+    ...(Array.isArray(detail?.genres?.data) ? detail.genres.data.map(item => item?.name) : [])
+  ].map(value => String(value || "").trim()).filter(Boolean);
+  return [...new Map(values.map(value => [normalizeGenre(value), value])).values()];
+}
+async function getDeezerAlbumReleaseDate(albumId) {
+  const id = String(albumId || "").replace(/^deezer-album-/, "");
+  if (!/^\\d+$/.test(id)) return "";
+  const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id));
+  return String(detail?.release_date || "");
+}
 
+export function normalizeDeezerTrack(item) {
+  if (!item?.id || !item?.title || !item?.artist?.name) return null;
+  const artist = String(item.artist.name);
+  const title = String(item.title);
+  const albumTitle = String(item.album?.title || "Альбом не указан");
+  const spotifySearch = "https://open.spotify.com/search/" + encodeURIComponent(title + " " + artist);
+  const spotifyAlbumSearch = "https://open.spotify.com/search/" + encodeURIComponent(albumTitle + " " + artist);
+  const artistId = String(item.artist.id || "");
+  const albumId = String(item.album?.id || "");
+  const rank = Number(item.rank || 0);
+  return {
+    id: "deezer-" + String(item.id),
+    name: title,
+    artists: [{ id: artistId ? "deezer-artist-" + artistId : "deezer-artist-" + artist, name: artist }],
+    album: {
+      id: albumId ? "deezer-album-" + albumId : "",
+      name: albumTitle,
+      release_date: String(item.album?.release_date || item.release_date || ""),
+      external_urls: { spotify: spotifyAlbumSearch, deezer: String(item.album?.link || "") }
+    },
+    external_urls: { spotify: spotifySearch, deezer: String(item.link || "") },
+    uri: String(item.link || ""),
+    popularity: Math.max(0, Math.min(100, Math.round(rank / 10000))),
+    _catalogSource: "deezer",
+    _deezerArtistId: artistId,
+    _deezerAlbumId: albumId
+  };
+}
 async function searchDeezerTracks(query, limit = 50) {
   const params = new URLSearchParams({ q: query, limit: String(limit) });
   const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, 7000);
-  return (data?.data || []).filter(item => item?.id && item?.title && item?.artist?.name).map(item => {
-    const artist = String(item.artist.name);
-    const title = String(item.title);
-    const spotifySearch = "https://open.spotify.com/search/" + encodeURIComponent(title + " " + artist);
-    return {
-      id: "deezer-" + String(item.id),
-      name: title,
-      artists: [{ id: "deezer-artist-" + String(item.artist.id || artist), name: artist }],
-      album: {
-        name: String(item.album?.title || "Альбом не указан"),
-        release_date: String(item.release_date || ""),
-        external_urls: { spotify: item.album?.link || "" }
-      },
-      external_urls: { spotify: spotifySearch },
-      uri: String(item.link || ""),
-      popularity: Number(item.rank || 0) / 1000,
-      _catalogSource: "deezer"
-    };
-  });
+  return (data?.data || []).map(normalizeDeezerTrack).filter(Boolean);
 }
 async function getLastFmGenres(artistName, env) {
   const apiKey = env.LASTFM_API_KEY;
@@ -483,11 +509,32 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
     .slice(0, 4);
   return { genres, sources, sourceCount: sources.length };
 }
-async function enrichTrackMetadata(accessToken, tracks, env) {
+export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const cache = new Map();
+  const deezerGenreCache = new Map();
+  const deezerAlbumCache = new Map();
   const empty = { genres: [], sources: [], sourceCount: 0 };
   return Promise.all(tracks.slice(0, 8).map(async track => {
-    if (track._catalogSource === "deezer") return { ...track, genreInfo: empty };
+    if (track._catalogSource === "deezer") {
+      const artistId = track._deezerArtistId || track.artists?.[0]?.id || "";
+      const albumId = track._deezerAlbumId || track.album?.id || "";
+      if (artistId && !deezerGenreCache.has(artistId)) {
+        deezerGenreCache.set(artistId, getDeezerGenresById(artistId).catch(() => []));
+      }
+      if (albumId && !deezerAlbumCache.has(albumId)) {
+        deezerAlbumCache.set(albumId, getDeezerAlbumReleaseDate(albumId).catch(() => ""));
+      }
+      const [genreNames, releaseDate] = await Promise.all([
+        artistId ? deezerGenreCache.get(artistId) : [],
+        albumId ? deezerAlbumCache.get(albumId) : ""
+      ]);
+      const genres = genreNames.map(name => ({ name, count: 1, sources: ["Deezer"] }));
+      return {
+        ...track,
+        album: { ...track.album, release_date: track.album?.release_date || releaseDate },
+        genreInfo: { genres, sources: genres.length ? ["Deezer"] : [], sourceCount: genres.length ? 1 : 0 }
+      };
+    }
     const artist = track.artists?.[0];
     if (!artist?.name) return { ...track, genreInfo: empty };
     const key = artist.id || artist.name.toLocaleLowerCase("ru");
