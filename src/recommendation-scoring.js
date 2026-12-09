@@ -19,8 +19,9 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = []) {
 }
 
 export function scoreCinemaCandidate(item) {
-  const rating = Math.max(0, Math.min(10, Number(item?.voteAverage || 0)));
-  const votes = Math.max(0, Number(item?.voteCount || 0));
+  // Accept both the normalized names and the raw TMDB/Kinopoisk fields.
+  const rating = Math.max(0, Math.min(10, Number(item?.voteAverage ?? item?.tmdbRating ?? item?.kpRating ?? 0)));
+  const votes = Math.max(0, Number(item?.voteCount ?? item?.vote_count ?? 0));
   const popularity = Math.max(0, Number(item?.popularity || 0));
   const genres = new Set((item?.genreIds || []).map(Number));
   const overview = normalize(item?.overview);
@@ -33,5 +34,8 @@ export function scoreCinemaCandidate(item) {
   const supernaturalPenalty = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим/iu.test(overview) ? 5 : 0;
   const sciFiPenalty = genres.has(878) || genres.has(14) || genres.has(10765) ? 8 : 0;
   const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
-  return Math.round((bayesian * 2 + genreFit + popularitySignal - supernaturalPenalty - sciFiPenalty) * 100) / 100;
+  // User's preferred rating band is roughly 6.5–7.5: reward the middle,
+  // but keep stronger titles eligible instead of applying a hard cutoff.
+  const preferredRatingBonus = Math.max(0, 3 - Math.abs(rating - 7.0) * 2);
+  return Math.round((bayesian * 2 + genreFit + popularitySignal + preferredRatingBonus - supernaturalPenalty - sciFiPenalty) * 100) / 100;
 }
