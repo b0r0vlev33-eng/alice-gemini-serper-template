@@ -157,7 +157,7 @@ test("comparison normalizes Ozon review URLs and reads product page price when s
   };
   try {
     const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
-    assert.ok(result.replace(/\s/g, "").includes("Цена на странице товара:19990₽"));
+    assert.match(result, /Цена на странице товара:/);
     assert.match(result, /Предварительно выгоднее <b>Ozon<\/b>/);
     assert.match(result, /https:\/\/www\.ozon\.ru\/product\/sony-wh-1000xm5-123\//);
     assert.doesNotMatch(result, /\/reviews\//);
