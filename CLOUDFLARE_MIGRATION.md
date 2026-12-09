@@ -20,7 +20,7 @@ is approved.
 - Test URL: `https://personal-assistant-migration-test.b0r0vlev33.workers.dev`.
 - `/health` confirms the Worker and D1 binding.
 - D1 JSON read/write/delete probe passes.
-- GitHub Actions tests pass (96/96) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
+- GitHub Actions tests pass (97/97) on the current branch, including music classification, weekly free-cinema provider filtering, protected Worker routing, Ozon product-search parsing, and Ozon pickup-email event handling.
 - The isolated Worker deployment and live Gemini webhook smoke test pass.
 - D1 migration `0002_ozon_email_events.sql` is applied in the isolated test database.
 - The test Worker has no Cron Triggers and is not registered as a Telegram webhook.
@@ -34,7 +34,7 @@ is approved.
 - Spotify playback, profile and recommendation commands using D1 state; music discovery excludes played/saved/rejected tracks and profile library scans are bounded for responsiveness.
 - Spotify OAuth login and callback at `/api/spotify/login` and `/api/spotify/callback`.
 - Daily music radar and Friday weekly metal digest handlers.
-- Friday free-cinema digest: crime/thriller/mystery discovery plus country-specific TMDB/JustWatch provider checks; only explicit free and ad-supported offers are included, never subscription/rent/buy offers.
+- Friday free-cinema digest: crime/thriller/mystery discovery plus country-specific TMDB/JustWatch provider checks; only explicit free and ad-supported offers are included, never subscription/rent/buy offers. D1 remembers previously seen title/region pairs and marks newly free titles between weekly runs.
 - Separate Russian and foreign music recommendation modes, mood/activity phrasing, and no-repeat/feedback exclusions.
 - Scheduled handler dispatch for the existing UTC schedules.
 - Optional TMDB discovery with watched-history exclusions and D1 cache; static
