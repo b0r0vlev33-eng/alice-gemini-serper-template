@@ -90,10 +90,82 @@ export function parseDirectMarketplaceSearch(html, marketplace, query, httpStatu
   };
 }
 
+const WILDBERRIES_SEARCH = "https://search.wb.ru/exactmatch/ru/common/v18/search";
+
+function normalizeWildberriesPayload(payload, query) {
+  const products = Array.isArray(payload?.products) ? payload.products :
+    Array.isArray(payload?.data?.products) ? payload.data.products : [];
+  const queryTokens = tokens(query).filter(token => token.length > 1);
+  const requiredModelTokens = new Set();
+  for (let index = 0; index < queryTokens.length; index += 1) {
+    if (!/\\d/.test(queryTokens[index])) continue;
+    requiredModelTokens.add(queryTokens[index]);
+    if (/^[a-z]{1,3}$/i.test(queryTokens[index - 1] || "")) requiredModelTokens.add(queryTokens[index - 1]);
+    if (/^[a-z]{1,4}$/i.test(queryTokens[index + 1] || "")) requiredModelTokens.add(queryTokens[index + 1]);
+  }
+  const items = products.map(product => {
+    const id = Number(product?.id ?? product?.root ?? product?.nmId);
+    const title = [product?.brand, product?.name].filter(Boolean).join(" ").trim();
+    if (!Number.isSafeInteger(id) || id <= 0 || !title) return null;
+    const titleTokens = new Set(tokens(title));
+    if ([...requiredModelTokens].some(token => !titleTokens.has(token))) return null;
+    const rawPrice = Number(product?.salePriceU ?? product?.priceU ?? 0);
+    const price = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice / 100) : null;
+    const rating = Number(product?.reviewRating ?? product?.rating ?? 0);
+    const feedbacks = Number(product?.feedbacks ?? product?.feedbackCount ?? 0);
+    return {
+      title: title.slice(0, 180),
+      link: "https://www.wildberries.ru/catalog/" + id + "/detail.aspx",
+      price,
+      rating: Number.isFinite(rating) && rating > 0 ? rating : null,
+      reviewCount: Number.isFinite(feedbacks) && feedbacks >= 0 ? feedbacks : null,
+      marketplace: "wildberries"
+    };
+  }).filter(Boolean).slice(0, 10);
+  return {
+    ok: items.length > 0,
+    status: items.length ? "usable_results" : "no_relevant_results",
+    itemCount: items.length,
+    items
+  };
+}
+
 export async function searchDirectMarketplace(marketplace, query, fetchImpl = fetch) {
   const config = SEARCH_CONFIG[marketplace];
   const cleanQuery = String(query || "").trim().slice(0, 160);
-  if (!config || !cleanQuery) return { ok: false, status: "invalid_request", itemCount: 0, items: [] };
+  if ((!config && marketplace !== "wildberries") || !cleanQuery) return { ok: false, status: "invalid_request", itemCount: 0, items: [] };
+  if (marketplace === "wildberries") {
+    const url = new URL(WILDBERRIES_SEARCH);
+    url.searchParams.set("appType", "1");
+    url.searchParams.set("curr", "rub");
+    url.searchParams.set("dest", "-1257786");
+    url.searchParams.set("lang", "ru");
+    url.searchParams.set("page", "1");
+    url.searchParams.set("query", cleanQuery);
+    url.searchParams.set("resultset", "catalog");
+    url.searchParams.set("sort", "popular");
+    url.searchParams.set("spp", "30");
+    try {
+      const response = await fetchImpl(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "Accept-Language": "ru-RU,ru;q=0.9",
+          "User-Agent": "Mozilla/5.0",
+          Referer: "https://www.wildberries.ru/"
+        },
+        signal: AbortSignal.timeout(7000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      const parsed = response.ok ? normalizeWildberriesPayload(payload, cleanQuery) : {
+        ok: false, status: response.status === 403 || response.status === 429 ? "blocked" : "unavailable",
+        itemCount: 0, items: []
+      };
+      return { ...parsed, marketplace, query: cleanQuery, httpStatus: response.status, finalHost: (() => { try { return new URL(response.url || url).hostname; } catch { return "unknown"; } })() };
+    } catch (error) {
+      return { ok: false, status: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "unreachable", marketplace, query: cleanQuery, itemCount: 0, items: [] };
+    }
+  }
   const url = config.url(cleanQuery);
   try {
     const response = await fetchImpl(url, {
