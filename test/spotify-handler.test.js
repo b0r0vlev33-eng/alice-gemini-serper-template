@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -141,4 +141,19 @@ test("familiar artists without an explicit like remain excluded from new discove
     limit: 4
   });
   assert.equal(picks.length, 0);
+});
+
+
+test("Altwall genre catalog provides attributable genre metadata for Russian heavy bands", () => {
+  const amatory = getCuratedArtistGenreSources("AMATORY");
+  assert.deepEqual(amatory[0].genres, ["Alternative Metal", "Modern Metal"]);
+  assert.equal(amatory[0].source, "Altwall");
+  assert.match(amatory[0].url, /altwall\.net/);
+  assert.deepEqual(getCuratedArtistGenreSources("Evil Not Alone")[0].genres, ["Alternative Metal", "Nu Metal", "Rapcore"]);
+  assert.deepEqual(getCuratedArtistGenreSources("Психея")[0].genres, ["Alternative Metal", "Experimental"]);
+});
+
+test("Russian discovery recognizes additional Russian heavy acts", () => {
+  assert.equal(isRussianLanguageTrack({ name: "Song", artists: [{ name: "Evil Not Alone" }] }), true);
+  assert.equal(isRussianLanguageTrack({ name: "Song", artists: [{ name: "Akado" }] }), true);
 });
