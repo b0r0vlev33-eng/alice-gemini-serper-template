@@ -1,6 +1,13 @@
+test("explicitly liked artists are searched even when already familiar", () => {
+  const candidates = ["Spiritbox", "Currents"];
+  const prioritized = prependLikedArtistCandidates(candidates, ["Ice Nine Kills", "Spiritbox"]);
+  assert.deepEqual(prioritized, ["Ice Nine Kills", "Spiritbox", "Currents"]);
+  assert.deepEqual(candidates, ["Spiritbox", "Currents"]);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
