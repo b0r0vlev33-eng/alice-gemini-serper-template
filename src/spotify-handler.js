@@ -1094,7 +1094,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
-      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
+      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) spotifyRateLimited = true; return []; })
     );
     const fallbackRanked = uniqueTracks(fallbackBatches.flat())
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
@@ -1119,6 +1119,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       }
     }, 2);
     const reserveYandex = uniqueTracks(reserveYandexBatches.flat());
+    yandexCatalog = uniqueTracks([...yandexCatalog, ...reserveYandex]);
     const reserveRankedYandex = reserveYandex
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
@@ -1129,8 +1130,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
         searchDeezerTracks(term, 50).catch(() => [])
       ));
-      const reserveDeezer = uniqueTracks(reserveDeezerBatches.flat())
-        .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
+      const reserveDeezer = uniqueTracks(reserveDeezerBatches.flat());
+      deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
+      reserveDeezer.sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
           scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
       addEligibleRecommendationTracks({ candidates: reserveDeezer, ...selectionRules });
     }
