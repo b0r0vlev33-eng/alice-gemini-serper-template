@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseGemini, handleAliceRequest } from "../src/alice-handler.js";
+import { diagnoseGemini, getAliceIdentityId, handleAliceRequest, profileIntent } from "../src/alice-handler.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
 // Russian Cyrillic casing is validated explicitly in the isolated webhook workflow.
@@ -98,4 +98,16 @@ test("Alice webhook returns a safe fallback when Gemini credentials are not conf
   const data = await response.json();
   assert.match(data.response.text, /GEMINI_API_KEY/);
   assert.match(data.response.text, /Cloudflare Worker/);
+});
+
+test("Alice identity uses the stable Yandex user ID scoped to the skill application", () => {
+  assert.equal(getAliceIdentityId({ session: { user: { user_id: "user-1" }, application: { application_id: "skill-2" } } }), "skill-2:user-1");
+  assert.equal(getAliceIdentityId({ session: { session_id: "temporary-session" } }), "");
+});
+
+test("Alice profile intents detect explicit memory, profile lookup and forgetting", () => {
+  assert.equal(profileIntent("Запомни, что мне нравятся мрачные детективы без мистики"), "remember");
+  assert.equal(profileIntent("Что ты обо мне знаешь?"), "show");
+  assert.equal(profileIntent("Удали мои предпочтения по музыке"), "forget");
+  assert.equal(profileIntent("Расскажи о Gojira"), "");
 });
