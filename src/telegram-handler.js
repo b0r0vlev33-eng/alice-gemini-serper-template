@@ -324,16 +324,52 @@ async function runTelegramSelfTest(botToken, chatId, env) {
     checks.push({ label: "D1 database", ok: false, detail: "ошибка чтения" });
   }
 
-  const requiredMusicActions = [
-    "music_today", "music_recommend", "music_profile", "music_ru", "music_foreign",
-    "similar", "familiar", "expand", "yandex_sync"
-  ];
-  const menuActionsOk = requiredMusicActions.every(key => Boolean(COMMAND_MENU_ACTIONS[key])) &&
-    Array.isArray(COMMAND_MENU_SECTIONS.music?.rows);
+  const expectedSections = ["home", "news", "music", "cinema", "shop", "profile", "settings"];
+  const sectionKeys = Object.keys(COMMAND_MENU_SECTIONS);
+  const sectionsOk = expectedSections.every(key =>
+    Boolean(COMMAND_MENU_SECTIONS[key]) &&
+    Array.isArray(COMMAND_MENU_SECTIONS[key].rows) &&
+    COMMAND_MENU_SECTIONS[key].rows.length > 0
+  ) && sectionKeys.length === expectedSections.length;
   checks.push({
-    label: "Music menu routing",
-    ok: menuActionsOk,
-    detail: menuActionsOk ? "все 9 команд связаны с обработчиками" : "есть отсутствующая команда"
+    label: "Menu sections",
+    ok: sectionsOk,
+    detail: sectionsOk ? "главный экран и все 6 подразделов имеют кнопки" : "отсутствует раздел или список кнопок"
+  });
+
+  const menuCallbacks = Object.values(COMMAND_MENU_SECTIONS)
+    .flatMap(section => section.rows.flat())
+    .map(button => String(button?.callback_data || ""));
+  const invalidCallbacks = menuCallbacks.filter(data => {
+    const sectionMatch = data.match(/^mm:(home|news|music|cinema|shop|profile|settings)$/);
+    if (sectionMatch) return !COMMAND_MENU_SECTIONS[sectionMatch[1]];
+    const actionMatch = data.match(/^mm:run:([a-z_]+)$/);
+    return !actionMatch || !COMMAND_MENU_ACTIONS[actionMatch[1]];
+  });
+  const actionKeys = Object.keys(COMMAND_MENU_ACTIONS);
+  const callbacksMatchActions = actionKeys.every(key => menuCallbacks.includes("mm:run:" + key));
+  const callbacksOk = menuCallbacks.length > 0 && invalidCallbacks.length === 0 && callbacksMatchActions;
+  checks.push({
+    label: "Menu buttons",
+    ok: callbacksOk,
+    detail: callbacksOk
+      ? menuCallbacks.length + " кнопок проверены; все действия имеют маршруты"
+      : "неверные callback: " + invalidCallbacks.length + "; проверь сопоставление кнопок"
+  });
+
+  const supportedHandlers = new Set([
+    "news", "top", "rostov", "rock", "music", "cinema", "spotify",
+    "spotify-connect", "film", "series", "recommend", "ozon", "compare",
+    "coupons", "all", "profile", "link_alice", "forget"
+  ]);
+  const unmappedHandlers = actionKeys.filter(key => !supportedHandlers.has(COMMAND_MENU_ACTIONS[key]?.command));
+  const handlersOk = actionKeys.length === 25 && unmappedHandlers.length === 0;
+  checks.push({
+    label: "Command handlers",
+    ok: handlersOk,
+    detail: handlersOk
+      ? actionKeys.length + " команд сопоставлены с 18 обработчиками"
+      : "команды без обработчика: " + unmappedHandlers.join(", ")
   });
 
   const passed = checks.filter(check => check.ok).length;
@@ -343,10 +379,11 @@ async function runTelegramSelfTest(botToken, chatId, env) {
     (check.lastError ? "\nПоследняя ошибка: " + escapeHtml(check.lastError) : "")
   );
   const message = {
-    text: "<b>Самопроверка " + escapeHtml(botName) + "</b>\n" +
-      "Результат: <b>" + passed + " из " + checks.length + "</b> проверок пройдено.\\n\n" +
+    text: "<b>Полная самопроверка " + escapeHtml(botName) + "</b>\n" +
+      "Результат: <b>" + passed + " из " + checks.length + "</b> проверок пройдено.\n\n" +
       lines.join("\n") +
-      "\n\\nНажми кнопку, чтобы отдельно проверить доставку нажатий inline-клавиатуры.",
+      "\n\nПроверены маршруты, а не запуск команд с побочными эффектами: профиль, предпочтения и история не изменялись.\n" +
+      "Нажми кнопку, чтобы отдельно проверить доставку нажатий inline-клавиатуры.",
     reply_markup: {
       inline_keyboard: [[{ text: "Проверить кнопку", callback_data: "st:ping" }]]
     }
@@ -354,7 +391,6 @@ async function runTelegramSelfTest(botToken, chatId, env) {
   const sent = await sendTelegramDetailed(botToken, chatId, message);
   return Boolean(sent);
 }
-
 export async function triggerTelegramSelfTest(env = {}) {
   const botToken = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   let chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
