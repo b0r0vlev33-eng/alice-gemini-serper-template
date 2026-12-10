@@ -1,7 +1,7 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleTelegramWebhook, getRecommendations } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
-import { registerTelegramMenu } from "./telegram-menu.js";
+import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
@@ -180,7 +180,13 @@ export default {
       if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" }, { status: 503 });
       // The bot token itself is the existing production credential available to the deploy workflow.
       // This endpoint only updates Bot API command metadata and never calls setWebhook.
-      if (request.headers.get("authorization") !== "Bearer " + env.TELEGRAM_BOT_TOKEN) {
+      let providedToken = "";
+      let configuredToken = "";
+      try {
+        providedToken = normalizeTelegramToken(String(request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, ""));
+        configuredToken = normalizeTelegramToken(env.TELEGRAM_BOT_TOKEN);
+      } catch {}
+      if (!providedToken || providedToken !== configuredToken) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       try {
