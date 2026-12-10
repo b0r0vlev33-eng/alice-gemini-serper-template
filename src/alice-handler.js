@@ -1,4 +1,5 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
+import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, clearRecommendationFeedback } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 import { addUserPreference, consumeProfileLinkCode, findUserProfile, parsePreferenceUtterance, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
@@ -118,6 +119,65 @@ function isNewsIntent(text) {
 }
 function isDigestIntent(text) {
   return /дайджест|обзор за день|коротко о главном/iu.test(String(text || "").trim());
+}
+
+export function cinemaRecommendationIntent(text, previousKind = "all") {
+  const value = String(text || "").trim().toLocaleLowerCase("ru");
+  if (!value) return "";
+  if (/^(?:ещ[её]|дальше|следующ(?:ие|ую))\s*(?:подборк[ауи])?[.!?]*$/iu.test(value)) {
+    return ["film", "series", "all"].includes(previousKind) ? previousKind : "all";
+  }
+  if (/^(?:ещ[её]\s+)?(?:сериалы|сериал)(?:\s+на\s+вечер)?[.!?]*$/iu.test(value) ||
+      /^(?:посоветуй|подбери|найди)\s+(?:мне\s+)?сериал(?:ы)?\b/iu.test(value) ||
+      /сериал\s+(?:про|о|об)\s+(?:расследован|детектив|убийц|преступлен)/iu.test(value)) return "series";
+  if (/^(?:ещ[её]\s+)?(?:фильмы|фильм)(?:\s+на\s+вечер)?[.!?]*$/iu.test(value) ||
+      /^(?:посоветуй|подбери|найди)\s+(?:мне\s+)?(?:фильм|кино)\b/iu.test(value) ||
+      /^(?:фильм|триллер|детектив)\s+на\s+вечер[.!?]*$/iu.test(value)) return "film";
+  if (/^(?:что посмотреть|что посмотреть вечером|кино на вечер|подборка кино|рекомендации на вечер|посоветуй кино)[.!?]*$/iu.test(value)) return "all";
+  return "";
+}
+
+export function cinemaFeedbackIntent(text) {
+  const value = String(text || "").trim().toLocaleLowerCase("ru");
+  if (!/(?:уже смотрел|уже видела|уже видел|смотрел|видел|не интересно|неинтересно|не нравится|не понравил)/iu.test(value)) return null;
+  const indexMatch = value.match(/(?:перв(?:ый|ую)|1(?:-й|-ю)?|втор(?:ой|ую)|2(?:-й|-ю)?|трет(?:ий|ью)|3(?:-й|-ю)?|четв[её]рт(?:ый|ую)|4(?:-й|-ю)?|пят(?:ый|ую)|5(?:-й|-ю)?)/iu);
+  if (!indexMatch) return { needsIndex: true };
+  const token = indexMatch[0];
+  const index = /^(?:перв|1)/iu.test(token) ? 0 :
+    /^(?:втор|2)/iu.test(token) ? 1 :
+    /^(?:трет|3)/iu.test(token) ? 2 :
+    /^(?:четв|4)/iu.test(token) ? 3 : 4;
+  const vote = /смотрел|видел/iu.test(value) ? "watched" : "disliked";
+  return { index, vote };
+}
+
+function stripVoiceMarkup(value) {
+  return String(value || "")
+    .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function renderAliceCinemaRecommendations(result, kind) {
+  const items = Array.isArray(result?.items) ? result.items : [];
+  if (!items.length) return "Пока не нашла новых непросмотренных вариантов. Попробуй попросить ещё подборку позже.";
+  const heading = kind === "series" ? "Подобрала сериалы" : kind === "film" ? "Подобрала фильмы" : "Вот подборка на вечер";
+  const lines = items.slice(0, 4).map((item, index) => {
+    const kp = Number(item.kpRating || 0);
+    const tmdb = Number(item.tmdbRating || 0);
+    const rating = kp >= 1 && kp <= 10 ? "Кинопоиск " + kp.toFixed(1) : tmdb >= 1 && tmdb <= 10 ? "TMDB " + tmdb.toFixed(1) : "";
+    const reason = stripVoiceMarkup(item.why || item.description || "").slice(0, 110);
+    return (index + 1) + ". " + item.title + (item.year ? ", " + item.year : "") +
+      (rating ? ". Рейтинг " + rating : "") + (reason ? ". " + reason : "") + ".";
+  });
+  return heading + ". " + lines.join(" ") +
+    " Если что-то уже смотрел, скажи номер и «уже смотрел». Если вариант не подходит, назови номер и скажи «не интересно».";
 }
 
 function digestKey(item) {
