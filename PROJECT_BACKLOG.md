@@ -28,7 +28,7 @@ This is the consolidated record of the feature list agreed on 8 December 2026. U
 - [x] Exclude tracks present in the saved Yandex Music history/favourites and cached Spotify recent/saved/top-track profile when available, plus tracks offered in the last 30 days and tracks already listed in the same digest.
 - [x] Save the song-of-day choice in the existing 30-day offer history so it does not repeat immediately.
 - [x] Add a protected isolated Worker smoke endpoint; it performs YouTube discovery without Telegram delivery or production D1 access.
-- [ ] Validate the live isolated YouTube result and deploy only after the full test and access-check workflows pass.
+- [x] Live isolated YouTube smoke test passed after the final quality filters: 6 candidates, with «Bring Me The Horizon — Dehumanized» selected from the band's official artist channel. The check sent no Telegram messages and used no production D1. Full automated suite: 175/175 passed; latest Cloudflare access check passed.
 
 
 ## B. Friday heavy-music release digest
