@@ -139,3 +139,9 @@ Daily digest rendering correction:
 - Distinguish a direct YouTube video/audio URL from a YouTube search-results URL.
 - Label search URLs "Найти на YouTube" and direct media URLs "Открыть на YouTube"; never imply a search page is direct playback.
 - Regression tests cover both link types; full suite passed 258/258.
+
+
+Enable production Telegram self-test
+- Send exactly one owner-only read-only self-test report to the existing owner chat through @MyMetalAssistantBot.
+- Verify Telegram API, existing production webhook, D1 read, seven menu screens, 39 inline buttons, 25 actions, and 18 command handler types.
+- Do not change the webhook, bot token, production user data, secrets, or Cron Triggers.
