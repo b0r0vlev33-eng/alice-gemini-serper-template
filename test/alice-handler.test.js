@@ -232,7 +232,7 @@ test("Alice routes Ozon search and marketplace comparison through free-search an
     assert.match(ozon, /Telegram/);
     const compare = await ask("Сравни цены на Sony WH-1000XM5");
     assert.match(compare, /SERPER_API_KEY/);
-    assert.match(compare, /market\.yandex\.ru\/search/);
+    assert.match(compare, /Яндекс Маркет/);
   } finally {
     globalThis.fetch = originalFetch;
   }
