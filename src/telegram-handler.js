@@ -9,7 +9,7 @@ import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js
 import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { addUserPreference, createProfileLinkCode, findUserProfile, getUserProfile, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
+import { addUserPreference, createProfileLinkCode, findUserProfile, getUserProfile, listUserProfileEvents, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 8500;
@@ -263,7 +263,9 @@ async function rememberTelegramAudio(chatId, audio, db) {
   return items.length;
 }
 async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
-  const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
+  const sharedProfile = await findUserProfile(db, "telegram", userId).catch(() => null);
+  const stateKey = sharedProfile?.id || String(chatId);
+  const pathname = "music-recommendations/chat-" + String(stateKey) + ".json";
   let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
   try {
     state = { ...state, ...(await getJson(db, pathname, {}) || {}) };
@@ -603,6 +605,17 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
   const identityUserId = identityOverride?.userId || chatId;
   const sharedProfile = await findUserProfile(db, identityPlatform, identityUserId).catch(() => null);
   const stateKey = sharedProfile?.id || String(chatId);
+  const cinemaEvents = sharedProfile
+    ? await listUserProfileEvents(db, sharedProfile.id, "cinema", 250).catch(() => [])
+    : [];
+  const eventFeedbackKeys = cinemaEvents
+    .filter(event => event.eventType === "cinema_feedback" && ["watched", "disliked"].includes(event.payload?.vote))
+    .flatMap(event => {
+      const year = String(event.payload?.year || "");
+      return [event.payload?.title, event.payload?.originalTitle]
+        .map(title => normalizeTitle(title) + "|" + year)
+        .filter(key => key !== "|" + year);
+    });
   const canonicalRaw = stateKey !== String(chatId)
     ? await getJson(db, "recommendations/chat-" + stateKey + ".json", null)
     : null;
@@ -632,7 +645,7 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
     };
   }
   const cinemaPreferences = (sharedProfile?.preferences || []).filter(item => item?.category === "cinema");
-  const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
+  const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || []), ...eventFeedbackKeys]);
   const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
   const recent = new Set(state.recentIds);
   const recentTitleKeys = new Set(state.recentTitleKeys || []);
@@ -788,6 +801,27 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
     staticCount: uniqueCatalogue.filter(item => !item.tmdbId).length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
+}
+
+export async function clearRecommendationFeedback(profileId, category = "", db) {
+  if (!db || !profileId) return false;
+  const target = String(category || "").toLowerCase();
+  if (!target || target === "cinema") {
+    const cinemaState = await loadRecommendationState(profileId, db).catch(() => null);
+    if (cinemaState) {
+      await saveRecommendationState(profileId, {
+        ...cinemaState,
+        watchedKeys: [],
+        dislikedKeys: []
+      }, db);
+    }
+  }
+  if (!target || target === "music") {
+    const key = "music-recommendations/chat-" + String(profileId) + ".json";
+    const musicState = await getJson(db, key, null).catch(() => null);
+    if (musicState) await putJson(db, key, { ...musicState, feedback: {} });
+  }
+  return true;
 }
 
 export async function commitRecommendationResult(result, db) {
@@ -973,6 +1007,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       /новост|news/.test(raw) ? "news" :
       /покуп|товар|shopping/.test(raw) ? "shopping" : "";
     const result = await removeUserPreferences(env.DB, "telegram", profileUserId, category);
+    await clearRecommendationFeedback(result.profileId, category, env.DB).catch(error => console.warn("Recommendation feedback reset failed:", error?.name || "Error"));
     return result.removed
       ? "Удалил " + result.removed + (category ? " предпочтений из выбранного раздела." : " сохранённых предпочтений.")
       : "В этом разделе пока нет сохранённых предпочтений.";
@@ -1001,7 +1036,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   }
   if (command === "spotify") {
     const sharedProfile = await findUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
-    return handleSpotifyCommand(originalText, chatId, {
+    return handleSpotifyCommand(originalText, sharedProfile?.id || chatId, {
       ...env,
       USER_PROFILE_PREFERENCES: sharedProfile?.preferences || []
     });
