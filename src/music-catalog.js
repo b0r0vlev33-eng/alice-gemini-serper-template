@@ -121,6 +121,45 @@ export function parseAltwallGenreArtists(html, genreName, genreUrl = "") {
 }
 
 
+
+export function parseMetalUndergroundRussianBands(html) {
+  const entries = new Map();
+  const pattern = /<a\b[^>]*href=["']([^"']*\/bands\/details\.cfm\?[^"']*bandid=[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const name = normalize(match[2]);
+    if (!name || name.length < 2 || name.length > 100) continue;
+    if (/^(?:band|home|login|join now|news|reviews|interviews)$/i.test(name)) continue;
+    const rowStart = String(html || "").lastIndexOf("<tr", match.index);
+    const rowEndIndex = String(html || "").indexOf("</tr>", match.index);
+    const row = rowStart >= 0 && rowEndIndex >= 0
+      ? String(html || "").slice(rowStart, rowEndIndex)
+      : match[0];
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(cell => normalize(cell[1]));
+    const formedYearMatch = String(cells[1] || "").match(/\b((?:19|20)\d{2})\b/);
+    const statusText = String(cells[3] || "").toLocaleLowerCase("en");
+    const status = statusText.includes("active")
+      ? "reported-active"
+      : statusText.includes("disbanded") || statusText.includes("split")
+        ? "reported-disbanded"
+        : "reported-unknown";
+    const href = match[1].startsWith("http")
+      ? match[1]
+      : "https://www.metalunderground.com" + match[1];
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    entries.set(key, {
+      name,
+      genres: [],
+      sources: ["Metal Underground"],
+      urls: [href],
+      country: "Россия",
+      city: cells[2] || "",
+      formedYear: formedYearMatch ? Number(formedYearMatch[1]) : null,
+      status
+    });
+  }
+  return [...entries.values()];
+}
+
 export function parseRostovRockGroups(html) {
   const groups = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -166,12 +205,14 @@ function mergeArtists(...collections) {
     const name = rawName.replace(/\s*\[\s*(?:Россия|Russia)\s*\]$/i, "").trim();
     if (!name) continue;
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
-    const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName };
+    const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName, city: artist.city || "", formedYear: artist.formedYear || null };
     for (const genre of artist.genres || []) if (genre && !current.genres.includes(genre)) current.genres.push(genre);
     for (const source of artist.sources || []) if (source && !current.sources.includes(source)) current.sources.push(source);
     for (const url of artist.urls || []) if (url && !current.urls.includes(url)) current.urls.push(url);
     if (artist.status && !current.status) current.status = artist.status;
     if ((artist.country || countryFromName) && !current.country) current.country = artist.country || countryFromName;
+    if (artist.city && !current.city) current.city = artist.city;
+    if (artist.formedYear && !current.formedYear) current.formedYear = artist.formedYear;
     map.set(key, current);
   }
   return [...map.values()];
@@ -238,6 +279,28 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.succeeded.push("RostovRock:" + names.length);
   } catch (error) {
     diagnostics.failed.push("RostovRock:" + (error?.name || "Error"));
+  }
+
+  try {
+    diagnostics.attempted.push("MetalUnderground");
+    const pages = await Promise.all([1, 2, 3].map(async pageNumber => {
+      try {
+        const response = await fetchWithTimeout(
+          "https://www.metalunderground.com/bands/country/Russia/page/" + pageNumber + "/",
+          timeoutMs
+        );
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return parseMetalUndergroundRussianBands(await response.text());
+      } catch (error) {
+        diagnostics.failed.push("MetalUnderground:p" + pageNumber + ":" + (error?.name || "Error"));
+        return [];
+      }
+    }));
+    const bands = pages.flat();
+    artists = mergeArtists(artists, bands);
+    if (bands.length) diagnostics.succeeded.push("MetalUnderground:" + bands.length);
+  } catch (error) {
+    diagnostics.failed.push("MetalUnderground:" + (error?.name || "Error"));
   }
 
   try {
