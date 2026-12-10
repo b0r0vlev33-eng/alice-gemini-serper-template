@@ -212,7 +212,9 @@ test("Alice shares cinema recommendations and watched feedback with the linked T
   assert.ok(!next.response.text.includes(previous[0].title));
 });
 
-test("Alice routes Ozon search and marketplace comparison through existing services", async () => {
+test("Alice routes Ozon search and marketplace comparison through free-search and direct-link fallbacks", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("offline test search"); };
   const db = createProfileDb();
   const session = { user: { user_id: "alice-shop-user" }, application: { application_id: "skill-shop" } };
   const ask = async command => {
@@ -224,10 +226,16 @@ test("Alice routes Ozon search and marketplace comparison through existing servi
     assert.equal(response.status, 200);
     return (await response.json()).response.text;
   };
-  const ozon = await ask("Найди на Ozon робот-пылесос");
-  assert.match(ozon, /Поиск по карточкам Ozon пока не подключён/);
-  const compare = await ask("Сравни цены на Sony WH-1000XM5");
-  assert.match(compare, /Для автоматического сравнения карточек Ozon и Яндекс Маркета пока нужен SERPER_API_KEY/);
+  try {
+    const ozon = await ask("Найди на Ozon робот-пылесос");
+    assert.match(ozon, /Открыть Ozon/);
+    assert.match(ozon, /ozon\.ru\/search/);
+    const compare = await ask("Сравни цены на Sony WH-1000XM5");
+    assert.match(compare, /SERPER_API_KEY/);
+    assert.match(compare, /market\.yandex\.ru\/search/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("Alice can read personal coupons saved in the linked Telegram account", async () => {
