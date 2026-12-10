@@ -264,3 +264,31 @@ test("free search diagnostics parse Google and Yahoo HTML result links", async (
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("free search diagnostics parse Startpage and AOL result links", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const startpage = '<html><a href="https://www.ozon.ru/product/robot-789/">Робот-пылесос Ozon</a><a href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>';
+  const aol = '<html><a href="https://www.ozon.ru/product/robot-321/">Робот-пылесос Ozon</a><a href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>';
+  globalThis.fetch = async url => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("startpage.com/sp/search")) return new Response(startpage, { status: 200 });
+    if (target.includes("search.aol.com/aol/search")) return new Response(aol, { status: 200 });
+    throw new Error("Unexpected provider URL: " + target);
+  };
+  try {
+    const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
+    const providers = result.checks.freeSearchAlternatives.providers;
+    assert.equal(providers.startpage.status, "ok");
+    assert.equal(providers.aol.status, "ok");
+    assert.equal(providers.startpage.ozonProductResults, 1);
+    assert.equal(providers.startpage.kinopoiskCardFound, true);
+    assert.equal(providers.aol.ozonProductResults, 1);
+    assert.equal(providers.aol.kinopoiskCardFound, true);
+    assert.equal(calls.length, 12);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
