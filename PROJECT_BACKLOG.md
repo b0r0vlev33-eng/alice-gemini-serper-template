@@ -209,7 +209,7 @@ Additional music discovery modes:
 - [x] Removed the live production Telegram bot token and production chat destination from the isolated test Worker via one atomic secret-bulk update. The test Worker intentionally has no Telegram bot credentials until a separate test bot is created.
 - [x] Deployed the tested code to production without replacing secrets or changing the Telegram webhook. Production D1 remained connected, both approved Cron Triggers were re-applied, `scheduledDigests` stayed true, and the Alice webhook smoke test passed.
 - [ ] Validate first real scheduled deliveries, retries, rate limits, logs, D1 data parity, and rollback procedure.
-- [ ] Finish separate test-bot / test-Alice-skill end-to-end verification without touching the live bot.
+- [ ] Verify the existing Yandex Dialogs skill webhook URL is set to https://personal-assistant.b0r0vlev33.workers.dev/api. Do not create a duplicate skill or a second Telegram bot. Use the Yandex Dialogs text Testing panel first; a physical Station check is optional and can happen later.
 - [ ] Monitor Spotify 429 responses; when the quota window clears, validate profile endpoints and a fresh personalized recommendation. The Deezer fallback now fills album year and artist genre metadata and always links to Spotify search.
 
 ## Current safety boundary
@@ -234,3 +234,11 @@ Telegram stability audit and production hardening (10 Dec 2026):
 - Remaining provider limitation: Spotify returned HTTP 429 with a retry-after window of about 20,000 seconds during the isolated check, so a live Spotify recommendation smoke test was skipped. OAuth remains configured; retry the live Spotify check after the provider's limit window clears.
 - Marketplace smoke found cards on both platforms but did not obtain a sufficiently reliable comparable price on both, so no winner was announced. This is intentional fail-safe behavior; pricing extraction remains a quality follow-up.
 - Actual user-side Telegram delivery of the next scheduled digest still needs confirmation; automated route/provider tests do not prove a message was received in the user's chat.
+
+
+## Alice voice webhook checkpoint (10 December 2026)
+- [x] Alice voice feedback hardening merged and deployed to production (PR #92).
+- [x] Automated Alice/worker suite passed 279/279, including ambiguous music feedback clarification, unlinked-account behavior, and no-provider fallback.
+- [x] Production POST /api smoke test returned a valid Russian greeting; health, D1, scheduled digests, 7 Telegram root commands, and existing Telegram webhook host verified after deploy.
+- [ ] Verify the existing Yandex Dialogs skill's saved Webhook URL is exactly https://personal-assistant.b0r0vlev33.workers.dev/api. The repository and Cloudflare cannot inspect the user's Yandex Dialogs console setting.
+- [ ] Later, when the Station is available, check microphone recognition and spoken playback. This is not required for text webhook validation.
