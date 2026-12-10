@@ -1,5 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
-import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest } from "./telegram-handler.js";
+import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest, getTodayNewsSnapshot } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
@@ -155,6 +155,38 @@ export default {
       } catch (error) {
         console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === "/api/news/digest-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      try {
+        const snapshot = await getTodayNewsSnapshot();
+        return Response.json({
+          ok: true,
+          readOnly: true,
+          telegramDelivery: false,
+          date: snapshot.date,
+          groups: snapshot.groups,
+          currentDayCount: snapshot.currentDayCount,
+          recentFallbackCount: snapshot.recentFallbackCount,
+          sourceCount: snapshot.sourceCount,
+          items: snapshot.items.map(item => ({
+            group: item.newsGroup,
+            title: item.title,
+            source: item.source,
+            date: item.date,
+            recentFallback: Boolean(item.recentFallback),
+            link: item.link
+          }))
+        });
+      } catch (error) {
+        console.warn("News digest diagnostic failed:", error?.name || "Error");
+        return Response.json({ ok: false, readOnly: true, error: "news_fetch_failed" }, { status: 502 });
       }
     }
 
