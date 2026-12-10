@@ -401,6 +401,13 @@ export default {
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
             catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
+            bandCardSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].filter(match => match[1].split("?")[0].split("/").filter(Boolean).length === 2).slice(0, 10).map(match => {
+              const context = body.slice(Math.max(0, match.index - 260), Math.min(body.length, match.index + match[0].length + 520));
+              const genreLabels = [...context.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)].map(item => item[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+              const text = context.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+              return { href: match[1].slice(0, 160), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80), genreLabels: [...new Set(genreLabels)].slice(0, 5), context: text.slice(0, 260) };
+            }),
+            genreLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/genre\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 12).map(match => ({ href: match[1].slice(0, 120), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
             sampleText: body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 280),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
             loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
