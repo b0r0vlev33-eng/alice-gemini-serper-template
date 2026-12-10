@@ -472,12 +472,12 @@ test("Spotify recommendations retain feedback buttons and commit history only af
 
   for (const deliveryOk of [false, true]) {
     const db = makeDb();
-    let telegramPayload;
+    const telegramPayloads = [];
     globalThis.fetch = async (input, options = {}) => {
       const url = new URL(String(input));
       if (url.hostname === "accounts.spotify.com") return Response.json({ access_token: "mock-access-token" });
       if (url.hostname === "api.telegram.org") {
-        telegramPayload = JSON.parse(options.body || "{}");
+        telegramPayloads.push(JSON.parse(options.body || "{}"));
         return Response.json(deliveryOk
           ? { ok: true, result: { message_id: 1 } }
           : { ok: false, description: "mock delivery failure" });
@@ -547,7 +547,12 @@ test("Spotify recommendations retain feedback buttons and commit history only af
 
       assert.equal(response.status, 200);
       assert.equal((await response.json()).ok, deliveryOk);
-      assert.equal(telegramPayload.reply_markup.inline_keyboard.length, 8);
+      assert.equal(telegramPayloads.length, deliveryOk ? 8 : 1);
+      for (const payload of telegramPayloads) {
+        assert.equal(payload.reply_markup.inline_keyboard.length, 1);
+        assert.equal(payload.reply_markup.inline_keyboard[0].length, 2);
+        assert.doesNotMatch(payload.text, /tg-spoiler/);
+      }
       const saved = db.rows.get("music-recommendations/chat-321.json");
       if (deliveryOk) {
         assert.ok(saved);
