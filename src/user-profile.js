@@ -176,6 +176,16 @@ export async function findUserProfile(db, platform, platformUserId) {
   return { id: row.id, ...parseProfile(row.profile_json), updatedAt: row.updated_at || null };
 }
 
+export async function findLinkedPlatformUserId(db, profileId, platform) {
+  assertDb(db);
+  const targetPlatform = String(platform || "").trim().toLowerCase();
+  if (!ALLOWED_PLATFORMS.has(targetPlatform)) throw new TypeError("Unsupported profile platform");
+  const row = await db.prepare(
+    "SELECT platform_user_id FROM user_identity_links WHERE profile_id = ?1 AND platform = ?2 ORDER BY created_at ASC LIMIT 1"
+  ).bind(String(profileId || "").trim(), targetPlatform).first();
+  return row?.platform_user_id ? String(row.platform_user_id) : "";
+}
+
 export async function getUserProfile(db, platform, platformUserId) {
   const current = await ensureUserProfile(db, platform, platformUserId);
   return { id: current.id, ...current.profile };
