@@ -210,6 +210,8 @@ export async function getWeeklyFreeCinemaSnapshot(apiKey, previousKeys = [], ini
   const newTitles = comparison.items.filter(item => item.isNewFree);
   const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, maxResults);
   return {
+    candidatesDiscovered: discovered.length,
+    watchedExcludedCount,
     candidatesChecked: candidates.length,
     availableCount: available.length,
     freeTitles: selected.length,
