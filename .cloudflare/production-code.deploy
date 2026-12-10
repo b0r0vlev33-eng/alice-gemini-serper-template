@@ -163,3 +163,10 @@ Shared music-profile snapshot correction (PR #88, squash merge b665f9002d1873031
 - Preserve explicit preferences and feedback overrides.
 - Validation: 275/275 tests passed (run 48550899486).
 - Trigger one controlled production deployment; preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved Cron Triggers.
+
+Yandex liked-library snapshot correction (PR #89, squash merge c34424ca99976a5cfc9de652f8ea767a03480c41):
+- On a successful Yandex likes response, replace the saved-track set with the current complete library instead of merging removed favorites back from cache.
+- Preserve rolling listening history; rebuild artist signals from retained history plus the current saved library.
+- Keep the prior saved snapshot only when the likes endpoint fails or returns an unusable payload.
+- Validation: 276/276 tests passed (run 48551714721), including live mocked sync tests for removing favorites and clearing the library.
+- Deploy this verified code-only correction; preserve production D1 data, secrets, the existing Telegram webhook, and Cron Triggers.
