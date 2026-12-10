@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, addEligibleRecommendationTracks } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -166,3 +166,4 @@ test("Alice voice summary includes genre labels when verified metadata is availa
   }]);
   assert.match(text, /жанр: Alternative Metal, Modern Metal/);
 });
+\n\ntest("music feedback changes the next recommendation candidate selection", () => {\n  const liked = getMusicFeedbackSignals({\n    "like-1": { vote: "like", name: "Song A", primaryArtist: "Band A", genres: ["Melodic Metalcore"] }\n  });\n  assert.deepEqual(liked.likedArtists, ["Band A"]);\n  assert.deepEqual(liked.likedGenres, ["Melodic Metalcore"]);\n  const candidates = [\n    { id: "a1", name: "Fresh A", artists: [{ name: "Band A" }], _discoveryGenre: "Melodic Metalcore" },\n    { id: "b1", name: "Fresh B", artists: [{ name: "Band B" }], _discoveryGenre: "Melodic Metalcore" },\n    { id: "c1", name: "Fresh C", artists: [{ name: "Band C" }], _discoveryGenre: "Deathcore" }\n  ];\n  const likedPicks = [];\n  addEligibleRecommendationTracks({ candidates, picks: likedPicks, likedArtists: new Set(liked.likedArtists.map(x => x.toLocaleLowerCase("ru"))), limit: 3 });\n  assert.deepEqual(likedPicks.map(track => track.id), ["a1", "b1", "c1"]);\n\n  const disliked = getMusicFeedbackSignals({\n    "d1": { vote: "dislike", name: "Song D1", primaryArtist: "Band D", genres: ["Deathcore"] },\n    "d2": { vote: "dislike", name: "Song D2", primaryArtist: "Band D", genres: ["Deathcore"] }\n  });\n  assert.deepEqual(disliked.avoidedArtists, ["band d"]);\n  assert.deepEqual(disliked.avoidedGenres, ["deathcore"]);\n  const afterDislike = [];\n  addEligibleRecommendationTracks({\n    candidates, picks: afterDislike,\n    sharedAvoidArtists: new Set(disliked.avoidedArtists),\n    sharedAvoidGenres: disliked.avoidedGenres, limit: 3\n  });\n  assert.deepEqual(afterDislike.map(track => track.id), ["a1", "b1"]);\n});\n
