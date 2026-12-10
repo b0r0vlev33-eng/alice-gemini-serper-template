@@ -67,6 +67,18 @@ function fakeD1() {
             events.push({ id: args[0], profile_id: args[1], platform: args[2], event_type: args[3], payload_json: args[4] });
             return { meta: { changes: 1 } };
           }
+          if (sql.includes("DELETE FROM interaction_events")) {
+            const profileId = args[0];
+            const category = args[1] || "";
+            let changes = 0;
+            for (let i = events.length - 1; i >= 0; i--) {
+              const payload = JSON.parse(events[i].payload_json || "{}");
+              if (events[i].profile_id === profileId && payload.category && (!category || payload.category === category)) {
+                events.splice(i, 1); changes++;
+              }
+            }
+            return { meta: { changes } };
+          }
           if (sql.includes("DELETE FROM profile_link_codes")) {
             let changes = 0;
             for (const [key, row] of codes) {
@@ -121,6 +133,7 @@ test("explicit preferences are stored, deduplicated and removable by category", 
   const result = await removeUserPreferences(db, "telegram", "user-42", "cinema");
   assert.equal(result.removed, 1);
   assert.equal((await getUserProfile(db, "telegram", "user-42")).preferences.length, 1);
+  assert.equal(db.events.some(event => event.event_type === "preference_updated" && JSON.parse(event.payload_json).category === "cinema"), false);
 });
 
 test("interaction events are appended to the shared profile", async () => {
