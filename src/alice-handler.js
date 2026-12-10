@@ -398,10 +398,10 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
   const requestStartedAt = Date.now();
-  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
+  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim();
   if (!/^[A-Za-z0-9._-]+$/.test(configuredFallback)) throw new Error("INVALID_FALLBACK_MODEL_NAME");
   const fallbackModel = configuredFallback === model
-    ? (model === "gemini-3.1-flash-lite" ? DEFAULT_MODEL : "gemini-3.1-flash-lite")
+    ? (model === "gemini-3.8-flash" ? DEFAULT_MODEL : "gemini-3.8-flash")
     : configuredFallback;
   const requestModel = (modelName, budgetMs) => fetchJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
@@ -823,9 +823,9 @@ async function handler(req, res, env = {}) {
 
 export async function diagnoseGemini(env = {}) {
   const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
+  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim();
   const fallbackModel = configuredFallback === model
-    ? (model === "gemini-3.1-flash-lite" ? DEFAULT_MODEL : "gemini-3.1-flash-lite")
+    ? (model === "gemini-3.8-flash" ? DEFAULT_MODEL : "gemini-3.8-flash")
     : configuredFallback;
   const inspectModel = async modelName => {
     try {
