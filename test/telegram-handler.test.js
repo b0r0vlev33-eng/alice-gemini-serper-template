@@ -1554,6 +1554,33 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
     "film", "series", "recommend", "products", "compare", "coupons",
     "digest", "profile", "link_alice", "forget"
   ];
+  const expectedContent = {
+    news: /Новости сегодня/i,
+    top: /Топ-10 новостей/i,
+    rostov: /Новости Ростова|не нашёл подтверждённых новостей/i,
+    rock: /Рок-афиша Ростова/i,
+    music_today: /Тяжёлая музыка/i,
+    cinema_today: /Кино/i,
+    music_recommend: /Spotify|музык|подбор|трек/i,
+    music_profile: /Spotify|музык|профил/i,
+    music_ru: /Spotify|музык|подбор|трек/i,
+    music_foreign: /Spotify|музык|подбор|трек/i,
+    similar: /исполнител|трек|Spotify/i,
+    familiar: /Spotify|музык|подбор|трек/i,
+    expand: /Spotify|музык|подбор|трек/i,
+    yandex_sync: /Яндекс Музык|Spotify|подключ/i,
+    spotify_connect: /Подключение Spotify/i,
+    film: /Подборка|Фильм|Кино/i,
+    series: /Подборка|Сериал|Кино/i,
+    recommend: /Подборка|Фильм|Сериал|Кино/i,
+    products: /Ozon|товар/i,
+    compare: /сравнить|товар|Ozon/i,
+    coupons: /промокод|купон/i,
+    digest: /Дайджест дня/i,
+    profile: /профиль/i,
+    link_alice: /Связь Telegram и Алисы/i,
+    forget: /Удалить все сохранённые предпочтения/i
+  };
 
   try {
     for (const action of actions) {
@@ -1593,7 +1620,13 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
 
       const actionCalls = calls.slice(before);
       assert.ok(actionCalls.some(call => call.method === "answerCallbackQuery"), action + " should acknowledge its button");
-      assert.ok(actionCalls.some(call => call.method === "sendMessage"), action + " should send a response");
+      const responseMessage = actionCalls.filter(call => call.method === "sendMessage").at(-1)?.payload || {};
+      assert.ok(typeof responseMessage.text === "string" && responseMessage.text.trim().length >= 20, action + " should return useful text, not an empty acknowledgement");
+      assert.match(responseMessage.text, expectedContent[action], action + " should return content matching its menu label");
+      if (action === "forget") {
+        assert.equal(responseMessage.reply_markup.inline_keyboard[0][0].callback_data, "pf:forget:confirm");
+        assert.equal(responseMessage.reply_markup.inline_keyboard[0][1].callback_data, "pf:forget:cancel");
+      }
       assert.equal(
         actionCalls.some(call => /Не удалось выполнить команду/.test(String(call.payload.text || ""))),
         false,
