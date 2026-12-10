@@ -1,13 +1,4 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Multi-lane TMDB catalogue expansion validated in isolated Worker; 143 tests passed.
-Cloudflare smoke-test workflow exit handling corrected.
-Expandable Telegram news summaries validated in isolated Worker; 143 tests passed.
-Cinema recommendations now send one message per title with its own watched/dislike buttons; isolated Worker check and unit suite passed.
-Yandex Music read-only Device Flow integration, encrypted token storage, history/likes import, and cross-catalog deduplication validated in isolated Worker; 148 tests passed.
-Yandex Music liked-track import fixed: resolve liked track IDs through POST /tracks in batches; verified by the full unit suite (148 tests) and isolated Cloudflare check.
-Telegram /yandex_sync routing fix validated by CI on commit debb386c77dd8b8529408c4e3a5f230a15934df0.
-Unified Spotify/Yandex recommendation exclusions, cross-catalog track identity, bounded Spotify library scan, and genre-mode history fix validated by unit tests and isolated Cloudflare access check (Spotify live recommendation smoke was skipped due to rate limiting).
-Music recommendation delivery updated: no hidden spoilers; each track is sent as its own message with its own like/dislike inline buttons directly below the track. Verified by full unit suite and isolated Cloudflare access check.
-Recommendation discovery now tops up partial lists using broader catalog searches until eight tracks are found where possible, while retaining exclusions for listened, liked, disliked, and already recommended tracks.
-Recommendation discovery now queries adjacent artists directly alongside genres and retains successful Spotify results when later requests are rate-limited.
-Diagnostic-only redeploy: report Telegram getWebhookInfo delivery errors and queue depth in CI logs; no webhook, bot token, secret, or schedule changes.
+Telegram webhook hardening: retry one transient Telegram send failure and catch unexpected handler exceptions so Telegram updates are not left with webhook HTTP 500 responses. Unit tests: 155 passed, 0 failed.
+Cinema catalogue: expanded TMDB discovery to seven lanes, including psychological thrillers, underseen crime titles, and grounded science-fiction thrillers. Preserve the 3,081-item watched history exclusion. Kinopoisk lookup now retries with original titles and uses a shorter negative-cache lifetime. Unit tests: 155 passed, 0 failed.
+Isolated Cloudflare access check completed successfully on the tested branch. Production deploy must preserve the existing webhook, secrets, and schedules.
