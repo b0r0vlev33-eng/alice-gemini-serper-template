@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSharedMusicPreferences, isMusicProfileFresh, addEligibleRecommendationTracks } from "../src/spotify-handler.js";
+import { normalizeSharedMusicPreferences, isMusicProfileFresh, addEligibleRecommendationTracks, enrichTrackMetadata } from "../src/spotify-handler.js";
 
 test("shared music profile separates liked artists, avoided artists and genre preferences", () => {
   const result = normalizeSharedMusicPreferences([
@@ -26,17 +26,17 @@ test("Spotify profile cache stays fresh for six hours and expires safely", () =>
   assert.equal(isMusicProfileFresh(null, undefined, now), false);
 });
 
-test("recommendation selector fills ten distinct artists without breaking exclusions", () => {
+test("recommendation selector fills ten tracks with at most two per artist and keeps exclusions", () => {
   const candidates = [
     { id: "listened", name: "Previously Played", artists: [{ name: "Listened Band" }] },
     { id: "blocked", name: "Blocked Song", artists: [{ name: "Blocked Band" }] },
     { id: "familiar", name: "Known Song", artists: [{ name: "Known Band" }] },
     { id: "genre", name: "Avoided Genre Song", artists: [{ name: "Genre Band" }], _discoveryGenre: "deathcore" },
-    ...Array.from({ length: 12 }, (_, index) => ({
-      id: "fresh-" + index,
-      name: "Fresh Song " + index,
+    ...Array.from({ length: 5 }, (_, index) => [0, 1].map(version => ({
+      id: "fresh-" + index + "-" + version,
+      name: "Fresh Song " + index + "-" + version,
       artists: [{ name: "Fresh Band " + index }]
-    }))
+    }))).flat()
   ];
   const picks = addEligibleRecommendationTracks({
     candidates,
@@ -44,9 +44,27 @@ test("recommendation selector fills ten distinct artists without breaking exclus
     familiarArtists: new Set(["known band"]),
     sharedAvoidArtists: new Set(["blocked band"]),
     sharedAvoidGenres: ["deathcore"],
+    maxTracksPerArtist: 2,
     limit: 10
   });
   assert.equal(picks.length, 10);
-  assert.equal(new Set(picks.map(track => track.artists[0].name)).size, 10);
+  const counts = new Map();
+  for (const track of picks) {
+    const artist = track.artists[0].name;
+    counts.set(artist, (counts.get(artist) || 0) + 1);
+  }
+  assert.ok([...counts.values()].every(count => count <= 2));
   assert.ok(picks.every(track => track.id.startsWith("fresh-")));
+});
+
+test("track metadata enrichment preserves every selected recommendation", async () => {
+  const tracks = Array.from({ length: 10 }, (_, index) => ({
+    id: "deezer-" + index,
+    name: "Track " + index,
+    artists: [{ id: "artist-" + index, name: "Artist " + index }],
+    album: { id: "album-" + index, name: "Album " + index },
+    _catalogSource: "deezer"
+  }));
+  const enriched = await enrichTrackMetadata("", tracks);
+  assert.equal(enriched.length, 10);
 });
