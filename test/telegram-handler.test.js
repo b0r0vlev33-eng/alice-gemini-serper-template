@@ -1312,8 +1312,13 @@ test("Telegram owner-only self-test reports bot API, production webhook, D1 and 
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, selfTest: "sent" });
     assert.deepEqual(calls.map(call => call.method), ["getMe", "getWebhookInfo", "sendMessage"]);
-    assert.match(calls[2].payload.text, /4 из 4/);
+    assert.match(calls[2].payload.text, /6 из 6/);
     assert.match(calls[2].payload.text, /Production webhook/);
+    assert.match(calls[2].payload.text, /Menu sections/);
+    assert.match(calls[2].payload.text, /Menu buttons/);
+    assert.match(calls[2].payload.text, /25 кнопок/);
+    assert.match(calls[2].payload.text, /Command handlers/);
+    assert.match(calls[2].payload.text, /профиль, предпочтения и история не изменялись/);
     assert.equal(calls[2].payload.reply_markup.inline_keyboard[0][0].callback_data, "st:ping");
   } finally {
     globalThis.fetch = originalFetch;
@@ -1411,7 +1416,7 @@ test("Authenticated production Telegram self-test sends a report to the existing
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, sent: true });
     assert.deepEqual(calls.map(call => call.method), ["getMe", "getWebhookInfo", "sendMessage"]);
-    assert.match(calls[2].payload.text, /4 из 4/);
+    assert.match(calls[2].payload.text, /6 из 6/);
     assert.equal(calls[2].payload.chat_id, "123");
     assert.equal(calls[2].payload.reply_markup.inline_keyboard[0][0].callback_data, "st:ping");
   } finally {
