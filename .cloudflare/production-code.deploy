@@ -85,3 +85,11 @@ Recommendation source-link UX correction (PR #25, squash merge 1cec84e2bf9db2b0d
 - Make the track link label identify the destination service (Spotify, Deezer, or Yandex Music).
 - Validation: 234/234 automated tests passed (run 48514169666).
 - Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
+
+Owner-only production Telegram self-test (commit 1a05c283fbef0e8c6ab2aa5a425437115f7befa7):
+- Add a token-authenticated Cloudflare endpoint that runs a read-only Telegram self-test and sends one diagnostic message to the existing owner chat resolved from the configured chat ID or D1.
+- Add the private /selftest command and owner-only inline callback probe; no second bot and no webhook changes.
+- Verify Telegram Bot API, exact production webhook target, production D1 read access, all nine music menu action mappings, and Telegram sendMessage delivery.
+- The deployment workflow sends one test report only for this explicitly marked deployment; future deployments do not send unsolicited diagnostics.
+- Validation: 239/239 automated tests passed (run 48516856131). Cloudflare access-check provider smoke had a transient Bing RSS fallback failure; isolated Worker health, D1 separation/migrations, and deploy checks completed before that provider step.
+- Preserve the existing @MyMetalAssistantBot, bot token, webhook, production D1 data, and approved cron schedules.
