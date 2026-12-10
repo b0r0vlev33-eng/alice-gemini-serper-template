@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterPreviouslyOfferedTracks, selectDailyTrendTracks, parseYouTubeSongResults, chooseSongOfDay, getSongOfDayCandidates, buildDailyTrendDigest } from "../src/daily-metal-trends.js";
+import { filterPreviouslyOfferedTracks, selectDailyTrendTracks, parseYouTubeSongResults, chooseSongOfDay, getSongOfDayCandidates, buildDailyTrendDigest, scoreDeezerFallbackTrack } from "../src/daily-metal-trends.js";
 
 const track = (title, artist = "Gojira") => ({
   kind: "track",
@@ -201,6 +201,55 @@ test("song of the day falls back to public music charts when Serper has no credi
   }
 });
 
+
+test("Deezer fallback assigns meaningful scores and prefers fresh tracks from preferred metal artists", () => {
+  const now = Date.parse("2026-12-10T00:00:00.000Z");
+  const preferredFresh = scoreDeezerFallbackTrack({
+    artist: { name: "Lamb of God" }, rank: 850000,
+    album: { release_date: "2025-08-01" }
+  }, ["Gojira", "Lamb of God"], 1, 0, now);
+  const genericOld = scoreDeezerFallbackTrack({
+    artist: { name: "Unknown Metal Band" }, rank: 120000,
+    album: { release_date: "2010-01-01" }
+  }, [], 7, 7, now);
+  const preferredOld = scoreDeezerFallbackTrack({
+    artist: { name: "Gojira" }, rank: 0,
+    album: { release_date: "2008-01-01" }
+  }, [], 0, 0, now);
+  assert.ok(preferredFresh > genericOld);
+  assert.ok(preferredFresh > 0);
+  assert.ok(preferredOld > 0, "missing popularity and old release dates must not produce a zero score");
+});
+
+test("Deezer fallback chooses the higher-scored duplicate across artist searches", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes("google.serper.dev")) return Response.json({ message: "Not enough credits" }, { status: 400 });
+    if (target.includes("api.music.yandex.net/landing3/chart")) return Response.json({ tracks: [] });
+    if (target.includes("charts.youtube.com")) return Response.json({ contents: { sectionListRenderer: { contents: [] } } });
+    if (target.includes("api.deezer.com/chart/")) return Response.json({ data: [] });
+    if (target.includes("api.deezer.com/search/track")) {
+      const isGojira = decodeURIComponent(new URL(target).searchParams.get("q") || "").includes("Gojira");
+      return Response.json({ data: [{
+        title: "Shared Track",
+        artist: { name: "Gojira" },
+        rank: isGojira ? 700000 : 1000,
+        album: { release_date: isGojira ? "2025-01-01" : "2010-01-01" },
+        link: "https://www.deezer.com/track/777"
+      }] });
+    }
+    throw new Error("Unexpected URL: " + target);
+  };
+  try {
+    const result = await getSongOfDayCandidates("test-serper-key");
+    assert.equal(result.candidates.length, 1);
+    assert.ok(result.candidates[0].relevanceScore > 0);
+    assert.ok(result.candidates[0].relevanceScore > 20);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("song of the day falls back to Deezer artist search and YouTube when charts are empty", async () => {
   const originalFetch = globalThis.fetch;
