@@ -110,3 +110,12 @@ Full Telegram menu self-test expansion (PR #29, squash merge 7e2f4956dc2072a3f39
 - Retain the separate callback-delivery probe button.
 - Validation: 239/239 automated tests passed (GitHub Actions run 48520140977); production self-test will be sent once by this explicitly marked deployment.
 - Preserve the existing @MyMetalAssistantBot, its webhook, all secrets, production D1 data, and approved cron schedules.
+
+
+Cinema recommendation quality update (PR #43, squash merge 5bb323f6312f082581ee4edf56d51355ebcd554b):
+- Lower the TMDB minimum rating from 6.5 to 5.0; use a Kinopoisk rating only when it is at least 5.0, otherwise display the TMDB rating when it is at least 5.0.
+- Exclude fantasy, animation/family and explicitly supernatural/mystical plots from eligible film and series recommendations.
+- Apply the same eligibility checks to curated entries and previously queued candidates so older cached recommendations cannot bypass the new rules.
+- Add a dedicated isolated live series smoke test and assert all film and series results have a rating of at least 5.0.
+- Validation: 245/245 automated tests passed (run 48531030679); isolated Cloudflare access check passed (run 48531123091), including five live film candidates and five live series candidates, all rated 5.0 or higher.
+- Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
