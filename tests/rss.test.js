@@ -26,4 +26,9 @@ test("digest uses free RSS feeds for each required topic", () => {
   assert.ok(RSS_FEEDS.cinema.some(feed => /kinopoisk\.ru/i.test(feed.url)));
   assert.ok(RSS_FEEDS.news.some(feed => /bbci\.co\.uk/i.test(feed.url)));
   assert.ok(RSS_FEEDS.news.some(feed => /lenta\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.world.some(feed => /rss\.dw\.com/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.russia.some(feed => /vesti\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.russia.some(feed => /gazeta\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.russia.some(feed => /rg\.ru/i.test(feed.url)));
+  assert.ok(RSS_FEEDS.rostov.some(feed => /news161\.ru\/category\/afisha-rostov\/feed/i.test(feed.url)));
 });
