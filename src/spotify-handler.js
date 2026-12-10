@@ -1116,6 +1116,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     "amatory": ["Stigmata", "Jane Air", "Слот", "Tracktor Bowling", "Нуки"],
     "black veil brides": ["Motionless In White", "Falling In Reverse", "Ice Nine Kills", "Asking Alexandria"],
     "parkway drive": ["August Burns Red", "As I Lay Dying", "While She Sleeps", "Miss May I", "The Ghost Inside"],
+    "bullet for my valentine": ["Trivium", "Killswitch Engage", "As I Lay Dying", "All That Remains", "Miss May I", "Parkway Drive", "August Burns Red", "The Devil Wears Prada", "Unearth"],
+    "as i lay dying": ["Killswitch Engage", "All That Remains", "Parkway Drive", "August Burns Red", "Miss May I", "The Ghost Inside", "Unearth"],
     "asking alexandria": ["The Word Alive", "Memphis May Fire", "Blessthefall", "From First To Last", "We Came As Romans"],
     "deadlands": ["If Not For Me", "VCTMS", "The Gloom In The Corner", "Dying Wish", "Darkmatter"],
     "jane air": ["Louna", "Tracktor Bowling", "Слот", "Психея", "Wildways"],
