@@ -9,7 +9,7 @@ import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js
 import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { addUserPreference, createProfileLinkCode, findUserProfile, getUserProfile, listUserProfileEvents, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
+import { addUserPreference, createProfileLinkCode, ensureUserProfile, findUserProfile, getUserProfile, listUserProfileEvents, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 8500;
@@ -1045,7 +1045,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     return searchOzonProducts(query, env);
   }
   if (command === "spotify") {
-    const sharedProfile = await findUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
+    const sharedProfile = await ensureUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
     return handleSpotifyCommand(originalText, sharedProfile?.id || chatId, {
       ...env,
       USER_PROFILE_PREFERENCES: sharedProfile?.preferences || [],
