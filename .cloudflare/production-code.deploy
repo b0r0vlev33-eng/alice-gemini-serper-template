@@ -193,3 +193,5 @@ Live Gemini diagnostic requested after the 10 Dec 2026 Alice test reported tempo
 Live Alice request smoke test: issue one short text question through the real production webhook and validate a non-fallback answer. Synthetic diagnostic session only; no user profile or recommendation data is modified.
 
 Gemini diagnostic follow-up (PR #96): independently probe configured primary and fallback model if primary fails. Preserve all production secrets, D1 data, Telegram webhook and Cron Triggers.
+
+Gemini fallback adjustment (PR #97): use Gemini 3.8 Flash as fallback after repeated production timeouts from primary 3.5 Flash-Lite and previous fallback 3.1 Flash-Lite. Verify both models and a full Alice question after deploy.
