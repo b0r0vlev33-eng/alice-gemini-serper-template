@@ -764,9 +764,9 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
   });
 }
 
-async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null) {
+async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null, options = {}) {
   if (!tracks.length) return "Не удалось найти подходящие треки в Spotify.";
-  const enriched = accessToken
+  const enriched = accessToken && !options.skipMetadataEnrichment
     ? await enrichTrackMetadata(accessToken, tracks, env)
     : tracks.map(track => ({ ...track, genreInfo: track.genreInfo || { genres: [], sources: [], sourceCount: 0 } }));
   let state = null;
@@ -1259,7 +1259,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
-  return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
+  return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState, {
+    // Alice speaks artist, track and year. Genre/source lookups enrich only
+    // detailed cards and do not affect selection, ranking or exclusions.
+    // Telegram retains the complete enrichment path.
+    skipMetadataEnrichment: Boolean(options.fast)
+  });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
   const q=String(query||"").trim();
