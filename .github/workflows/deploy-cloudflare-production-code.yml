@@ -135,6 +135,19 @@ jobs:
           }'
           echo "$response" | jq -e '.ok == true and (.result.url | contains("personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook"))'
 
+      - name: Send one owner-only production Telegram self-test
+        if: contains(github.event.head_commit.message, 'Enable production Telegram self-test')
+        env:
+          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$PROD_TELEGRAM_BOT_TOKEN"
+          response="$(curl --fail --silent --show-error --max-time 25 \\
+            -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \\
+            https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-selftest)"
+          echo "$response" | jq '{ok, sent}'
+          echo "$response" | jq -e '.ok == true and .sent == true'
+
       - name: Diagnose production providers (read-only)
         env:
           PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
