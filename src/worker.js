@@ -439,7 +439,7 @@ export default {
           recentTrackIds: [String(likedTrack.id)],
           recentTrackKeys: [keyFor(likedTrack)].filter(Boolean)
         });
-        const feedbackState = await getJson(env.DB, stateKey, {});
+        const likedArtistName = String(likedTrack.primaryArtist || "").trim();
         // Run the real recommendation pipeline again after feedback. The disliked
         // track is removed from ordinary history below, so only explicit feedback
         // can keep it out of the next batch; the liked artist should be promoted.
