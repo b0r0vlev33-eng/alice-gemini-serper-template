@@ -407,7 +407,7 @@ export default {
         const result = await handleSpotifyCommand(command, profile.id, profileEnv);
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
-        if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
+        if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(Math.min(2, tracks.length));
         return { profile, result, summary, tracks };
       };
       try {
@@ -434,7 +434,7 @@ export default {
           recentTrackIds: [],
           recentTrackKeys: []
         });
-        const after = await recommend("знакомые исполнители");
+        const after = await recommend();
         const dislikedTrackRepeated = after.tracks.some(track =>
           String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
         );
