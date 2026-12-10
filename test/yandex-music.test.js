@@ -5,7 +5,8 @@ import {
   handleYandexPoll,
   getYandexAccessToken,
   normalizeYandexMusicData,
-  normalizeYandexSearchResults
+  normalizeYandexSearchResults,
+  syncYandexMusicProfile
 } from "../src/yandex-music.js";
 
 class MemoryD1 {
@@ -124,4 +125,61 @@ test("Yandex Music catalog results normalize tracks and provide Yandex links", (
   assert.equal(tracks[0].name, "Catalog Song");
   assert.equal(tracks[0].external_urls.yandex, "https://music.yandex.ru/album/77/track/501");
   assert.equal(tracks[0]._catalogSource, "yandex");
+});
+
+
+test("Yandex liked-library sync replaces removed favorites and clears an emptied library", async () => {
+  const state = env();
+  const originalFetch = globalThis.fetch;
+  let likedReferences = [
+    { id: 22, albumId: 222 },
+    { id: 23, albumId: 223 }
+  ];
+  const tracks = new Map([
+    ["22", { id: 22, title: "Old Gojira One", artists: [{ id: 1, name: "Gojira" }] }],
+    ["23", { id: 23, title: "Old Gojira Two", artists: [{ id: 1, name: "Gojira" }] }],
+    ["33", { id: 33, title: "New Architects Track", artists: [{ id: 2, name: "Architects" }] }]
+  ]);
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/device/code")) return Response.json({
+      device_code: "opaque-device-code", user_code: "ABCD-EFGH",
+      verification_url: "https://passport.yandex.ru/device", expires_in: 300, interval: 2
+    });
+    if (target.endsWith("/token")) return Response.json({
+      access_token: "test-access-token", refresh_token: "test-refresh-token", expires_in: 3600
+    });
+    if (target.endsWith("/account/status")) return Response.json({ result: { account: { uid: 777 } } });
+    if (target.endsWith("/music-history?fullModelsCount=100")) return Response.json({ result: { historyTabs: [] } });
+    if (target.endsWith("/users/777/likes/tracks")) return Response.json({ result: { library: { tracks: likedReferences } } });
+    if (target.endsWith("/tracks")) {
+      const ids = new URLSearchParams(options.body).getAll("track-ids");
+      return Response.json({ result: ids.map(id => tracks.get(id.split(":")[0])).filter(Boolean) });
+    }
+    throw new Error("Unexpected URL " + target);
+  };
+  try {
+    const connect = await handleYandexConnect(new Request("https://worker.example/api/yandex/connect"), state);
+    const cookie = connect.headers.get("set-cookie").split(";")[0];
+    const complete = await handleYandexPoll(new Request("https://worker.example/api/yandex/poll", {
+      method: "POST", headers: { cookie }
+    }), state);
+    assert.equal((await complete.json()).likedCount, 2);
+
+    likedReferences = [{ id: 33, albumId: 333 }];
+    const refreshed = await syncYandexMusicProfile(state);
+    assert.equal(refreshed.likedCount, 1);
+    let stored = JSON.parse(state.DB.rows.get("yandex-music/profile.json"));
+    assert.deepEqual(stored.saved.map(track => track.name), ["New Architects Track"]);
+    assert.deepEqual(stored.artists.map(artist => artist.name), ["Architects"]);
+
+    likedReferences = [];
+    const emptied = await syncYandexMusicProfile(state);
+    assert.equal(emptied.likedCount, 0);
+    stored = JSON.parse(state.DB.rows.get("yandex-music/profile.json"));
+    assert.equal(stored.saved.length, 0);
+    assert.equal(stored.artists.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
