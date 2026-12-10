@@ -159,9 +159,17 @@ jobs:
             https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test)"
           echo "$response" | jq '{checks: .checks}'
           echo "$response" | jq -e '.checks.telegram.status == "ok"'
-          if ! echo "$response" | jq -e '.checks.gemini.status == "ok"' >/dev/null; then
-            echo "::warning::Production Gemini primary diagnostic is not healthy; inspect checks.gemini."
-          fi
+          gemini_status="$(echo "$response" | jq -r '.checks.gemini.status // "unknown"')"
+          case "$gemini_status" in
+            ok)
+              ;;
+            skipped)
+              echo "::notice::Gemini primary diagnostic was intentionally skipped to preserve quota; the separate Alice webhook smoke test still runs."
+              ;;
+            *)
+              echo "::warning::Production Gemini primary diagnostic returned status '$gemini_status'; inspect checks.gemini."
+              ;;
+          esac
 
       - name: Smoke-test the production Alice webhook without spending Gemini quota
         run: |
