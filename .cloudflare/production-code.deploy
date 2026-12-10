@@ -58,3 +58,13 @@ Personalized recommendation completeness update (PR #22, squash merge 751067e166
 - Keep source labels accurate when reserve catalog results are used; if fewer than ten safe tracks exist, report the actual count instead of relaxing exclusions.
 - Validation: GitHub Actions test workflow run 48511999983 passed.
 - Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
+
+
+Reserve catalog completeness correction (PR #23, squash merge 8dd0af7d7d2573b0affad9bd0db8162687edf3f5):
+- Improve the ten-track target after real Telegram testing returned only five tracks.
+- Allow up to two tracks per artist, preserving listened/recent/saved/recommended exclusions, dislikes, avoided artists/genres, and known-artist filtering for new discoveries.
+- Expand reserve Yandex Music searches with additional adjacent artists, not only broad genre terms.
+- Enrich metadata for every selected track; do not silently truncate lists after eight.
+- Make fallback source messaging exact: identify Deezer when Yandex returns no valid results.
+- Validation: 231/231 automated tests passed (run 48512993162).
+- Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
