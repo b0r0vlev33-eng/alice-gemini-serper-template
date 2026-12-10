@@ -362,8 +362,11 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
   const requestStartedAt = Date.now();
-  const fallbackModel = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
-  if (!/^[A-Za-z0-9._-]+$/.test(fallbackModel)) throw new Error("INVALID_FALLBACK_MODEL_NAME");
+  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
+  if (!/^[A-Za-z0-9._-]+$/.test(configuredFallback)) throw new Error("INVALID_FALLBACK_MODEL_NAME");
+  const fallbackModel = configuredFallback === model
+    ? (model === "gemini-3.1-flash-lite" ? DEFAULT_MODEL : "gemini-3.1-flash-lite")
+    : configuredFallback;
   const requestModel = (modelName, budgetMs) => fetchJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
     {
@@ -392,25 +395,36 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     Math.min(GEMINI_TIMEOUT_MS, budgetMs)
   );
 
-  let { response, data } = await requestModel(model, timeoutMs);
-  const primaryStatus = Number(response.status);
-  let fallbackAttempted = false;
-  if (!response.ok && (primaryStatus === 400 || primaryStatus === 429 || primaryStatus === 503) &&
-      fallbackModel !== model) {
-    const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
-    if (remainingMs >= 300) {
-      fallbackAttempted = true;
-      console.warn("Gemini primary model is temporarily limited; trying " + fallbackModel + ".");
-      try {
-        ({ response, data } = await requestModel(fallbackModel, remainingMs));
-      } catch (fallbackError) {
-        console.warn("Gemini fallback request failed:", fallbackError?.name || "Error");
-        if (primaryStatus === 429) throw new Error("GEMINI_QUOTA");
-        if (primaryStatus === 503) throw new Error("GEMINI_TEMPORARY_ERROR");
-        throw new Error("GEMINI_REQUEST_FAILED");
-      }
+  const canFallback = fallbackModel !== model && timeoutMs >= 900;
+  const fallbackReserveMs = canFallback
+    ? Math.min(1400, Math.max(700, Math.floor(timeoutMs * 0.35)))
+    : 0;
+  const primaryBudgetMs = canFallback ? Math.max(250, timeoutMs - fallbackReserveMs) : timeoutMs;
+  let response;
+  let data;
+  let primaryError = null;
+  try {
+    ({ response, data } = await requestModel(model, primaryBudgetMs));
+  } catch (error) {
+    if (canFallback && (error?.name === "AbortError" || error instanceof TypeError)) {
+      primaryError = error;
+    } else {
+      throw error;
     }
   }
+
+  const primaryStatus = Number(response?.status || 0);
+  const retryablePrimaryStatus = [400, 429, 500, 502, 503, 504].includes(primaryStatus);
+  if (canFallback && (primaryError || (response && !response.ok && retryablePrimaryStatus))) {
+    const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
+    if (remainingMs >= 300) {
+      console.warn("Gemini primary model is temporarily unavailable; trying " + fallbackModel + ".");
+      ({ response, data } = await requestModel(fallbackModel, remainingMs));
+    } else if (primaryError) {
+      throw primaryError;
+    }
+  }
+  if (!response && primaryError) throw primaryError;
 
   if (!response.ok) {
     const status = Number(response.status);
