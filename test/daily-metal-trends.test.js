@@ -75,15 +75,17 @@ test("daily music radar excludes recent repeats before filling the digest", () =
 test("YouTube music discovery keeps official standalone tracks and parses artist/title", () => {
   const result = parseYouTubeSongResults([
     { title: "Spiritbox - Soft Spine (Official Music Video)", link: "https://www.youtube.com/watch?v=abc123", snippet: "New single 2026 metalcore" },
+    { title: "Architects - Curse | Official Music Video", link: "https://www.youtube.com/watch?v=abc456", snippet: "New single" },
     { title: "Gojira - Stranded reaction and review", link: "https://www.youtube.com/watch?v=review1", snippet: "Reaction" },
     { title: "Full album 2026 (Official Audio)", link: "https://www.youtube.com/watch?v=album1", snippet: "Full album" },
     { title: "New metalcore music", link: "https://example.com/watch?v=bad", snippet: "Official video" }
   ]);
-  assert.equal(result.length, 1);
+  assert.equal(result.length, 2);
   assert.equal(result[0].title, "Soft Spine");
   assert.equal(result[0].artists[0].name, "Spiritbox");
   assert.equal(result[0].url, "https://www.youtube.com/watch?v=abc123");
   assert.equal(result[0].officialLabel, "Official Music Video");
+  assert.equal(result[1].title, "Curse");
 });
 
 test("song of the day excludes listened, saved, recently offered and already listed tracks", () => {
