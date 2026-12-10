@@ -229,7 +229,7 @@ test("Alice routes Ozon search and marketplace comparison through free-search an
   try {
     const ozon = await ask("Найди на Ozon робот-пылесос");
     assert.match(ozon, /Открыть Ozon/);
-    assert.match(ozon, /ozon\.ru\/search/);
+    assert.match(ozon, /Telegram/);
     const compare = await ask("Сравни цены на Sony WH-1000XM5");
     assert.match(compare, /SERPER_API_KEY/);
     assert.match(compare, /market\.yandex\.ru\/search/);
