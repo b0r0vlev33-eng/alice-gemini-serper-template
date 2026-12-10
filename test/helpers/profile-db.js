@@ -55,6 +55,18 @@ export function createProfileDb() {
             events.push({ id: args[0], profile_id: args[1], platform: args[2], event_type: args[3], payload_json: args[4] });
             return { meta: { changes: 1 } };
           }
+          if (sql.includes("DELETE FROM interaction_events")) {
+            const profileId = args[0];
+            const category = args[1] || "";
+            let changes = 0;
+            for (let i = events.length - 1; i >= 0; i--) {
+              const payload = JSON.parse(events[i].payload_json || "{}");
+              if (events[i].profile_id === profileId && payload.category && (!category || payload.category === category)) {
+                events.splice(i, 1); changes++;
+              }
+            }
+            return { meta: { changes } };
+          }
           if (sql.includes("DELETE FROM profile_link_codes")) {
             let changes = 0;
             for (const [key, row] of codes) {
