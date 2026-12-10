@@ -293,6 +293,35 @@ test("comparison refuses to name a winner when requested product variants differ
   }
 });
 
+test("comparison offers verified Wildberries cards when Ozon and Yandex Market are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("search.wb.ru")) {
+      return Response.json({
+        products: [{
+          id: 465472665,
+          brand: "Sony",
+          name: "WH-1000XM5 Black",
+          sizes: [{ price: { product: 2435800, basic: 2999000 } }],
+          reviewRating: 4.8,
+          feedbacks: 1200
+        }]
+      });
+    }
+    return new Response("search unavailable", { status: 400 });
+  };
+  try {
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    assert.match(result, /Ozon и Яндекс Маркет не вернули подтверждённые карточки/);
+    assert.match(result, /Альтернативные варианты на Wildberries/);
+    assert.match(result, /24\s*358\s*₽/);
+    assert.match(result, /wildberries\.ru\/catalog\/465472665/);
+    assert.doesNotMatch(result, /Предварительно выгоднее/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("comparison falls back to direct marketplace searches when Serper and Bing are unavailable", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("unavailable", { status: 400 });
