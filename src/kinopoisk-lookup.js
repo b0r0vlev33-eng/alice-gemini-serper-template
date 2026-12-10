@@ -2,6 +2,7 @@ import { getJson, putJson } from "./d1-store.js";
 
 const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const NEGATIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 function normalizeTitle(value) {
   return String(value || "")
@@ -85,18 +86,24 @@ export function parseKinopoiskResult(item, results = []) {
 
 async function searchKinopoisk(item, apiKey) {
   const section = item?.type === "series" ? "series" : "film";
-  const title = String(item?.title || "").trim();
-  if (!title) return null;
-  const query = 'site:kinopoisk.ru/' + section + '/ "' + title + '" ' + String(item?.year || "") + " рейтинг";
-  const response = await fetch(SERPER_ENDPOINT, {
-    method: "POST",
-    headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 5 }),
-    signal: AbortSignal.timeout(6000)
-  });
-  if (!response.ok) throw new Error("Kinopoisk lookup HTTP " + response.status);
-  const data = await response.json();
-  return parseKinopoiskResult(item, data?.organic);
+  const titles = [...new Set([item?.title, item?.originalTitle].map(value => String(value || "").trim()).filter(Boolean))];
+  if (!titles.length) return null;
+  let best = null;
+  for (const title of titles) {
+    const query = 'site:kinopoisk.ru/' + section + '/ "' + title + '" ' + String(item?.year || "") + " рейтинг";
+    const response = await fetch(SERPER_ENDPOINT, {
+      method: "POST",
+      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 5 }),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!response.ok) throw new Error("Kinopoisk lookup HTTP " + response.status);
+    const data = await response.json();
+    const match = parseKinopoiskResult(item, data?.organic);
+    if (match?.kpRating) return match;
+    if (match && !best) best = match;
+  }
+  return best;
 }
 
 export async function attachKinopoiskMetadata(items, env = {}, db) {
@@ -113,7 +120,8 @@ export async function attachKinopoiskMetadata(items, env = {}, db) {
           console.warn("Kinopoisk lookup unavailable:", error?.name || "Error");
           return null;
         });
-        await putJson(db, key, { expiresAt: Date.now() + CACHE_TTL_MS, metadata }).catch(() => {});
+        const ttl = metadata ? CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS;
+        await putJson(db, key, { expiresAt: Date.now() + ttl, metadata }).catch(() => {});
       }
       return metadata ? { ...item, ...metadata } : item;
     } catch (error) {
