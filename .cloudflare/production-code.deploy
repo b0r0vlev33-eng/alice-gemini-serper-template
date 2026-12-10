@@ -57,3 +57,9 @@ Telegram command-menu rollout follow-up:
 Final menu authentication fix (validated source commit cdc014fdff4241edbf788fb2cf1b79f83ab5812f):
 - Normalize both supplied and configured Telegram token forms (bare token, "bot" prefix, or Bot API URL) before comparing. The production workflow uses the existing live bot token secret whose legacy GitHub name is TEST_TELEGRAM_BOT_TOKEN.
 - Automated tests: 181/181 passed. Latest isolated Cloudflare access check passed on the same implementation before the final bearer-prefix parsing correction; local regression test covers the exact normalization path.
+
+Gemini diagnostics correctness fix (tested source commit d0844e51e51fcdd149da8ef9ac2ff3230e8ba2e8):
+- Gemini diagnostics now probe the configured primary model directly instead of silently retrying via a fallback model; temporary upstream 5xx failures remain correctly classified as temporary.
+- Full automated suite: 183/183 passed.
+- Latest isolated Cloudflare access check passed: test D1 separation, health/integration readiness, provider smoke tests, D1 read/write/delete, Telegram and Alice routes, live cinema recommendations, YouTube song of the day, marketplace comparison, Gemini webhook, and protected schedule routes all succeeded.
+- Deploy production code while preserving the existing Telegram webhook, secrets, production D1 data, and scheduled digests.
