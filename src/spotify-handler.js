@@ -648,11 +648,25 @@ const CURATED_ARTIST_GENRES = new Map([
   ["the ghost inside", [
     { source: "Apple Music", genres: ["metalcore"] },
     { source: "Epitaph Records", genres: ["melodic hardcore"] }
-  ]]
+  ]],
+  // Altwall is a Russian-language band/genre catalog. Keep these entries
+  // explicit and attributable; do not infer genres from artist names.
+  ["amatory", [{ source: "Altwall", genres: ["Alternative Metal", "Modern Metal"], url: "https://altwall.net/groups.php?show=AMATORY" }]],
+  ["evil not alone", [{ source: "Altwall", genres: ["Alternative Metal", "Nu Metal", "Rapcore"], url: "https://altwall.net/groups.php?show=evilnotalone" }]],
+  ["психея", [{ source: "Altwall", genres: ["Alternative Metal", "Experimental"], url: "https://altwall.net/genres.php?show=13" }]],
+  ["таймсквер", [{ source: "Altwall", genres: ["Alternative Metal"], url: "https://altwall.net/groups.php?show=taymskver" }]],
+  ["ауткаст", [{ source: "Altwall", genres: ["Alternative Metal"], url: "https://altwall.net/genres.php?show=13" }]],
+  ["ease of disgust", [{ source: "Altwall", genres: ["Deathcore"], url: "https://altwall.net/groups.php?show=easeofdisgust" }]],
+  ["vector of underground", [{ source: "Altwall", genres: ["Death Metal", "Experimental"], url: "https://altwall.net/groups.php?show=vector" }]],
+  ["totem", [{ source: "Altwall", genres: ["Melodic Metalcore"], url: "https://altwall.net/groups.php?show=totem" }]],
+  ["akado", [{ source: "Altwall", genres: ["Nu Metal", "Visual Kei"], url: "https://altwall.net/genres.php?show=21" }]],
+  ["tracktor bowling", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]],
+  ["molecul", [{ source: "Altwall", genres: ["Electronic", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]]
 ]);
 
-function getCuratedArtistGenreSources(artistName) {
-  return CURATED_ARTIST_GENRES.get(String(artistName || "").trim().toLocaleLowerCase("en")) || [];
+export function getCuratedArtistGenreSources(artistName) {
+  const key = String(artistName || "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
+  return CURATED_ARTIST_GENRES.get(key) || [];
 }
 
 async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
@@ -1045,9 +1059,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const familiarArtists = new Set(candidateProfileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
-    "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
+    "The Korea", "5diez", "7000$", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
     "Catharsis", "Оригами", "Jane Air", "Animal ДжаZ", "Порнофильмы",
-    "Пилот", "Эпидемия", "Анакондаз", "Аркона", "Lumen"
+    "Пилот", "Эпидемия", "Анакондаз", "Аркона", "Lumen", "Evil Not Alone",
+    "ТАйМСКВЕР", "Ауткаст", "Ease of Disgust", "Vector of Underground",
+    "Totem", "Akado", "Molecul", "Garotta", "Decontrolled", "7000$",
+    "Небослов", "Почему Коммутатор Молчит", "Висельник", "Химера",
+    "Пионерлагерь Пыльная Радуга", "7раса", "Otto Dix", "Sangvis",
+    "The Contradiction", "Shokran", "Terror Inside", "Ulfdallir"
   ];
   if (mode === "russian") {
     candidates.push(...russianArtists);
