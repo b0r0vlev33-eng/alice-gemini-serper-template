@@ -1105,7 +1105,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return [];
     }
   })();
-  const yandexCatalog = await yandexCatalogPromise;
+  let yandexCatalog = await yandexCatalogPromise;
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
