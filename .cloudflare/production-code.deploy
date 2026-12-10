@@ -93,3 +93,8 @@ Owner-only production Telegram self-test (commit 1a05c283fbef0e8c6ab2aa5a4254371
 - The deployment workflow sends one test report only for this explicitly marked deployment; future deployments do not send unsolicited diagnostics.
 - Validation: 239/239 automated tests passed (run 48516856131). Cloudflare access-check provider smoke had a transient Bing RSS fallback failure; isolated Worker health, D1 separation/migrations, and deploy checks completed before that provider step.
 - Preserve the existing @MyMetalAssistantBot, bot token, webhook, production D1 data, and approved cron schedules.
+
+Telegram self-test workflow command continuation correction (commit 2f16d1b9b59364e9a06b34deb877b30c4901cabd):
+- Fix the one-time deployment workflow shell line continuation so the authenticated production self-test endpoint is called correctly.
+- The Worker endpoint was already deployed successfully in the previous run; this marker triggers the final one-time report delivery only for this marked deployment.
+- Preserve the existing bot, webhook, D1 data, secrets, and schedules.
