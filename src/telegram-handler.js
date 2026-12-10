@@ -1341,15 +1341,8 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     return "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected);
   }
   if (command === "top") {
-    const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
-    const combined = results.flat().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-    const seen = new Set();
-    const unique = combined.filter(item => {
-      const key = String(item.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-      if (!key || seen.has(key)) return false;
-      seen.add(key); return true;
-    });
-    return newsReply("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
+    const snapshot = await getTodayNewsSnapshot();
+    return newsReply("Топ-10 новостей дня: Ростов, Россия и мир · " + snapshot.date, snapshot.items, 10);
   }
   if (command === "all") {
     const [music, cinema, rock, world, russia, rostov] = await Promise.all([
