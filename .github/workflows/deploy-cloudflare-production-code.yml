@@ -56,6 +56,24 @@ jobs:
           console.log("Verified separate D1 databases and retained production Cron Triggers.");
           NODE
 
+      - name: Apply pending production D1 migrations (additive schema only)
+        run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.toml --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify production migration status and shared profile tables
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list DB --remote --config wrangler.toml
+          tables="$(npx --yes wrangler@4 d1 execute DB --remote --config wrangler.toml --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_identity_links', 'profile_link_codes') ORDER BY name;")"
+          echo "$tables"
+          grep -q "user_identity_links" <<< "$tables"
+          grep -q "profile_link_codes" <<< "$tables"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       - name: Deploy production Worker code without changing secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
