@@ -139,6 +139,102 @@ async function checkBingFallback() {
   }
 }
 
+
+function decodeSearchHtml(value) {
+  return String(value || "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(parseInt(code, 10)));
+}
+
+function unwrapDuckDuckGoLink(value) {
+  const raw = decodeSearchHtml(value);
+  try {
+    const url = new URL(raw, "https://html.duckduckgo.com");
+    if (url.hostname.endsWith("duckduckgo.com")) {
+      const target = url.searchParams.get("uddg");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+    return url.href;
+  } catch { return raw; }
+}
+
+function parseSearchHtml(html, provider, limit = 10) {
+  const source = String(html || "");
+  const anchors = [...source.matchAll(/<a\b([^>]*?)href=(["'])(.*?)\2([^>]*)>([\s\S]*?)<\/a>/gi)];
+  const output = [];
+  for (const match of anchors) {
+    const attrs = match[1] + " " + match[4];
+    const isResult = provider === "duckduckgo"
+      ? /class=["'][^"']*\bresult__a\b/i.test(attrs)
+      : /class=["'][^"']*\bob\b/i.test(attrs);
+    if (!isResult) continue;
+    const title = decodeSearchHtml(match[5].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
+    const link = provider === "duckduckgo" ? unwrapDuckDuckGoLink(match[3]) : decodeSearchHtml(match[3]);
+    if (!title || !/^https?:\/\//i.test(link)) continue;
+    let host = "";
+    try { host = new URL(link).hostname; } catch {}
+    if (host.endsWith("duckduckgo.com") || host.endsWith("mojeek.com")) continue;
+    output.push({ title, link, snippet: "" });
+    if (output.length >= limit) break;
+  }
+  return output;
+}
+
+async function fetchFreeSearch(provider, query) {
+  const endpoint = provider === "duckduckgo" ? "https://html.duckduckgo.com/html/" : "https://www.mojeek.com/search";
+  const url = new URL(endpoint);
+  url.searchParams.set("q", String(query || "").slice(0, 300));
+  const response = await fetch(url.toString(), {
+    headers: {
+      "Accept": "text/html,application/xhtml+xml",
+      "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.7",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
+    },
+    signal: AbortSignal.timeout(6000)
+  });
+  if (!response.ok) throw new Error(provider + " HTTP " + response.status);
+  const html = await response.text();
+  const organic = parseSearchHtml(html, provider, 10);
+  if (!organic.length) throw new Error(provider + " returned no parseable search results");
+  return organic;
+}
+
+// Compare real provider results and product/movie parser matches without touching account data.
+async function checkFreeSearchAlternatives() {
+  const queries = {
+    ozon: "site:ozon.ru/product робот-пылесос",
+    kinopoisk: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг'
+  };
+  const output = {};
+  for (const provider of ["duckduckgo", "mojeek"]) {
+    try {
+      const [ozon, kinopoisk] = await Promise.all([
+        fetchFreeSearch(provider, queries.ozon),
+        fetchFreeSearch(provider, queries.kinopoisk)
+      ]);
+      const products = parseOzonProductResults("робот-пылесос", ozon, []);
+      const film = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, kinopoisk);
+      output[provider] = {
+        status: "ok",
+        ozonRawResultCount: ozon.length,
+        ozonProductResults: products.length,
+        kinopoiskRawResultCount: kinopoisk.length,
+        kinopoiskCardFound: Boolean(film?.kinopoiskUrl),
+        kinopoiskRatingFound: Boolean(film?.kpRating),
+        samples: {
+          ozon: ozon.slice(0, 3).map(item => ({ title: item.title, link: item.link })),
+          kinopoisk: kinopoisk.slice(0, 3).map(item => ({ title: item.title, link: item.link }))
+        }
+      };
+    } catch (error) {
+      output[provider] = { status: "unreachable_or_unparseable", error: safeProviderError({ message: error?.message || error?.name || "Search failed" }) };
+    }
+  }
+  return { readOnly: true, providers: output };
+}
+
 async function checkTmdb(env) {
   if (!env.TMDB_API_KEY) return { status: "not_configured" };
   try {
@@ -210,5 +306,6 @@ export async function runIntegrationSmokeTest(env = {}, options = {}) {
   ]);
   const checks = { telegram, ozon, cinema, kinopoisk, spotify, gemini };
   if (options.forceBing === true) checks.bingFallback = await checkBingFallback();
+  if (options.forceAlternativeSearch === true) checks.freeSearchAlternatives = await checkFreeSearchAlternatives();
   return { ok: true, readOnly: true, checks };
 }
