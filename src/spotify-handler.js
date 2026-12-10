@@ -861,7 +861,13 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
         if (!track.id) continue;
         const artists = (track.artists || []).map(artist => artist.name).join(", ");
         const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
-        trackMeta[String(track.id)] = { name: track.name, artists, primaryArtist };
+        trackMeta[String(track.id)] = {
+          name: track.name,
+          artists,
+          primaryArtist,
+          genres: (track.genreInfo?.genres || []).map(item => String(item?.name || "").trim()).filter(Boolean),
+          genreSources: track.genreInfo?.sources || []
+        };
       }
       return saveMusicRecommendationState(chatId, {
         ...state,
