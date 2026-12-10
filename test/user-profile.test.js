@@ -8,6 +8,7 @@ import {
   findLinkedPlatformUserId,
   getUserProfile,
   getUserProfileContext,
+  listUserProfileEvents,
   recordProfileEvent,
   parsePreferenceUtterance,
   removeUserPreferences,
@@ -187,6 +188,22 @@ test("profile context is concise and empty profiles do not invent preferences", 
   });
   const summary = await getUserProfileContext(db, "alice", "app-1:user-99");
   assert.match(summary, /Мрачные детективы без мистики/);
+});
+
+test("shared profile events can be read by category for cross-channel feedback", async () => {
+  const db = fakeD1();
+  await recordProfileEvent(db, "telegram", "user-42", "cinema_feedback", {
+    category: "cinema", vote: "watched", title: "Calibre", year: 2018
+  });
+  await recordProfileEvent(db, "telegram", "user-42", "music_feedback", {
+    category: "music", vote: "like", track: "Example", primaryArtist: "Gojira"
+  });
+  const profile = await getUserProfile(db, "telegram", "user-42");
+  const cinema = await listUserProfileEvents(db, profile.id, "cinema", 20);
+  assert.equal(cinema.length, 1);
+  assert.equal(cinema[0].eventType, "cinema_feedback");
+  assert.equal(cinema[0].payload.title, "Calibre");
+  assert.equal((await listUserProfileEvents(db, profile.id, "music", 20)).length, 1);
 });
 
 test("preference parser classifies explicit likes and avoids without inferring from arbitrary chat", () => {
