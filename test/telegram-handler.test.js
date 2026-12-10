@@ -1115,6 +1115,45 @@ test("Telegram profile and settings sections open their own detailed submenus", 
   }
 });
 
+test("Telegram section callback falls back to a new inline menu message if editing the old message fails", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const method = String(url).split("/").pop();
+    const payload = JSON.parse(options.body || "{}");
+    calls.push({ method, payload });
+    if (method === "editMessageText") {
+      return Response.json({ ok: false, description: "message to edit not found" }, { status: 400 });
+    }
+    return Response.json({ ok: true, result: { message_id: calls.length } });
+  };
+  try {
+    const secret = "menu-fallback-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "menu-fallback",
+          data: "mm:music",
+          message: { message_id: 999, chat: { id: 456, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.delivery, "new_message");
+    const sent = calls.find(call => call.method === "sendMessage");
+    assert.ok(sent);
+    assert.match(sent.payload.text, /Музыка/);
+    assert.ok(sent.payload.reply_markup.inline_keyboard.flat().some(button => button.text === "Рекомендации"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Telegram detailed menu action runs the selected command without typing slash syntax", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -1142,6 +1181,7 @@ test("Telegram detailed menu action runs the selected command without typing sla
     assert.ok(sent);
     assert.match(sent.payload.text, /SPOTIFY_CLIENT_ID/);
     assert.equal(sent.payload.chat_id, 456);
+    assert.equal(sent.payload.reply_markup, undefined, "do not add a persistent bottom keyboard to inline menu replies");
   } finally {
     globalThis.fetch = originalFetch;
   }
