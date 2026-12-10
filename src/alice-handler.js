@@ -224,7 +224,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
   const requestStartedAt = Date.now();
-  const fallbackModel = String(env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite").trim();
+  const fallbackModel = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
   if (!/^[A-Za-z0-9._-]+$/.test(fallbackModel)) throw new Error("INVALID_FALLBACK_MODEL_NAME");
   const requestModel = (modelName, budgetMs) => fetchJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
@@ -255,7 +255,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
 
   let { response, data } = await requestModel(model, timeoutMs);
   const primaryStatus = Number(response.status);
-  if (!response.ok && (primaryStatus === 429 || primaryStatus === 503) &&
+  if (!response.ok && (primaryStatus === 400 || primaryStatus === 429 || primaryStatus === 503) &&
       fallbackModel !== model) {
     const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
     if (remainingMs >= 300) {
