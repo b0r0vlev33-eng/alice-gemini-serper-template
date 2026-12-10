@@ -739,7 +739,22 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const yandexArtists = p.yandexMusic?.artists || [];
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
-  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || []), ...yandexArtists].map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const sharedMusicPreferences = (Array.isArray(env.USER_PROFILE_PREFERENCES) ? env.USER_PROFILE_PREFERENCES : [])
+    .filter(item => item && item.category === "music" && typeof item.text === "string");
+  const genreVocabulary = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "death metal", "black metal", "thrash metal", "doom metal", "technical death metal", "alternative metal", "industrial metal", "post-metal", "melodic death metal"];
+  const preferenceTerm = item => String(item.text || "").replace(/^исполнитель:\\s*/i, "").trim();
+  const sharedLikedArtists = sharedMusicPreferences.filter(item => item.sentiment === "like")
+    .map(preferenceTerm).filter(term => term && !genreVocabulary.some(genre => term.toLowerCase() === genre));
+  const sharedAvoidArtists = new Set(sharedMusicPreferences.filter(item => item.sentiment === "avoid")
+    .map(preferenceTerm).filter(term => term && !genreVocabulary.some(genre => term.toLowerCase() === genre))
+    .map(term => term.toLocaleLowerCase("ru")));
+  const sharedLikedGenres = sharedMusicPreferences.filter(item => item.sentiment === "like")
+    .flatMap(item => genreVocabulary.filter(genre => preferenceTerm(item).toLowerCase().includes(genre)));
+  const sharedAvoidGenres = sharedMusicPreferences.filter(item => item.sentiment === "avoid")
+    .flatMap(item => genreVocabulary.filter(genre => preferenceTerm(item).toLowerCase().includes(genre)));
+  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || []), ...yandexArtists]
+    .map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  for (const artist of sharedLikedArtists) familiarArtists.add(artist.toLocaleLowerCase("ru"));
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedTrackIds = await getListenedTrackIds(accessToken);
   const exclusionIndex = createMusicExclusionIndex({
@@ -748,8 +763,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     listenedTrackIds,
     recommendationState: state
   });
-  const likedArtistNames = [...new Set(Object.values(state.feedback || {}).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean))];
-  const libraryGenres = (p.primaryGenres || p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre));
+  const likedArtistNames = [...new Set([
+    ...Object.values(state.feedback || {}).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean),
+    ...sharedLikedArtists
+  ])];
+  const libraryGenres = [...new Set([
+    ...(p.primaryGenres || p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre)),
+    ...sharedLikedGenres
+  ])];
 
   // Expand the user's actual top artists into adjacent scenes instead of searching
   // broad genre terms that tend to return the same popular local artist repeatedly.
@@ -879,7 +900,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (exclusionIndex.has(track)) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
-    if (!artistKeys.length) continue;
+    if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
+    const discoveredGenre = String(track._discoveryGenre || "").toLocaleLowerCase("ru");
+    if (sharedAvoidGenres.some(genre => discoveredGenre.includes(genre))) continue;
     if (mode === "familiar") {
       if (!artistKeys.some(name => familiarArtists.has(name)) || artistKeys.some(name => usedArtistNames.has(name))) continue;
     } else if (artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
