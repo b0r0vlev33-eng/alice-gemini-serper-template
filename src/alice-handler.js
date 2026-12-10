@@ -223,8 +223,11 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
     : text;
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
-  const { response, data } = await fetchJson(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+  const requestStartedAt = Date.now();
+  const fallbackModel = String(env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite").trim();
+  if (!/^[A-Za-z0-9._-]+$/.test(fallbackModel)) throw new Error("INVALID_FALLBACK_MODEL_NAME");
+  const requestModel = (modelName, budgetMs) => fetchJson(
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
     {
       method: "POST",
       headers: {
@@ -247,16 +250,20 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
         }
       })
     },
-    Math.min(GEMINI_TIMEOUT_MS, timeoutMs)
+    Math.min(GEMINI_TIMEOUT_MS, budgetMs)
   );
 
-  if (!response.ok) {
-    const status = Number(response.status);
-    console.error("Gemini request failed with HTTP", status);
-    if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
-    if (status === 429) throw new Error("GEMINI_QUOTA");
-    if (status >= 500) throw new Error("GEMINI_HTTP_" + status);
-    throw new Error("GEMINI_REQUEST_FAILED");
+  let activeModel = model;
+  let { response, data } = await requestModel(model, timeoutMs);
+  const primaryStatus = Number(response.status);
+  if (!response.ok && (primaryStatus === 429 || primaryStatus === 503) &&
+      fallbackModel !== model) {
+    const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
+    if (remainingMs >= 300) {
+      console.warn("Gemini primary model is temporarily limited; trying the free fallback model.");
+      activeModel = fallbackModel;
+      ({ response, data } = await requestModel(fallbackModel, remainingMs));
+    }
   }
 
   const candidate = data?.candidates?.[0];
