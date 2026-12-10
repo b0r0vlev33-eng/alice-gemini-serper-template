@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -75,4 +75,18 @@ test("Metal Underground parser imports Russian bands with city, year and reporte
     formedYear: 2009,
     status: "reported-active"
   }]);
+});
+
+
+test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
+  const html = '<a href="/band/band-123"><img alt="Image">Ария</a><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
+  const entries = parseTheMetalNetRussianBands(html);
+  assert.deepEqual(entries[0], {
+    name: "Ария",
+    genres: ["Heavy Metal"],
+    sources: ["TheMetalNet", "MusicBrainz"],
+    urls: ["https://themetalnet.com/band/band-123"],
+    country: "Россия"
+  });
+  assert.equal(entries[1].name, "Jane Air");
 });
