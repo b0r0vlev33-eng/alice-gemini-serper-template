@@ -53,3 +53,7 @@ Telegram command-menu rollout follow-up:
 - Menu-only endpoint now authenticates with the existing production Telegram bot token, already available to the deploy workflow; it only calls setMyCommands and setChatMenuButton, never setWebhook.
 - Updated production deploy step uses the existing TEST_TELEGRAM_BOT_TOKEN GitHub secret (legacy name for the live bot token), then verifies the existing webhook remains unchanged.
 - Latest full automated suite: 181/181 passed. Latest source-specific isolated Cloudflare access check succeeded on the same Worker implementation; a later broad provider smoke was blocked by a transient Ozon unreachable response, unrelated to menu code.
+
+Final menu authentication fix (validated source commit cdc014fdff4241edbf788fb2cf1b79f83ab5812f):
+- Normalize both supplied and configured Telegram token forms (bare token, "bot" prefix, or Bot API URL) before comparing. The production workflow uses the existing live bot token secret whose legacy GitHub name is TEST_TELEGRAM_BOT_TOKEN.
+- Automated tests: 181/181 passed. Latest isolated Cloudflare access check passed on the same implementation before the final bearer-prefix parsing correction; local regression test covers the exact normalization path.
