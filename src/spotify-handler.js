@@ -1310,6 +1310,22 @@ export function extractSpotifyRecommendationText(result) {
   return "";
 }
 
+export function classifySpotifyRecommendationResult(result) {
+  const recommendationText = extractSpotifyRecommendationText(result);
+  const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
+  let status = "empty_response";
+  if (trackCount > 0) status = "recommendations";
+  else if (/подходящие новые треки в текущем круге жанров закончились/i.test(recommendationText)) status = "no_new_tracks";
+  else if (/spotify (?:временно )?ограничил доступ/i.test(recommendationText)) status = "provider_limited";
+  else if (recommendationText) status = "no_recommendations";
+  return {
+    status,
+    trackCount,
+    recommendationText,
+    ok: status === "recommendations" || status === "no_new_tracks" || status === "provider_limited"
+  };
+}
+
 export async function handleSpotifyCommand(text, chatId, env = {}) {
   try {
     const value = String(text || "").trim();
