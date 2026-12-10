@@ -159,7 +159,7 @@ test("explicit preferences are stored, deduplicated and removable by category", 
 });
 
 test("latest preference sentiment replaces older signals without overriding explicit instructions", async () => {
-  const db = createProfileDb();
+  const db = fakeD1();
   await addUserPreference(db, "telegram", "user-42", {
     category: "music", sentiment: "like", text: "Gojira", source: "explicit"
   });
