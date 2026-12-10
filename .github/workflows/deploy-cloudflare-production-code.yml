@@ -144,7 +144,7 @@ jobs:
           response="$(curl --fail --silent --show-error --max-time 25 \
             -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \
             -H "Content-Type: application/json" \
-            --data '{"skipSpotify":true,"skipGemini":true}' \
+            --data '{"skipGemini":true}' \
             https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test)"
           echo "$response" | jq '{checks: .checks}'
           echo "$response" | jq -e '.checks.telegram.status == "ok"'
