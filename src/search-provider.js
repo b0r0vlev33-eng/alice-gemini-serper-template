@@ -106,11 +106,19 @@ export async function searchWebResults(query, apiKey = "", options = {}) {
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok) return { ...data, provider: "serper" };
-      serperError = String(data?.message || data?.error?.message || data?.error || "Serper HTTP " + response.status).slice(0, 140);
+      const detail = String(data?.message || data?.error?.message || data?.error || "").slice(0, 110);
+      serperError = "Serper HTTP " + response.status + (detail ? ": " + detail : "");
     } catch (error) {
       serperError = String(error?.message || error?.name || "Serper unavailable").slice(0, 140);
     }
   }
-  const fallback = await fetchBingRss(query, options);
-  return { ...fallback, ...(serperError ? { providerError: serperError } : {}) };
+  try {
+    const fallback = await fetchBingRss(query, options);
+    return { ...fallback, ...(serperError ? { providerError: serperError } : {}) };
+  } catch (fallbackError) {
+    if (serperError) {
+      throw new Error(serperError + "; Bing fallback failed: " + String(fallbackError?.message || fallbackError).slice(0, 120));
+    }
+    throw fallbackError;
+  }
 }
