@@ -334,7 +334,7 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/news/digest-test)"
-          echo "$response" | jq '{readOnly, telegramDelivery, date, groups, currentDayCount, recentFallbackCount, sourceCount, items}'
+          echo "$response" | jq '{readOnly, telegramDelivery, date, groups, currentDayCount, recentFallbackCount, sourceCount, availableItemCounts, availableSourceCounts, selectedSourceCounts, sourceAvailability, items}'
           echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false'
           if ! echo "$response" | jq -e '.currentDayCount >= 3' >/dev/null; then
             echo "::warning::Fewer than three current-day news items were found; inspect feed freshness. The bot may use its explicit recent-48-hour fallback."
