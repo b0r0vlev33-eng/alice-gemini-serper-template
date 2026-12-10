@@ -1,6 +1,6 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
-import { addUserPreference, consumeProfileLinkCode, getUserProfileContextIfExists, parsePreferenceUtterance, removeUserPreferences } from "./user-profile.js";
+import { addUserPreference, consumeProfileLinkCode, findUserProfile, parsePreferenceUtterance, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_MESSAGES = 8;
@@ -358,12 +358,14 @@ async function handler(req, res, env = {}) {
   const oldHistory = safeHistory(body?.state?.session?.history);
   const oldUserState = body?.state?.user && typeof body.state.user === "object" ? body.state.user : {};
   const aliceIdentityId = getAliceIdentityId(body);
-  const profileContext = aliceIdentityId && env.DB
-    ? await getUserProfileContextIfExists(env.DB, "alice", aliceIdentityId).catch(error => {
+  const linkedProfile = aliceIdentityId && env.DB
+    ? await findUserProfile(env.DB, "alice", aliceIdentityId).catch(error => {
         console.warn("Alice shared profile lookup failed:", error?.name || "Error");
-        return "";
+        return null;
       })
-    : "";
+    : null;
+  const profileContext = linkedProfile ? summarizeUserProfile(linkedProfile) : "";
+  const profilePreferences = linkedProfile?.preferences || [];
 
   if (!text) {
     return res.status(200).json(aliceResponse(
@@ -410,7 +412,10 @@ async function handler(req, res, env = {}) {
     }
 
     if (isMusicControlIntent(text)) {
-      const musicAnswer = await handleSpotifyCommand(text, aliceIdentityId || body?.session?.session_id || "alice-user", env);
+      const musicAnswer = await handleSpotifyCommand(text, aliceIdentityId || body?.session?.session_id || "alice-user", {
+        ...env,
+        USER_PROFILE_PREFERENCES: profilePreferences
+      });
       const history = [
         ...oldHistory,
         { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
