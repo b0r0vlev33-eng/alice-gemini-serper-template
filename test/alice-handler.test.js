@@ -385,3 +385,118 @@ test("Alice links to Telegram's shared profile and remembers voice preferences",
   const aliceIdentity = db.identities.get("alice:skill-123:alice-user-99");
   assert.equal(aliceIdentity.profile_id, db.identities.get("telegram:456").profile_id);
 });
+
+test("Alice voice response respects the Yandex text limit and returns valid session fields", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    candidates: [{ content: { parts: [{ text: "Короткий ответ. " + "Подробное объяснение. ".repeat(100) }] } }]
+  });
+  try {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        request: { command: "Расскажи интересный факт" },
+        session: {
+          user: { user_id: "voice-user" },
+          application: { application_id: "voice-skill" },
+          session_id: "voice-session"
+        },
+        state: { session: { history: [] }, user: { preference: "metal" } }
+      })
+    }), { GEMINI_API_KEY: "test-key" });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.version, "1.0");
+    assert.equal(data.response.end_session, false);
+    assert.ok(data.response.text.length <= 1024);
+    assert.ok(data.response.text.length > 200);
+    assert.ok(Array.isArray(data.session_state.history));
+    assert.deepEqual(data.user_state_update, { preference: "metal" });
+    assert.equal(data.response.text.includes("\\n"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Alice records fourth-track spoken dislike against the shared Telegram music profile", async () => {
+  const db = createProfileDb();
+  const telegramLink = await createProfileLinkCode(db, "telegram", "456");
+  const session = {
+    user: { user_id: "alice-fourth-track-user" },
+    application: { application_id: "skill-fourth-track" }
+  };
+  const ask = async (command, userState = {}) => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        request: { command },
+        session,
+        state: { session: { history: [] }, user: userState }
+      })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const linked = await ask("Привяжи Telegram, код " + telegramLink.code);
+  assert.match(linked.response.text, /теперь используют один профиль/);
+  const profileId = db.identities.get("telegram:456").profile_id;
+  const stateKey = "music-recommendations/chat-" + profileId + ".json";
+  db.objects.set(stateKey, {
+    key: stateKey,
+    value: JSON.stringify({
+      recentTrackIds: ["track-4"],
+      recentTrackKeys: [],
+      feedback: {},
+      trackMeta: {
+        "track-4": { name: "Fourth Track", artists: "Test Artist", primaryArtist: "Test Artist" }
+      }
+    }),
+    content_type: "application/json"
+  });
+
+  const state = {
+    last_recommendation_type: "music",
+    last_music_recommendations: [
+      { id: "track-1", title: "First Track", primaryArtist: "One" },
+      { id: "track-2", title: "Second Track", primaryArtist: "Two" },
+      { id: "track-3", title: "Third Track", primaryArtist: "Three" },
+      { id: "track-4", title: "Fourth Track", primaryArtist: "Test Artist" }
+    ]
+  };
+  const feedback = await ask("Четвёртый не понравился", state);
+  assert.match(feedback.response.text, /Буду реже предлагать/);
+  assert.deepEqual(db.events.filter(event => event.event_type === "music_feedback").map(event => ({
+    platform: event.platform,
+    vote: event.payload.vote,
+    track: event.payload.track
+  })), [{ platform: "alice", vote: "dislike", track: "Fourth Track" }]);
+  const stored = JSON.parse(db.objects.get(stateKey).value);
+  assert.equal(stored.feedback["track-4"].vote, "dislike");
+});
+
+test("Alice asks for Telegram linking instead of silently dropping voice music feedback", async () => {
+  const response = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      request: { command: "Первый нравится" },
+      session: {
+        user: { user_id: "unlinked-voice-user" },
+        application: { application_id: "voice-skill" }
+      },
+      state: {
+        session: { history: [] },
+        user: {
+          last_recommendation_type: "music",
+          last_music_recommendations: [{ id: "track-1", title: "Track" }]
+        }
+      }
+    })
+  }), { DB: createProfileDb() });
+  const data = await response.json();
+  assert.match(data.response.text, /свяжи навык с Telegram/);
+  assert.equal(data.user_state_update.last_recommendation_type, "music");
+});
