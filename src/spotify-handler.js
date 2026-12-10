@@ -1036,10 +1036,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
   const learned = normalizeSharedMusicPreferences(env.USER_PROFILE_PREFERENCES || libraryLearning?.preferences || linkedProfile?.preferences || []);
   const sharedLikedArtists = learned.likedArtists;
-  const sharedAvoidArtists = new Set(learned.avoidedArtists.map(term => term.toLocaleLowerCase("ru")));
-  const sharedLikedGenres = learned.likedGenres;
-  const sharedAvoidGenres = learned.avoidedGenres;
   const state = await loadMusicRecommendationState(chatId, db);
+  const feedbackSignals = getMusicFeedbackSignals(state.feedback || {});
+  const sharedAvoidArtists = new Set([...learned.avoidedArtists, ...feedbackSignals.avoidedArtists].map(term => term.toLocaleLowerCase("ru")));
+  const sharedLikedGenres = [...new Set([...learned.likedGenres, ...feedbackSignals.likedGenres])];
+  const sharedAvoidGenres = [...new Set([...learned.avoidedGenres, ...feedbackSignals.avoidedGenres])];
   // The cached profile already includes top tracks, recent plays, and saved tracks.
   // Avoid a second round of overlapping /me endpoints on every recommendation request.
   const listenedTrackIds = new Set();
