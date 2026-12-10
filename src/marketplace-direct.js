@@ -61,11 +61,13 @@ function safeProductLink(raw, baseUrl, marketplace) {
   }
 }
 
-function extractPriceAround(source, index, length) {
-  const excerpt = source.slice(Math.max(0, index - 260), Math.min(source.length, index + length + 420));
-  const match = excerpt.match(/(?:от\s*)?(\d[\d\s\u00a0]{2,})\s*(?:₽|руб(?:\.|лей)?)/i);
-  if (!match) return "";
-  const value = Number(match[1].replace(/[\s\u00a0]/g, ""));
+function extractPriceInCardMarkup(markup) {
+  const source = String(markup || "");
+  const attribute = source.match(/data-price=["'](\d{2,})["']/i)?.[1];
+  const visible = source.match(/(?:от\s*)?(\d[\d\s\u00a0]{2,})\s*(?:₽|руб(?:\.|лей)?)/i)?.[1];
+  const raw = attribute || visible;
+  if (!raw) return "";
+  const value = Number(raw.replace(/[\s\u00a0]/g, ""));
   return Number.isSafeInteger(value) && value > 0 && value <= 10000000 ? value : "";
 }
 
@@ -84,7 +86,7 @@ export function parseDirectMarketplaceSearch(html, marketplace, response = {}) {
     const attributes = match[1] + " " + match[3];
     const label = attributes.match(/(?:aria-label|title)=["']([^"']+)["']/i)?.[1] || "";
     const productTitle = (stripHtml(match[4]) || stripHtml(label)).slice(0, 180);
-    const price = extractPriceAround(source, match.index || 0, match[0].length);
+    const price = extractPriceInCardMarkup(match[0]);
     products.set(link, { title: productTitle, url: link, price });
   }
   const found = [...products.values()].filter(item => item.title);
