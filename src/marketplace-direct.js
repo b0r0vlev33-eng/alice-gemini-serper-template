@@ -58,51 +58,12 @@ export function parseDirectMarketplaceSearch(html, marketplace, query, httpStatu
   for (let index = 0; index < queryTokens.length; index += 1) {
     if (!/\d/.test(queryTokens[index])) continue;
     requiredModelTokens.add(queryTokens[index]);
-    const previous = queryTokens[index - 1] || "";
-    const next = queryTokens[index + 1] || "";
-    if (/^[a-z]{1,3}$/i.test(previous)) requiredModelTokens.add(previous);
-    if (/^[a-z]{1,4}$/i.test(next)) requiredModelTokens.add(next);
-  }
-  const results = new Map();
-  const anchorPattern = /<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi;
-  for (const match of source.matchAll(anchorPattern)) {
-    const link = normalizeLink(match[2], marketplace);
-    if (!link) continue;
-    const attrs = match[1] + " " + match[3];
-    const title = clean(match[4]) || clean(attrs.match(/(?:title|aria-label)=["']([^"']+)["']/i)?.[1]);
-    if (!title) continue;
-    const titleTokens = new Set(tokens(title));
-    if ([...requiredModelTokens].some(token => !titleTokens.has(token))) continue;
-    const score = queryTokens.reduce((sum, token) => sum + (titleTokens.has(token) ? 2 : 0), 0);
-    if (queryTokens.length && score === 0) continue;
-    // Only trust a price contained in the same anchor/card markup. A nearby price may belong to another product.
-    const item = { title: title.slice(0, 180), link, price: parsePrice(match[0]) };
-    const previous = results.get(link);
-    if (!previous || (previous.price == null && item.price != null)) results.set(link, item);
-  }
-  const items = [...results.values()].slice(0, 10);
-  return {
-    ok: items.length > 0,
-    status: items.length > 0 ? "usable_results" : "no_relevant_results",
-    httpStatus,
-    itemCount: items.length,
-    items
-  };
-}
-
-const WILDBERRIES_SEARCH = "https://search.wb.ru/exactmatch/ru/common/v18/search";
-
-function normalizeWildberriesPayload(payload, query) {
-  const products = Array.isArray(payload?.products) ? payload.products :
-    Array.isArray(payload?.data?.products) ? payload.data.products : [];
-  const queryTokens = tokens(query).filter(token => token.length > 1);
-  const requiredModelTokens = new Set();
-  for (let index = 0; index < queryTokens.length; index += 1) {
-    if (!/\\d/.test(queryTokens[index])) continue;
-    requiredModelTokens.add(queryTokens[index]);
     if (/^[a-z]{1,3}$/i.test(queryTokens[index - 1] || "")) requiredModelTokens.add(queryTokens[index - 1]);
     if (/^[a-z]{1,4}$/i.test(queryTokens[index + 1] || "")) requiredModelTokens.add(queryTokens[index + 1]);
   }
+  // Keep the alphabetic model-family prefix (e.g. WH vs WF) explicit.
+  const modelPrefix = String(query || "").match(/\b([a-z]{1,3})-(?=\d)/i)?.[1]?.toLocaleLowerCase("en");
+  if (modelPrefix) requiredModelTokens.add(modelPrefix);
   const items = products.map(product => {
     const id = Number(product?.id ?? product?.root ?? product?.nmId);
     const title = [product?.brand, product?.name].filter(Boolean).join(" ").trim();
