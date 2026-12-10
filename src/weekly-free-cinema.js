@@ -168,6 +168,37 @@ async function sendTelegram(botToken, chatId, text) {
   }
 }
 
+export async function getWeeklyFreeCinemaSnapshot(apiKey, previousKeys = [], initialized = false, options = {}) {
+  const maxCandidates = Math.max(1, Math.min(MAX_CANDIDATES, Number(options.maxCandidates) || MAX_CANDIDATES));
+  const maxResults = Math.max(1, Math.min(MAX_RESULTS, Number(options.maxResults) || MAX_RESULTS));
+  const [movies, series] = await Promise.all([discover("movie", apiKey), discover("tv", apiKey)]);
+  const candidates = [...movies, ...series]
+    .sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind))
+    .slice(0, maxCandidates);
+  const checked = await Promise.all(candidates.map(async item => {
+    try {
+      const availability = await getWatchProviders(item, apiKey);
+      return availability.length ? { ...item, availability } : null;
+    } catch (error) {
+      console.warn("Free streaming availability lookup failed:", item.kind, item.id, error?.name || "Error");
+      return null;
+    }
+  }));
+  const available = checked.filter(Boolean).sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind));
+  const comparison = identifyNewFreeAvailability(available, previousKeys, initialized);
+  const newTitles = comparison.items.filter(item => item.isNewFree);
+  const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, maxResults);
+  return {
+    candidatesChecked: candidates.length,
+    availableCount: available.length,
+    freeTitles: selected.length,
+    newFreeTitles: newTitles.length,
+    currentKeys: comparison.currentKeys,
+    items: selected,
+    message: buildWeeklyFreeCinemaMessage(selected)
+  };
+}
+
 export async function handleWeeklyFreeCinema(request, env = {}) {
   if (request.method !== "GET" && request.method !== "POST") {
     return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
@@ -183,38 +214,30 @@ export async function handleWeeklyFreeCinema(request, env = {}) {
   }
 
   try {
-    const [movies, series] = await Promise.all([discover("movie", env.TMDB_API_KEY), discover("tv", env.TMDB_API_KEY)]);
-    const candidates = [...movies, ...series]
-      .sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind))
-      .slice(0, MAX_CANDIDATES);
-    const checked = await Promise.all(candidates.map(async item => {
-      try {
-        const availability = await getWatchProviders(item, env.TMDB_API_KEY);
-        return availability.length ? { ...item, availability } : null;
-      } catch (error) {
-        console.warn("Free streaming availability lookup failed:", item.kind, item.id, error?.name || "Error");
-        return null;
-      }
-    }));
-    const available = checked.filter(Boolean).sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind));
     let previous = { knownKeys: [], initializedAt: "" };
     if (env.DB) {
       previous = await getJson(env.DB, "cinema/free-provider-state.json", previous).catch(() => previous);
     }
-    const comparison = identifyNewFreeAvailability(available, previous.knownKeys, Boolean(previous.initializedAt));
-    const newTitles = comparison.items.filter(item => item.isNewFree);
-    const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, MAX_RESULTS);
-    const message = buildWeeklyFreeCinemaMessage(selected);
-    const sent = await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, message);
+    const snapshot = await getWeeklyFreeCinemaSnapshot(
+      env.TMDB_API_KEY,
+      previous.knownKeys,
+      Boolean(previous.initializedAt)
+    );
+    const sent = await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, snapshot.message);
     if (!sent) return Response.json({ ok: false, error: "Telegram delivery failed" }, { status: 502 });
-    if (env.DB && comparison.currentKeys.length) {
+    if (env.DB && snapshot.currentKeys.length) {
       await putJson(env.DB, "cinema/free-provider-state.json", {
-        knownKeys: comparison.currentKeys,
+        knownKeys: snapshot.currentKeys,
         initializedAt: previous.initializedAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
       }).catch(error => console.warn("Free cinema history could not be saved:", error?.name || "Error"));
     }
-    return Response.json({ ok: true, sent: true, candidatesChecked: candidates.length, freeTitles: selected.length, newFreeTitles: newTitles.length });
+    return Response.json({
+      ok: true, sent: true,
+      candidatesChecked: snapshot.candidatesChecked,
+      freeTitles: snapshot.freeTitles,
+      newFreeTitles: snapshot.newFreeTitles
+    });
   } catch (error) {
     console.error("Weekly free cinema digest failed:", error?.name || "Error");
     return Response.json({ ok: false, error: "Cinema digest generation failed" }, { status: 500 });
