@@ -350,6 +350,9 @@ export function createMusicExclusionIndex({
   listenedTrackIds = [],
   recommendationState = {}
 } = {}) {
+  spotifyProfile = spotifyProfile || {};
+  yandexProfile = yandexProfile || {};
+  recommendationState = recommendationState || {};
   const libraryTracks = [
     ...(spotifyProfile.tracks || []),
     ...(spotifyProfile.recent || []),
