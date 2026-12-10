@@ -291,7 +291,21 @@ jobs:
             --data '{"kind":"film"}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/recommendation-test)"
           echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, youtubeEnabled, youtubeReviewCount, youtubeCuratedCount, youtubeCurated, candidates}'
-          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and .dynamicCount >= 1 and .youtubeEnabled == true'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and .dynamicCount >= 1 and .youtubeEnabled == true and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+
+      - name: Validate live series recommendations in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"kind":"series"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/recommendation-test)"
+          echo "$response" | jq '{ok, kind, candidateCount, minimumRating, allRatingsAtLeastMinimum, candidates}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .kind == "series" and .candidateCount >= 1 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
 
       - name: Validate YouTube song of the day in isolated Worker
         env:
