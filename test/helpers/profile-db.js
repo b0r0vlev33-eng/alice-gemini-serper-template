@@ -27,6 +27,10 @@ export function createProfileDb() {
           if (sql.includes("FROM blob_objects")) return objects.get(args[0]) || null;
           throw new Error("Unexpected first() SQL: " + sql);
         },
+        async all() {
+          if (sql.includes("FROM ozon_email_events")) return { results: [] };
+          throw new Error("Unexpected all() SQL: " + sql);
+        },
         async run() {
           if (sql.includes("INSERT INTO user_profiles")) {
             const exists = [...profiles.values()].some(item => item.platform === args[1] && item.platform_user_id === args[2]);
