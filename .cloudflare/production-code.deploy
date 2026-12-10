@@ -37,3 +37,13 @@ Morning music digest — YouTube song of the day (validated source commit e48741
 - Isolated live smoke check: 6 YouTube candidates; selected Bring Me The Horizon — Dehumanized from the official artist channel (official video). No Telegram delivery or production D1 access.
 - Automated tests: 175/175 passed. Latest isolated Cloudflare access check passed.
 Production deployment must preserve the existing Telegram webhook, secrets, schedules, and production D1 contents.
+
+Hierarchical Telegram command menu (validated source commit 2a634e864e49f20ebc1f29129304885e6e82dabd):
+- Replace the long flat Bot API command list with seven concise root commands: /start, /menu, /help, /news, /music, /cinema, /shop.
+- Add an inline main menu with four primary blocks: News, Music, Cinema, Shopping, plus a one-tap full daily digest.
+- Add detailed inline submenus: news feeds and Rostov rock agenda; Spotify/Yandex music profile, recommendations and discovery; film/series recommendations; Ozon search, marketplace comparison and saved coupons.
+- Add back-to-main navigation and direct callback execution so users can launch actions without typing slash commands.
+- Keep the bottom reply keyboard removed; navigation uses compact inline buttons inside the message.
+- Add authenticated menu-only registration endpoint and deploy step to update Telegram commands without calling setWebhook.
+- Validation: 181/181 tests passed; isolated Cloudflare access check passed, with separate test D1 and production D1 preserved.
+Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
