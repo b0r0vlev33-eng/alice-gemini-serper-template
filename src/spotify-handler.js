@@ -1055,7 +1055,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     }
   }
   for (const name of likedArtistNames) {
-    if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.unshift(name);
+    // Explicit likes are a discovery signal, not merely a familiar-artist flag.
+    // Always search liked artists directly, even when they were just added to
+    // candidateProfileArtists above.
+    if (!candidates.includes(name)) candidates.unshift(name);
   }
   const defaults = mode === "russian" ? [] : ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
   for (const name of defaults) {
