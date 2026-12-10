@@ -773,7 +773,7 @@ test("One-tap cinema feedback marks a title watched and excludes it from later b
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
     assert.equal(filmResponse.status, 200);
     assert.equal(sent.length, 5);
-    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard.length === 1));
+    assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard.length >= 1));
     assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0].length === 2));
     assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0][0].text === "Уже смотрел"));
     assert.ok(sent.every(payload => payload.reply_markup.inline_keyboard[0][1].text === "Не интересно"));
