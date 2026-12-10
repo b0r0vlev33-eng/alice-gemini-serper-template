@@ -368,7 +368,7 @@ test("Kinopoisk profile diagnostic is isolated, protected, and read-only", async
 });
 
 
-test("live news digest diagnostic is protected, read-only, and groups current-day feeds", async () => {
+test("live news digest diagnostic is protected, warms isolated D1, and groups current-day feeds", async () => {
   const db = fakeD1();
   const unauthorized = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
     method: "POST", headers: { "content-type": "application/json" }, body: "{}"
@@ -410,14 +410,16 @@ test("live news digest diagnostic is protected, read-only, and groups current-da
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.ok, true);
-    assert.equal(body.readOnly, true);
+    assert.equal(body.testOnly, true);
+    assert.equal(body.cacheWarmed, true);
     assert.equal(body.telegramDelivery, false);
     assert.ok(body.groups.rostov >= 1);
     assert.ok(body.groups.russia >= 1);
     assert.ok(body.groups.world >= 1);
     assert.ok(body.currentDayCount >= 3);
     assert.ok(body.items[0].group.includes("Ростов"));
-    assert.equal(db.rows.size, 0);
+    assert.equal(db.rows.size, 1);
+    assert.ok([...db.rows.values()].some(row => String(row.key || row.path || "").includes("news/today-snapshot.json")));
   } finally {
     globalThis.fetch = originalFetch;
   }
