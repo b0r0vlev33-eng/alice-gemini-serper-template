@@ -34,3 +34,10 @@ Music recommendation update (PR #19, merge commit 4b421af25221843b90823a0b0e033c
 - Respect Spotify Retry-After, persist cooldown in production D1, and suppress repeated API calls during the cooldown.
 - Preserve listening-history exclusions, likes/dislikes, shared Telegram/Alice preferences, production secrets, bot webhook, D1 data, and cron schedules.
 - Validation: 228/228 tests passed on feature branch; merge completed.
+
+Spotify request-budget hardening (PR #20, merge commit d560df1962bf8a89926b1855a88482c6531fd363):
+- Reuse the cached Spotify profile for six hours rather than refetching profile data on every recommendation request.
+- Remove redundant overlapping history requests from the recommendation path.
+- Reduce genre and artist catalog searches per recommendation to limit rate-limit pressure.
+- Keep Yandex Music fallback, explicit feedback, cross-source duplicate filtering, and Retry-After cooldown handling.
+- Validation: 229/229 tests passed.
