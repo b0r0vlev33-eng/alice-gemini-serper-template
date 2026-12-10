@@ -638,6 +638,7 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
     const artists = (track.artists || []).map(artist => artist.name).join(", ");
     const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
     const trackUrl = track.external_urls?.spotify || "https://open.spotify.com/track/" + track.id;
+    const youtubeSearchUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(primaryArtist + " " + track.name + " official audio");
     const album = track.album?.name || "Альбом не указан";
     const albumUrl = track.album?.external_urls?.spotify;
     const year = String(track.album?.release_date || "").slice(0, 4) || "год не указан";
@@ -651,7 +652,8 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
       "\\nИсточники жанров: " + escapeTelegram(sourceLine) +
       "\\nГод: " + escapeTelegram(year) +
       '\\n<a href="' + escapeTelegram(trackUrl) + '">Открыть трек</a>' +
-      (albumUrl ? ' · <a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "");
+      (albumUrl ? '\\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
+      ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>';
     const heading = index === 0
       ? "<b>" + escapeTelegram(title) + "</b>" + (note ? "\\n" + escapeTelegram(note) : "") + "\\n\\n"
       : "";
@@ -1114,7 +1116,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
     }
     const lowerValue = value.toLocaleLowerCase("ru");
-    const moodMatch = value.match(/^(?:музыка|подборка)\s+(?:для|на)\s+(?!настроения\b)(.+)$/iu);
+    const moodMatch = value.match(/^(?:музыка|подборка|подбери(?: мне)? музыку)\s+(?:для|на)\s+(?!настроения\b)(.+)$/iu);
     if (moodMatch) {
       const mood = moodMatch[1].trim().toLocaleLowerCase("ru");
       const moodQueries = [
