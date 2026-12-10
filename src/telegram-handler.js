@@ -677,14 +677,14 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
       const tone = review.tone === "positive" ? " · позитивная оценка" :
         review.tone === "negative" ? " · критический отзыв" :
         review.tone === "mixed" ? " · смешанная оценка" : "";
-      const excerpt = review.snippet ? "\\n<i>" + escapeHtml(review.snippet.slice(0, 180)) + "</i>" : "";
-      return '\\n🎬 <a href="' + escapeHtml(review.url) + '">YouTube: ' + escapeHtml(review.title) + "</a>" + tone + excerpt;
+      const excerpt = review.snippet ? "\n<i>" + escapeHtml(review.snippet.slice(0, 180)) + "</i>" : "";
+      return '\n🎬 <a href="' + escapeHtml(review.url) + '">YouTube: ' + escapeHtml(review.title) + "</a>" + tone + excerpt;
     }).join("");
-    const cardText = (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\\n" +
-      "<i>" + escapeHtml(item.originalTitle) + "</i>\\n" +
-      "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\\n" +
-      escapeHtml(item.description) + "\\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
-      '\\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink + youtubeLines;
+    const cardText = (index + 1) + ". <b>" + escapeHtml(item.title) + "</b> (" + item.year + ")\n" +
+      "<i>" + escapeHtml(item.originalTitle) + "</i>\n" +
+      "⭐ " + ratingLabel + ": <b>" + rating.toFixed(1) + "</b>\n" +
+      escapeHtml(item.description) + "\n<b>Почему в подборке:</b> " + escapeHtml(item.why) +
+      '\n<a href="' + escapeHtml(cardUrl) + '">' + cardLabel + "</a>" + imdbLink + youtubeLines;
     const key = recommendationKey(item);
     return {
       text: (index === 0 ? header : "") + cardText,
@@ -702,9 +702,9 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   if (messages.length && youtubeCurated.length) {
     const listLines = youtubeCurated.map((item, index) =>
       (index + 1) + '. <a href="' + escapeHtml(item.url) + '">' + escapeHtml(item.title) + "</a>"
-    ).join("\\n");
-    messages[messages.length - 1].text += "\\n\\n<b>Тематические подборки YouTube</b>\\n" + listLines +
-      "\\n<i>Ссылки на открытые видео-подборки; это дополнительный источник, не рейтинг качества фильма.</i>";
+    ).join("\n");
+    messages[messages.length - 1].text += "\n\n<b>Тематические подборки YouTube</b>\n" + listLines +
+      "\n<i>Ссылки на открытые видео-подборки; это дополнительный источник, не рейтинг качества фильма.</i>";
   }
   if (messages.length && attribution) messages[messages.length - 1].text += attribution;
   if (messages.length) {
