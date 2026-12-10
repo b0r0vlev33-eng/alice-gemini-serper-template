@@ -839,7 +839,7 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
     !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
   );
   let queueSeries = (state.tmdbQueueSeries || []).filter(item =>
-    item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
+    item?.tmdbId && item.title && isCinemaCandidateEligible(item, 5) && !isWatchedDynamic(item, watchedTitleKeys()) &&
     !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
   );
   let laneCursorFilm = { ...(state.tmdbLaneCursorFilm || {}) };
