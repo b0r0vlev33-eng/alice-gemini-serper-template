@@ -1297,8 +1297,18 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const artistCounts = new Map();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
+  const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
+  const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
+  const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
+  const reusableCandidateTracks = Number.isFinite(candidateCacheUpdatedAt) &&
+    Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
+      ? (Array.isArray(candidateCache.tracks) ? candidateCache.tracks : [])
+      : [];
   const seenRecommendationKeys = new Set();
-  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback])
+  const rankedTracks = uniqueTracks([
+    ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
+    ...reusableCandidateTracks
+  ])
     .filter(track => {
       const key = recommendationTrackKey(track);
       if (!key || seenRecommendationKeys.has(key)) return false;
@@ -1401,6 +1411,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       diversityCandidates.push(...reserveDeezer);
       addEligibleRecommendationTracks({ candidates: reserveDeezer, ...selectionRules });
     }
+  }
+
+  // Keep a short-lived candidate pool so the next request can re-rank the
+  // same discovered tracks with newly recorded likes/dislikes even if a public
+  // provider returns an empty or rate-limited response on the following call.
+  const refreshedCandidatePool = uniqueTracks([
+    ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
+  ]).slice(0, 250);
+  if (refreshedCandidatePool.length) {
+    await putJson(db, candidateCacheKey, {
+      updatedAt: new Date().toISOString(),
+      tracks: refreshedCandidatePool
+    }).catch(error => console.warn("Music candidate pool cache could not be saved:", error?.name || "Error"));
   }
 
   // Only relax diversity after every available source/expansion pass has had
