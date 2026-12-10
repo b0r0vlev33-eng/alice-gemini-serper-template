@@ -186,6 +186,30 @@ export async function findLinkedPlatformUserId(db, profileId, platform) {
   return row?.platform_user_id ? String(row.platform_user_id) : "";
 }
 
+export async function listUserProfileEvents(db, profileId, category = "", limit = 200) {
+  assertDb(db);
+  const target = String(category || "").trim().toLowerCase();
+  if (target && !ALLOWED_CATEGORIES.has(target)) throw new TypeError("Unsupported event category");
+  const count = Math.max(1, Math.min(500, Math.trunc(Number(limit) || 200)));
+  const statement = target
+    ? "SELECT event_type, payload_json, created_at FROM interaction_events WHERE profile_id = ?1 AND json_extract(payload_json, '$.category') = ?2 ORDER BY created_at DESC LIMIT ?3"
+    : "SELECT event_type, payload_json, created_at FROM interaction_events WHERE profile_id = ?1 ORDER BY created_at DESC LIMIT ?2";
+  const values = target ? [String(profileId || "").trim(), target, count] : [String(profileId || "").trim(), count];
+  const result = await db.prepare(statement).bind(...values).all();
+  return (Array.isArray(result?.results) ? result.results : []).map(row => {
+    let payload = {};
+    try {
+      const parsed = JSON.parse(row.payload_json || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payload = parsed;
+    } catch {}
+    return {
+      eventType: String(row.event_type || ""),
+      payload,
+      createdAt: row.created_at || null
+    };
+  });
+}
+
 export async function getUserProfile(db, platform, platformUserId) {
   const current = await ensureUserProfile(db, platform, platformUserId);
   return { id: current.id, ...current.profile };
