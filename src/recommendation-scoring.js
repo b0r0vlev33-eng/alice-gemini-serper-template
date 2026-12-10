@@ -23,6 +23,18 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = [], preferred
   return Math.round((popularityFit + freshness + (artistMatch ? 18 : 0) + genreBonus - collaborationPenalty) * 100) / 100;
 }
 
+export function isCinemaCandidateEligible(item, minimumRating = 5) {
+  const ratings = [item?.kpRating, item?.tmdbRating, item?.voteAverage, item?.rating]
+    .map(value => Number(value))
+    .filter(value => Number.isFinite(value) && value >= 1 && value <= 10);
+  if (!ratings.some(value => value >= minimumRating)) return false;
+  const genres = new Set((item?.genreIds || item?.genre_ids || []).map(Number));
+  if ([14, 16, 10751, 10762].some(id => genres.has(id))) return false;
+  const description = normalize([item?.title, item?.originalTitle, item?.overview, item?.description, item?.why].filter(Boolean).join(" "));
+  const supernatural = /\b(ghost|spirit|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|magical|curse|exorcism|possession|vampire|werewolf|zombie|occult)\b|призрак|дух(?:и|ов)?|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим|вампир|оборотн|зомби|оккульт/iu;
+  return !supernatural.test(description);
+}
+
 export function scoreCinemaCandidate(item, preferences = []) {
   // Accept both normalized names and raw TMDB/Kinopoisk fields.
   const rawRating = Number(item?.voteAverage ?? item?.kpRating ?? item?.tmdbRating ?? 0);
