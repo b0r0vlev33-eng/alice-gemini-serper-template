@@ -1088,7 +1088,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const candidates = [];
   const candidateProfileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
   const familiarArtists = new Set(candidateProfileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
-  const catalogArtists = await getMusicCatalogArtists(db, { limit: 180 }).catch(() => []);\n  const catalogArtistNames = catalogArtists.filter(item => item.sources?.includes("Altwall")).map(item => item.name);\n  const russianArtists = [
+  const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "7000$", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
     "Catharsis", "Оригами", "Jane Air", "Animal ДжаZ", "Порнофильмы",
