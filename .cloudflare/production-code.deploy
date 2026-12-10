@@ -1,11 +1,12 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability, shared profile, and Alice quota-safe rollout (validated source commit 066617838f8449c92db6adcf1c3437546d43b54f):
+Telegram stability, shared profile foundation, and quota-safe Alice diagnostics (validated source commit 07b6ecca3df632deb86fbbad38855f99377c2260):
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
 - Keep the grouped Telegram menu and inline actions; shared profile controls are available through /profile, /remember, /forget, and /link_alice.
 - Shared learning profiles connect Telegram and the existing Alice skill through a one-time hashed link code that expires after 10 minutes.
 - Telegram music and cinema feedback are recorded against the shared profile; Alice voice routes include cinema, news, Ozon search, marketplace comparison, saved coupons, shared preferences, and cross-channel linking.
-- Gemini quota handling preserves the primary 429/503 classification when the fallback request fails, so Alice returns a clear temporary-unavailability message instead of a generic error.
-- Deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas; smoke tests verify the webhook route without consuming model quota.
-- Automated suite: 210/210 passed (run 48490391510).
-- Isolated Cloudflare access check passed on the same implementation (run 48490376604); the production diagnostic previously confirmed Gemini HTTP 429 quota and Spotify HTTP 429 rate limiting.
-- No paid upgrade or credential rotation is requested. Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests.
+- Gemini fallback reserves response time and preserves quota/temporary-outage errors when the fallback transport fails.
+- Deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas.
+- Serper diagnostics now report sanitized provider error details (never API keys) so production Ozon/Kinopoisk HTTP 400 responses can be diagnosed.
+- Automated suite: 211/211 passed (run 48490989245).
+- Isolated provider checks: Ozon, Kinopoisk, cinema and marketplace comparison passed; Spotify rate limit was respected. YouTube song-of-day discovery returned no eligible candidate during the latest smoke check; the scheduled digest retains its chart-based fallback.
+- Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests. No paid upgrade or credential rotation.
