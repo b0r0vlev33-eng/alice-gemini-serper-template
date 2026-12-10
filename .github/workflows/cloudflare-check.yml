@@ -180,7 +180,7 @@ jobs:
           response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             -H "Content-Type: application/json" \
-            --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true}' \
+            --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true,"forceAlternativeSearch":true}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
             echo "$response" | jq '{readOnly, checks}'
           for provider in ozon kinopoisk; do
