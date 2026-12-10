@@ -1381,7 +1381,7 @@ async function handler(req, res, env = {}, executionContext = null) {
   const chatType = message?.chat?.type;
   if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
   const incomingText = String(message?.text || "").trim();
-  if (/^\\/selftest(?:@\\w+)?$/i.test(incomingText)) {
+  if (/^\/selftest(?:@\w+)?$/i.test(incomingText)) {
     if (!isTelegramOwner(env, chatId, telegramUserId)) {
       await sendTelegram(botToken, chatId, "Команда самопроверки доступна только владельцу бота.");
       return res.status(200).json({ ok: true, selfTest: "forbidden" });
