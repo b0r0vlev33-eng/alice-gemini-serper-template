@@ -118,7 +118,7 @@ export async function attachYoutubeCinemaContext(items, kind, env = {}, db) {
   const curatedKey = "cinema/youtube-curated/" + (kind === "series" ? "series" : "film") + ".json";
   try {
     const cached = await getJson(db, curatedKey, null).catch(() => null);
-    if (cached?.expiresAt > Date.now()) curated = parseYoutubeCuratedResults(cached.items || []);
+    if (cached?.expiresAt > Date.now() && Array.isArray(cached.items) && cached.items.length) curated = parseYoutubeCuratedResults(cached.items);
     else {
       const query = kind === "series"
         ? 'site:youtube.com/watch ("лучшие детективные сериалы" OR "best crime series") подборка'
@@ -126,13 +126,23 @@ export async function attachYoutubeCinemaContext(items, kind, env = {}, db) {
       const data = await serperSearch(query, env.SERPER_API_KEY);
       curated = parseYoutubeCuratedResults(data?.organic);
       if (!curated.length) {
-        const fallbackQuery = kind === "series"
-          ? 'site:youtube.com/watch "top 10 crime series" OR "10 лучших детективных сериалов"'
-          : 'site:youtube.com/watch "top 10 crime thriller movies" OR "10 лучших криминальных триллеров"';
-        const fallback = await serperSearch(fallbackQuery, env.SERPER_API_KEY);
-        curated = parseYoutubeCuratedResults(fallback?.organic);
+        const fallbackQueries = kind === "series"
+          ? [
+              'site:youtube.com/watch "top 10 crime series" OR "10 лучших детективных сериалов"',
+              'site:youtube.com/watch "лучшие детективные сериалы" подборка список'
+            ]
+          : [
+              'site:youtube.com/watch "лучшие психологические триллеры" OR "скандинавские детективы" лучшие фильмы',
+              'site:youtube.com/watch "криминальные боевики" "21 фильм" OR "лучшие криминальные фильмы"'
+            ];
+        for (const fallbackQuery of fallbackQueries) {
+          const fallback = await serperSearch(fallbackQuery, env.SERPER_API_KEY);
+          curated = parseYoutubeCuratedResults(fallback?.organic);
+          if (curated.length) break;
+        }
       }
-      await putJson(db, curatedKey, { expiresAt: Date.now() + LIST_CACHE_MS, items: curated }).catch(() => {});
+      const cacheTtl = curated.length ? LIST_CACHE_MS : 12 * 60 * 60 * 1000;
+      await putJson(db, curatedKey, { expiresAt: Date.now() + cacheTtl, items: curated }).catch(() => {});
     }
   } catch (error) {
     console.warn("YouTube curated list search unavailable:", error?.name || "Error");
