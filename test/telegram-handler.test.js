@@ -862,12 +862,12 @@ test("Film discovery rotates through themed lanes and accepts lower-vote underse
       requestedUrl = target;
       return Response.json({
         page: 1, total_pages: 500,
-        results: [{
-          id: 777, title: "Тихое расследование", original_title: "Quiet Investigation",
+        results: Array.from({ length: 5 }, (_, index) => ({
+          id: 777 + index, title: "Тихое расследование " + index, original_title: "Quiet Investigation " + index,
           release_date: "2021-01-01", vote_average: 6.7, vote_count: 60,
-          popularity: 12, genre_ids: [80, 53],
+          popularity: 12 + index, genre_ids: [80, 53],
           overview: "A detective reopens a cold case."
-        }]
+        }))
       });
     }
     if (target.includes("api.telegram.org")) return Response.json({ ok: true, result: { message_id: 1 } });
@@ -882,8 +882,12 @@ test("Film discovery rotates through themed lanes and accepts lower-vote underse
       tmdbQueueFilm: [], tmdbQueueSeries: [],
       tmdbNextPageFilm: 501, tmdbNextPageSeries: 1,
       tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500,
-      tmdbLaneCursorFilm: { core: { page: 501, totalPages: 500 }, underseen: { page: 1, totalPages: 500 } },
-      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 5, tmdbLaneIndexSeries: 0
+      tmdbLaneCursorFilm: {
+        core: { page: 501, totalPages: 500 }, popular: { page: 501, totalPages: 500 },
+        recent: { page: 501, totalPages: 500 }, crime: { page: 501, totalPages: 500 },
+        psychological: { page: 501, totalPages: 500 }, underseen: { page: 1, totalPages: 500 }
+      },
+      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 0, tmdbLaneIndexSeries: 0
     }));
     const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
       method: "POST",
@@ -945,8 +949,13 @@ test("Film discovery resolves thematic TMDB keyword IDs before querying serial-k
       recentIds: [], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {},
       tmdbQueueFilm: [], tmdbQueueSeries: [], tmdbNextPageFilm: 1, tmdbNextPageSeries: 1,
       tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500,
-      tmdbLaneCursorFilm: { core: { page: 1, totalPages: 500 }, serialKiller: { page: 1, totalPages: 500 } },
-      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 6, tmdbLaneIndexSeries: 0
+      tmdbLaneCursorFilm: {
+        core: { page: 501, totalPages: 500 }, popular: { page: 501, totalPages: 500 },
+        recent: { page: 501, totalPages: 500 }, crime: { page: 501, totalPages: 500 },
+        psychological: { page: 501, totalPages: 500 }, underseen: { page: 501, totalPages: 500 },
+        serialKiller: { page: 1, totalPages: 500 }
+      },
+      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 0, tmdbLaneIndexSeries: 0
     }));
     const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
       method: "POST",
