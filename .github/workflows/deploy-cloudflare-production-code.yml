@@ -144,7 +144,7 @@ jobs:
           response="$(curl --fail --silent --show-error --max-time 25 \
             -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \
             https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test)"
-          echo "$response" | jq '{checks: {telegram, gemini, spotify}}'
+          echo "$response" | jq '{checks: .checks}'
           echo "$response" | jq -e '.checks.telegram.status == "ok"'
           if ! echo "$response" | jq -e '.checks.gemini.status == "ok"' >/dev/null; then
             echo "::warning::Production Gemini primary diagnostic is not healthy; inspect checks.gemini."
