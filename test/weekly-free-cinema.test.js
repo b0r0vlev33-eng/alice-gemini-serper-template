@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, buildWeeklyCinemaDiscoverParams, getWeeklyFreeCinemaSnapshot, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
+import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, buildWeeklyCinemaDiscoverParams, getWeeklyFreeCinemaSnapshot, handleWeeklyFreeCinema, isInViewingHistory } from "../src/weekly-free-cinema.js";
 import worker from "../src/worker.js";
 
 test("free cinema availability includes only free and ad-supported providers", () => {
@@ -183,6 +183,48 @@ test("weekly cinema Telegram message stays within limit and keeps complete HTML 
 });
 
 
+test("weekly free cinema excludes titles already present in the imported viewing history", () => {
+  assert.equal(isInViewingHistory({
+    kind: "movie", title: "Криминальное чтиво", originalTitle: "Pulp Fiction", year: "1994"
+  }), true);
+  assert.equal(isInViewingHistory({
+    kind: "movie", title: "Pulp Fiction", originalTitle: "Криминальное чтиво", year: "1995"
+  }), false, "same title with a different year must not be excluded");
+  assert.equal(isInViewingHistory({
+    kind: "series", title: "Криминальное чтиво", originalTitle: "Pulp Fiction", year: "1994"
+  }), false, "film history must not exclude a series");
+});
+
+test("weekly free cinema snapshot filters watched titles before availability lookups", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    if (url.pathname === "/3/discover/movie" || url.pathname === "/3/discover/tv") {
+      const isMovie = url.pathname.endsWith("/movie");
+      return Response.json({ results: isMovie ? [
+        { id: 680, title: "Криминальное чтиво", original_title: "Pulp Fiction", release_date: "1994-01-01", vote_average: 8.4, vote_count: 10000, genre_ids: [80,53], overview: "Crime investigation." },
+        { id: 900001, title: "Новый детектив", original_title: "New Detective", release_date: "2025-01-01", vote_average: 6.4, vote_count: 500, genre_ids: [80,53], overview: "Crime investigation." }
+      ] : [] });
+    }
+    if (url.pathname.endsWith("/watch/providers")) {
+      return Response.json({ results: { DE: { free: [{ provider_id: 1, provider_name: "ARD Mediathek" }] } } });
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  try {
+    const snapshot = await getWeeklyFreeCinemaSnapshot("tmdb-test", [], false, { maxCandidates: 10, maxResults: 7 });
+    assert.equal(snapshot.candidatesDiscovered, 2);
+    assert.equal(snapshot.watchedExcludedCount, 1);
+    assert.equal(snapshot.candidatesChecked, 1);
+    assert.equal(snapshot.items[0].title, "Новый детектив");
+    assert.equal(calls.filter(path => path.endsWith("/watch/providers")).length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("weekly free cinema accepts ratings from 5.0 upward without an artificial 7.5 ceiling", () => {
   const film = buildWeeklyCinemaDiscoverParams("movie", "tmdb-test");
   const series = buildWeeklyCinemaDiscoverParams("tv", "tmdb-test");
@@ -191,5 +233,6 @@ test("weekly free cinema accepts ratings from 5.0 upward without an artificial 7
   assert.equal(film.get("vote_average.lte"), null);
   assert.equal(series.get("vote_average.lte"), null);
   assert.equal(film.get("vote_count.gte"), "150");
+  assert.equal(film.get("sort_by"), "popularity.desc");
   assert.equal(series.get("vote_count.gte"), "150");
 });

@@ -171,6 +171,8 @@ export default {
           ok: true,
           readOnly: true,
           telegramDelivery: false,
+          candidatesDiscovered: snapshot.candidatesDiscovered,
+          watchedExcludedCount: snapshot.watchedExcludedCount,
           candidatesChecked: snapshot.candidatesChecked,
           availableCount: snapshot.availableCount,
           freeTitles: snapshot.freeTitles,
