@@ -259,7 +259,7 @@ async function answerTelegramCallback(botToken, callbackQueryId, message) {
 }
 function isTelegramOwner(env, chatId, userId) {
   const configured = String(env.TELEGRAM_ADMIN_USER_ID || env.TELEGRAM_CHAT_ID || "").trim();
-  return /^-?\\d+$/.test(configured) &&
+  return /^-?\d+$/.test(configured) &&
     configured === String(chatId || "") &&
     configured === String(userId || "");
 }
@@ -337,13 +337,13 @@ async function runTelegramSelfTest(botToken, chatId, env) {
   const lines = checks.map(check =>
     (check.ok ? "✅ " : "❌ ") + "<b>" + escapeHtml(check.label) + "</b> — " + escapeHtml(check.detail) +
     (check.pending ? " · ожидают обновления: " + check.pending : "") +
-    (check.lastError ? "\\nПоследняя ошибка: " + escapeHtml(check.lastError) : "")
+    (check.lastError ? "\nПоследняя ошибка: " + escapeHtml(check.lastError) : "")
   );
   const message = {
-    text: "<b>Самопроверка " + escapeHtml(botName) + "</b>\\n" +
-      "Результат: <b>" + passed + " из " + checks.length + "</b> проверок пройдено.\\n\\n" +
-      lines.join("\\n") +
-      "\\n\\nНажми кнопку, чтобы отдельно проверить доставку нажатий inline-клавиатуры.",
+    text: "<b>Самопроверка " + escapeHtml(botName) + "</b>\n" +
+      "Результат: <b>" + passed + " из " + checks.length + "</b> проверок пройдено.\\n\n" +
+      lines.join("\n") +
+      "\n\\nНажми кнопку, чтобы отдельно проверить доставку нажатий inline-клавиатуры.",
     reply_markup: {
       inline_keyboard: [[{ text: "Проверить кнопку", callback_data: "st:ping" }]]
     }
