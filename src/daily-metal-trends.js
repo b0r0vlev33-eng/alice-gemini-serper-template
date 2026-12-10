@@ -93,7 +93,7 @@ async function getYandexArtistGenres(artistId) {
     return Array.isArray(artist.genres) ? artist.genres : [];
   } catch { return []; }
 }
-async function fetchYandexChart(region) {
+export async function fetchYandexChart(region) {
   const urls = [
     "https://api.music.yandex.net/landing3/chart/" + region,
     "https://api.music.yandex.net/landing3/chart"
@@ -140,7 +140,7 @@ async function fetchYandexChart(region) {
     chartRegion: region
   }));
 }
-async function fetchYouTubeChart(country = "", extraArtists = []) {
+export async function fetchYouTubeChart(country = "", extraArtists = []) {
   const pageCountry = country ? "/" + country.toLowerCase() : "/global";
   const pageUrl = "https://charts.youtube.com/charts/TopSongs" + pageCountry + "/weekly";
   const chartId = "weekly:0:0" + (country ? ":" + country.toUpperCase() : "");
@@ -329,6 +329,49 @@ export async function searchYouTubeSongCandidates(apiKey) {
   }
   return [...unique.values()].sort((a, b) => b.relevanceScore - a.relevanceScore);
 }
+
+function withYoutubeSearchFallback(track) {
+  const url = String(track?.url || "");
+  if (/youtube\.com|youtu\.be/i.test(url)) return track;
+  const query = [Array.isArray(track?.artists) ? track.artists.map(artist => artist.name).join(" ") : "", track?.title || ""]
+    .filter(Boolean).join(" ").trim();
+  return query ? { ...track, chartSourceUrl: url, url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(query) } : track;
+}
+
+export async function getSongOfDayCandidates(apiKey) {
+  const serperCandidates = await searchYouTubeSongCandidates(apiKey).catch(() => []);
+  if (serperCandidates.length) {
+    return {
+      candidates: serperCandidates,
+      serperCandidateCount: serperCandidates.length,
+      fallbackUsed: false,
+      fallbackSource: "Serper · YouTube official videos"
+    };
+  }
+
+  const [yandexRussia, yandexWorld] = await Promise.all([
+    fetchYandexChart("russia"),
+    fetchYandexChart("world")
+  ]);
+  const extraArtists = [...new Set([...yandexRussia, ...yandexWorld]
+    .flatMap(track => (track.artists || []).map(artist => artist.name))
+    .filter(Boolean))].slice(0, 60);
+  const [youtubeRussia, youtubeGlobal, deezer] = await Promise.all([
+    fetchYouTubeChart("RU", extraArtists),
+    fetchYouTubeChart("", extraArtists),
+    fetchDeezerMetalChart()
+  ]);
+  const candidates = [...youtubeRussia, ...youtubeGlobal, ...yandexRussia, ...yandexWorld, ...deezer]
+    .map(withYoutubeSearchFallback)
+    .filter(track => track?.title && track?.artists?.length);
+  return {
+    candidates,
+    serperCandidateCount: 0,
+    fallbackUsed: true,
+    fallbackSource: "YouTube Music, Яндекс Музыка и Deezer charts"
+  };
+}
+
 
 export async function loadPersonalMusicExclusions(chatId, db) {
   if (!db) return new Set();
