@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterPreviouslyOfferedTracks, selectDailyTrendTracks } from "../src/daily-metal-trends.js";
+import { filterPreviouslyOfferedTracks, selectDailyTrendTracks, parseYouTubeSongResults, chooseSongOfDay, buildDailyTrendDigest } from "../src/daily-metal-trends.js";
 
 const track = (title, artist = "Gojira") => ({
   kind: "track",
@@ -69,4 +69,56 @@ test("daily music radar excludes recent repeats before filling the digest", () =
   const offered = [{ key: "stranded|gojira", offeredAt: "2026-12-01T04:00:00.000Z" }];
   const result = filterPreviouslyOfferedTracks([track("Stranded"), track("Silvera")], offered, now);
   assert.deepEqual(result.map(item => item.title), ["Silvera"]);
+});
+
+
+test("YouTube music discovery keeps official standalone tracks and parses artist/title", () => {
+  const result = parseYouTubeSongResults([
+    { title: "Spiritbox - Soft Spine (Official Music Video)", link: "https://www.youtube.com/watch?v=abc123", snippet: "New single 2026 metalcore" },
+    { title: "Gojira - Stranded reaction and review", link: "https://www.youtube.com/watch?v=review1", snippet: "Reaction" },
+    { title: "Full album 2026 (Official Audio)", link: "https://www.youtube.com/watch?v=album1", snippet: "Full album" },
+    { title: "New metalcore music", link: "https://example.com/watch?v=bad", snippet: "Official video" }
+  ]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].title, "Soft Spine");
+  assert.equal(result[0].artists[0].name, "Spiritbox");
+  assert.equal(result[0].url, "https://www.youtube.com/watch?v=abc123");
+  assert.equal(result[0].officialLabel, "Official Music Video");
+});
+
+test("song of the day excludes listened, saved, recently offered and already listed tracks", () => {
+  const candidates = [
+    { ...track("Already Heard"), relevanceScore: 10 },
+    { ...track("Recently Offered"), relevanceScore: 9 },
+    { ...track("In The Digest"), relevanceScore: 8 },
+    { ...track("Fresh Pick"), relevanceScore: 7 }
+  ];
+  const excluded = new Set(["already heard|gojira"]);
+  const offered = [{ key: "recently offered|gojira", offeredAt: "2026-12-09T04:00:00.000Z" }];
+  const picked = chooseSongOfDay(
+    candidates, excluded, offered, [track("In The Digest")],
+    Date.parse("2026-12-10T07:00:00+03:00")
+  );
+  assert.equal(picked.title, "Fresh Pick");
+});
+
+test("song of the day prefers the strongest official YouTube candidate", () => {
+  const picked = chooseSongOfDay([
+    { ...track("Lower Score"), relevanceScore: 3 },
+    { ...track("Best Match"), relevanceScore: 7 }
+  ]);
+  assert.equal(picked.title, "Best Match");
+});
+
+test("morning digest renders a separate song of the day with its reason and YouTube link", () => {
+  const song = {
+    ...track("New Track", "New Band"),
+    url: "https://www.youtube.com/watch?v=abc123",
+    recommendationReason: "Подходит по жанру и не найден в доступной истории."
+  };
+  const message = buildDailyTrendDigest([], "2026-12-09", "Утренний срез.", song);
+  assert.match(message, /ПЕСНЯ ДНЯ/);
+  assert.match(message, /New Band — New Track/);
+  assert.match(message, /Подходит по жанру/);
+  assert.match(message, /youtube\\.com\\/watch\\?v=abc123/);
 });
