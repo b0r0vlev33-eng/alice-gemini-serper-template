@@ -57,6 +57,11 @@ test("YouTube curated lists accept public video and playlist links only", () => 
       link: "https://www.youtube.com/playlist?list=PL123456789"
     },
     {
+      title: "Suspect HD 2013 (Thriller). Best Film",
+      snippet: "Best Crime Thriller Movies.",
+      link: "https://www.youtube.com/watch?v=zyxwvutsrqp"
+    },
+    {
       title: "Best films list",
       snippet: "A list.",
       link: "https://example.com/list"
