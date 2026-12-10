@@ -177,3 +177,10 @@ Alice voice feedback hardening (PR #92, squash merge 7bfd16110399881cb140eb316ba
 - Webhook-level tests use synthetic Yandex Dialogs requests; no physical Station is required.
 - Validation: 279/279 tests passed (run 48553204055).
 - Deploy this verified code-only voice interaction correction; preserve D1 data, secrets, Telegram webhook, and Cron Triggers.
+
+Alice voice feedback hardening (PR #92, squash merge 7bfd16110399881cb140eb316ba4f7dd6f025771):
+- Ambiguous spoken feedback such as "Мне нравится эта песня" now asks for an explicit track number instead of silently rating recommendation #1.
+- Regression tests confirm clarification does not write feedback until the user specifies a track, numbered feedback updates the shared Telegram/Alice profile, and unlinked users are told to link before ratings are shared.
+- Added safe no-provider response coverage for voice music discovery when Spotify/Yandex are unavailable; no station playback is required for webhook validation.
+- Validation: 279/279 automated tests passed (run 48553303541).
+- Deploy this verified Alice voice handler correction to production; preserve production D1 data, secrets, the existing Telegram webhook, and Cron Triggers.
