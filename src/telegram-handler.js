@@ -101,19 +101,30 @@ function section(title, items, limit = MAX_ITEMS) {
   return "<b>" + title + "</b>\n" + renderItems(items, limit);
 }
 async function sendTelegramDetailed(botToken, chatId, message) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
-  try {
-    const payload = typeof message === "string" ? { text: message } : message;
-    const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: TELEGRAM_REPLY_KEYBOARD, ...payload }),
-      signal: controller.signal
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data?.ok !== true) { console.error("Telegram reply failed:", data?.description || response.status); return null; }
-    return data.result || null;
-  } finally { clearTimeout(timer); }
+  const payload = typeof message === "string" ? { text: message } : message;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+    try {
+      const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: TELEGRAM_REPLY_KEYBOARD, ...payload }),
+        signal: controller.signal
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data?.ok !== true) {
+        console.error("Telegram reply failed:", data?.description || response.status);
+        return null;
+      }
+      return data.result || null;
+    } catch (error) {
+      console.error("Telegram reply transport failed:", error?.name || "Error");
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
 }
 async function sendTelegram(botToken, chatId, message) {
   return Boolean(await sendTelegramDetailed(botToken, chatId, message));
@@ -986,6 +997,23 @@ export async function handleTelegramWebhook(request, env) {
   };
   const res = createResponseAdapter();
   const runtimeEnv = { ...env, PUBLIC_BASE_URL: new URL(request.url).origin };
-  await handler(req, res, runtimeEnv);
+  try {
+    await handler(req, res, runtimeEnv);
+  } catch (error) {
+    // Never let an unexpected handler exception turn a Telegram update into
+    // a webhook 500. Telegram retries 5xx responses and can build an update backlog.
+    console.error("Telegram webhook unhandled failure:", error?.name || "Error",
+      String(error?.message || "").slice(0, 160));
+    const chatId = body?.message?.chat?.id;
+    if (runtimeEnv.TELEGRAM_BOT_TOKEN && chatId) {
+      try {
+        await sendTelegram(runtimeEnv.TELEGRAM_BOT_TOKEN, chatId,
+          "Временно не удалось обработать запрос. Попробуй ещё раз.");
+      } catch (sendError) {
+        console.error("Telegram fallback reply failed:", sendError?.name || "Error");
+      }
+    }
+    return Response.json({ ok: true, handled: false });
+  }
   return res.toResponse();
 }
