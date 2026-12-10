@@ -231,7 +231,7 @@ test("free search alternative diagnostics run both DuckDuckGo and Mojeek from th
     assert.equal(providers.duckduckgo.kinopoiskCardFound, true);
     assert.equal(providers.mojeek.ozonProductResults, 1);
     assert.equal(providers.mojeek.kinopoiskCardFound, true);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 8);
   } finally {
     globalThis.fetch = originalFetch;
   }
