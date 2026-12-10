@@ -68,3 +68,12 @@ Reserve catalog completeness correction (PR #23, squash merge 8dd0af7d7d2573b0af
 - Make fallback source messaging exact: identify Deezer when Yandex returns no valid results.
 - Validation: 231/231 automated tests passed (run 48512993162).
 - Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
+
+
+Music metadata and reserve-search correction (PR #24, squash merge 33307fab7fd357d4be4532ed27c941a5cc4f9af1):
+- Remove the four-distinct-artist cap that left later recommendation cards without genre metadata; enrich all selected artists with bounded concurrency.
+- Add source-attributed fallback classifications for The Ghost Inside: metalcore (Apple Music) and melodic hardcore (Epitaph Records).
+- If the first reserve search still returns fewer than ten eligible tracks, search another wave of adjacent artists in Yandex Music and Deezer.
+- Preserve all exclusion, feedback, language, and artist-diversity rules; do not weaken quality filters to force a count.
+- Validation: GitHub Actions run 48513867996 passed the complete test suite, including seven-artist enrichment and The Ghost Inside fallback regression tests.
+- Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
