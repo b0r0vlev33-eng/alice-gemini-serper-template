@@ -135,9 +135,18 @@ export async function removeUserPreferences(db, platform, platformUserId, catego
     : [];
   const removed = current.profile.preferences.length - preferences.length;
   const profile = await saveUserProfile(db, current.id, { preferences });
-  if (removed) await recordProfileEvent(db, platform, platformUserId, "preferences_removed", {
-    category: target || "all", removed
-  }).catch(error => console.warn("Preference removal event could not be recorded:", error?.name || "Error"));
+  if (removed) {
+    if (target) {
+      await db.prepare("DELETE FROM interaction_events WHERE profile_id = ?1 AND json_extract(payload_json, '$.category') = ?2")
+        .bind(current.id, target).run();
+    } else {
+      await db.prepare("DELETE FROM interaction_events WHERE profile_id = ?1 AND json_extract(payload_json, '$.category') IS NOT NULL")
+        .bind(current.id).run();
+    }
+    await recordProfileEvent(db, platform, platformUserId, "preferences_removed", {
+      category: target || "all", removed
+    }).catch(error => console.warn("Preference removal event could not be recorded:", error?.name || "Error"));
+  }
   return { profileId: current.id, removed, profile };
 }
 
