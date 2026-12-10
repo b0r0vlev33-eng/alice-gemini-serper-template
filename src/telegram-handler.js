@@ -688,6 +688,12 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     ? "\n\nДанные каталога: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB."
     : "";
   if (messages.length && attribution) messages[messages.length - 1].text += attribution;
+  if (messages.length) {
+    const moreLabel = kind === "series" ? "Ещё сериалы" : kind === "film" ? "Ещё фильмы" : "Ещё фильмы";
+    const moreKind = kind === "series" ? "s" : "f";
+    const keyboard = messages[messages.length - 1].reply_markup.inline_keyboard;
+    keyboard.push([{ text: moreLabel, callback_data: "cf:m:" + moreKind }]);
+  }
   return {
     messages,
     afterSend: () => saveRecommendationState(chatId, {
@@ -891,11 +897,27 @@ async function handler(req, res, env = {}) {
     const newsMatch = callbackData.match(/^rn:(\d{1,2})$/);
     const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9_-]+)$/);
     const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch)) {
+    const moreCinemaMatch = callbackData.match(/^cf:m:(f|s)$/);
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
     try {
+      if (moreCinemaMatch) {
+        await answerTelegramCallback(botToken, callback.id, "Ищу следующую подборку…");
+        const next = await renderRecommendations(moreCinemaMatch[1] === "f" ? "film" : "series", callbackChatId, env.DB, env);
+        let sent = Array.isArray(next?.messages) && next.messages.length > 0;
+        if (sent) {
+          for (const payload of next.messages) {
+            if (!await sendTelegram(botToken, callbackChatId, payload)) { sent = false; break; }
+          }
+        } else {
+          sent = await sendTelegram(botToken, callbackChatId, typeof next === "string" ? next : next.text);
+        }
+        if (sent && typeof next?.afterSend === "function") await next.afterSend();
+        if (!sent) await sendTelegram(botToken, callbackChatId, "Не удалось отправить следующую подборку. Нажми «Ещё фильмы» ещё раз.");
+        return res.status(200).json({ ok: sent, moreCinema: true });
+      }
       const result = cinemaMatch
         ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB)
         : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB);
