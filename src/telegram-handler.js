@@ -146,7 +146,15 @@ const MAJOR_NATIONAL_PATTERN = /президент|правительств|го
 const OTHER_REGION_PATTERN = /ураль|екатеринбург|краснояр|москв|петербург|волгоград|кубан|сибир|примор|нижегород|казан|новосибир|челябин|омск|перм|самар|воронеж/iu;
 
 function isRostovRegionNews(item) {
-  return ROSTOV_REGION_PATTERN.test(String(item.title || "") + " " + String(item.snippet || ""));
+  const title = String(item.title || "");
+  const snippet = String(item.snippet || "");
+  // A passing mention (for example, an actor's birthplace) must not turn a
+  // national story into local news. A place in the headline is strong evidence;
+  // a place mentioned only in the snippet needs a local event/current-affairs cue.
+  if (ROSTOV_REGION_PATTERN.test(title)) return true;
+  const hasLocalPlace = ROSTOV_REGION_PATTERN.test(snippet);
+  const hasLocalEventContext = /(?:открыл|закрыл|постро|ремонт|убрал|перекрыл|отключ|авари|дтп|пожар|взрыв|затоп|подтоп|снег|дожд|погода|транспорт|дорог|школ|больниц|коммунал|жител|власт|администрац|губернатор|мэр|прокуратур|следств|задерж|эваку|провел|объявил|запустил|строитель|благоустрой|набережн|площад|район|региональн|областн)/iu.test(snippet);
+  return hasLocalPlace && hasLocalEventContext;
 }
 function rostovNewsScore(item) {
   const title = String(item.title || "");
