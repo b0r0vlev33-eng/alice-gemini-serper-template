@@ -114,3 +114,31 @@ test("music selector prioritizes distinct artists and only relaxes to two tracks
   });
   assert.equal(picks.length, 5);
 });
+
+test("an explicitly liked familiar artist is eligible in new discovery mode", () => {
+  const track = { id: "liked-artist-new-track", name: "A New Song", artists: [{ name: "Ice Nine Kills" }] };
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [track],
+    picks,
+    mode: "new",
+    familiarArtists: new Set(["ice nine kills"]),
+    likedArtists: new Set(["ice nine kills"]),
+    limit: 4
+  });
+  assert.deepEqual(picks.map(item => item.id), ["liked-artist-new-track"]);
+});
+
+test("familiar artists without an explicit like remain excluded from new discovery", () => {
+  const track = { id: "familiar-artist-track", name: "Known Song", artists: [{ name: "Known Artist" }] };
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [track],
+    picks,
+    mode: "new",
+    familiarArtists: new Set(["known artist"]),
+    likedArtists: new Set(),
+    limit: 4
+  });
+  assert.equal(picks.length, 0);
+});
