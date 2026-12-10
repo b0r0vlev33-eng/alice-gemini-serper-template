@@ -223,7 +223,7 @@ test("Alice voice routing distinguishes cinema, news and shopping intents", () =
   assert.deepEqual(cinemaFeedbackIntent("Второй не интересно"), { index: 1, vote: "disliked" });
   assert.deepEqual(musicFeedbackIntent("Первый нравится"), { index: 0, vote: "like" });
   assert.deepEqual(musicFeedbackIntent("Второй не понравился"), { index: 1, vote: "dislike" });
-  assert.deepEqual(musicFeedbackIntent("Мне нравится эта песня"), { index: 0, vote: "like" });
+  assert.deepEqual(musicFeedbackIntent("Мне нравится эта песня"), { needsIndex: true, vote: "like" });
   assert.equal(musicFeedbackIntent("Люблю Gojira"), null);
   assert.equal(aliceNewsCategory("Что нового в музыке?"), "music_trends");
   assert.equal(aliceNewsCategory("Новости кино"), "cinema");
@@ -384,4 +384,77 @@ test("Alice links to Telegram's shared profile and remembers voice preferences",
   assert.match(summary, /мрачные детективы без мистики/);
   const aliceIdentity = db.identities.get("alice:skill-123:alice-user-99");
   assert.equal(aliceIdentity.profile_id, db.identities.get("telegram:456").profile_id);
+});
+
+
+test("Alice asks for a track number when spoken music feedback is ambiguous", async () => {
+  const db = createProfileDb();
+  const telegramLink = await createProfileLinkCode(db, "telegram", "457");
+  const session = {
+    user: { user_id: "alice-music-ambiguous" },
+    application: { application_id: "skill-music" }
+  };
+  const ask = async (command, userState = {}) => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command }, session, state: { session: { history: [] }, user: userState } })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await ask("Привяжи Telegram, код " + telegramLink.code);
+  const state = {
+    last_recommendation_type: "music",
+    last_music_recommendations: [
+      { id: "track-1", title: "Track One", primaryArtist: "Gojira" },
+      { id: "track-2", title: "Track Two", primaryArtist: "Meshuggah" }
+    ]
+  };
+  const ambiguous = await ask("Мне нравится эта песня", state);
+  assert.match(ambiguous.response.text, /Уточни номер трека/);
+  assert.equal(db.events.filter(event => event.event_type === "music_feedback").length, 0);
+  const explicit = await ask("Второй нравится", state);
+  assert.match(explicit.response.text, /Учту/);
+  assert.ok(db.events.some(event => event.platform === "alice" && event.event_type === "music_feedback"));
+});
+
+test("Alice does not claim voice music ratings are shared before Telegram linking", async () => {
+  const db = createProfileDb();
+  const session = {
+    user: { user_id: "alice-music-unlinked" },
+    application: { application_id: "skill-music" }
+  };
+  const response = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      request: { command: "Первый нравится" },
+      session,
+      state: { session: { history: [] }, user: {
+        last_recommendation_type: "music",
+        last_music_recommendations: [{ id: "track-1", title: "Track One", primaryArtist: "Gojira" }]
+      } }
+    })
+  }), { DB: db });
+  const data = await response.json();
+  assert.match(data.response.text, /сначала свяжи навык с Telegram/);
+  assert.equal(db.events.filter(event => event.event_type === "music_feedback").length, 0);
+});
+
+test("Alice music voice route gives a safe provider-status answer without station playback", async () => {
+  const db = createProfileDb();
+  const session = {
+    user: { user_id: "alice-music-offline" },
+    application: { application_id: "skill-music" }
+  };
+  const response = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request: { command: "Посоветуй музыку" }, session })
+  }), { DB: db });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.match(data.response.text, /Spotify сейчас не подключён|история Spotify и Яндекс Музыки сейчас недоступна/i);
+  assert.equal(data.response.end_session, false);
 });
