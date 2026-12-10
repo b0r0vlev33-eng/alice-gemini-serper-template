@@ -5,7 +5,7 @@ import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
-import { handleDailyMetalTrends } from "./daily-metal-trends.js";
+import { handleDailyMetalTrends, searchYouTubeSongCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
@@ -46,6 +46,35 @@ export default {
 
     if (url.pathname === "/api/weekly-free-cinema") {
       return handleWeeklyFreeCinema(request, env);
+    }
+
+    if (url.pathname === "/api/music/song-of-day-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.SERPER_API_KEY) return Response.json({ ok: false, testOnly: true, error: "SERPER_API_KEY is not configured" }, { status: 503 });
+      try {
+        const candidates = await searchYouTubeSongCandidates(env.SERPER_API_KEY);
+        const song = chooseSongOfDay(candidates);
+        return Response.json({
+          ok: Boolean(song),
+          testOnly: true,
+          telegramDelivery: false,
+          candidateCount: candidates.length,
+          songOfDay: song ? {
+            title: song.title,
+            artist: song.artists.map(artist => artist.name).join(", "),
+            url: song.url,
+            source: song.source,
+            officialLabel: song.officialLabel
+          } : null
+        }, { status: song ? 200 : 502 });
+      } catch (error) {
+        console.error("YouTube song-of-day smoke test failed:", error?.name || "Error");
+        return Response.json({ ok: false, testOnly: true, error: "YouTube song discovery failed" }, { status: 502 });
+      }
     }
 
     if (url.pathname === "/api/cinema/recommendation-test") {
