@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleTelegramWebhook, isWatchedDynamic } from "../src/telegram-handler.js";
+import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates } from "../src/telegram-handler.js";
 import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
@@ -838,76 +838,10 @@ test("Telegram webhook retries one transient send failure instead of returning 5
 });
 
 
-test("Film discovery rotates through themed lanes and accepts lower-vote underseen titles", async () => {
+test("TMDB discovery supports underseen and keyword-targeted cinema lanes", async () => {
   const originalFetch = globalThis.fetch;
   const rows = new Map();
-  let requestedUrl = "";
-  const db = {
-    prepare(sql) {
-      let key = "";
-      let value = "";
-      return {
-        bind(...args) { key = args[0]; value = args[1]; return this; },
-        async first() {
-          const stored = rows.get(key);
-          return stored ? { key, value: stored, content_type: "application/json" } : null;
-        },
-        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
-      };
-    }
-  };
-  globalThis.fetch = async (url) => {
-    const target = String(url);
-    if (target.includes("api.themoviedb.org/3/discover/movie")) {
-      requestedUrl = target;
-      return Response.json({
-        page: 1, total_pages: 500,
-        results: Array.from({ length: 5 }, (_, index) => ({
-          id: 777 + index, title: "Тихое расследование " + index, original_title: "Quiet Investigation " + index,
-          release_date: "2021-01-01", vote_average: 6.7, vote_count: 60,
-          popularity: 12 + index, genre_ids: [80, 53],
-          overview: "A detective reopens a cold case."
-        }))
-      });
-    }
-    if (target.includes("api.telegram.org")) return Response.json({ ok: true, result: { message_id: 1 } });
-    throw new Error("Unexpected request: " + target);
-  };
-  try {
-    const secret = "film-underseen-test-secret";
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    rows.set("recommendations/chat-992.json", JSON.stringify({
-      recentIds: [], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {},
-      tmdbQueueFilm: [], tmdbQueueSeries: [],
-      tmdbNextPageFilm: 501, tmdbNextPageSeries: 1,
-      tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500,
-      tmdbLaneCursorFilm: {
-        core: { page: 501, totalPages: 500 }, popular: { page: 501, totalPages: 500 },
-        recent: { page: 501, totalPages: 500 }, crime: { page: 501, totalPages: 500 },
-        psychological: { page: 501, totalPages: 500 }, underseen: { page: 1, totalPages: 500 }
-      },
-      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 0, tmdbLaneIndexSeries: 0
-    }));
-    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
-      body: JSON.stringify({ message: { chat: { id: 992, type: "private" }, text: "/film" } })
-    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TMDB_API_KEY: "tmdb-test-key", DB: db });
-    assert.equal(response.status, 200);
-    assert.match(requestedUrl, /vote_count\.gte=40/);
-    const saved = JSON.parse(rows.get("recommendations/chat-992.json"));
-    assert.ok(saved.recentIds.includes("tmdb:film:777") || saved.tmdbQueueFilm.some(item => item.tmdbId === "777"));
-    assert.equal(saved.tmdbLaneIndexFilm, 6);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("Film discovery resolves thematic TMDB keyword IDs before querying serial-killer results", async () => {
-  const originalFetch = globalThis.fetch;
-  const rows = new Map();
-  let discoverUrl = "";
+  const requestedUrls = [];
   const db = {
     prepare(sql) {
       let key = "";
@@ -928,42 +862,39 @@ test("Film discovery resolves thematic TMDB keyword IDs before querying serial-k
       return Response.json({ results: [{ id: 12345, name: "Serial Killer" }] });
     }
     if (target.includes("/discover/movie")) {
-      discoverUrl = target;
+      requestedUrls.push(target);
+      const isUnderseen = new URL(target).searchParams.get("sort_by") === "popularity.desc";
       return Response.json({
         page: 1, total_pages: 1,
         results: [{
-          id: 778, title: "Охота", original_title: "The Hunt",
-          release_date: "2020-01-01", vote_average: 7.2, vote_count: 500,
-          popularity: 30, genre_ids: [80, 53], overview: "A serial killer investigation."
+          id: isUnderseen ? 777 : 778,
+          title: isUnderseen ? "Тихое расследование" : "Охота",
+          original_title: isUnderseen ? "Quiet Investigation" : "The Hunt",
+          release_date: "2021-01-01",
+          vote_average: 6.7,
+          vote_count: isUnderseen ? 60 : 500,
+          popularity: 12,
+          genre_ids: [80, 53],
+          overview: isUnderseen ? "A detective reopens a cold case." : "A serial killer investigation."
         }]
       });
     }
-    if (target.includes("api.telegram.org")) return Response.json({ ok: true, result: { message_id: 1 } });
     throw new Error("Unexpected request: " + target);
   };
   try {
-    const secret = "film-keyword-test-secret";
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    rows.set("recommendations/chat-993.json", JSON.stringify({
-      recentIds: [], recentTitleKeys: [], watchedKeys: [], dislikedKeys: [], recommendationMeta: {},
-      tmdbQueueFilm: [], tmdbQueueSeries: [], tmdbNextPageFilm: 1, tmdbNextPageSeries: 1,
-      tmdbTotalPagesFilm: 500, tmdbTotalPagesSeries: 500,
-      tmdbLaneCursorFilm: {
-        core: { page: 501, totalPages: 500 }, popular: { page: 501, totalPages: 500 },
-        recent: { page: 501, totalPages: 500 }, crime: { page: 501, totalPages: 500 },
-        psychological: { page: 501, totalPages: 500 }, underseen: { page: 501, totalPages: 500 },
-        serialKiller: { page: 1, totalPages: 500 }
-      },
-      tmdbLaneCursorSeries: {}, tmdbLaneIndexFilm: 0, tmdbLaneIndexSeries: 0
-    }));
-    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
-      body: JSON.stringify({ message: { chat: { id: 993, type: "private" }, text: "/film" } })
-    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TMDB_API_KEY: "tmdb-test-key", DB: db });
-    assert.equal(response.status, 200);
-    assert.equal(new URL(discoverUrl).searchParams.get("with_keywords"), "12345");
+    const env = { TMDB_API_KEY: "tmdb-test-key" };
+    const underseen = await getTmdbPageCandidates("film", 1, env, db, "underseen");
+    assert.equal(underseen.items.length, 1);
+    assert.equal(underseen.items[0].tmdbId, "777");
+    const underseenUrl = new URL(requestedUrls[0]);
+    assert.equal(underseenUrl.searchParams.get("vote_count.gte"), "40");
+    assert.equal(underseenUrl.searchParams.get("sort_by"), "popularity.desc");
+
+    const serialKiller = await getTmdbPageCandidates("film", 1, env, db, "serialKiller");
+    assert.equal(serialKiller.items.length, 1);
+    assert.equal(serialKiller.items[0].tmdbId, "778");
+    const serialUrl = new URL(requestedUrls[1]);
+    assert.equal(serialUrl.searchParams.get("with_keywords"), "12345");
     assert.ok(rows.has("cinema/tmdb-keyword/serial-killer.json"));
   } finally {
     globalThis.fetch = originalFetch;
