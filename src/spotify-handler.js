@@ -1007,6 +1007,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   } catch (error) {
     console.warn("Yandex Music catalog unavailable:", error?.name || "Error");
   }
+  if (spotifyRateLimitedUntil > Date.now()) {
+    await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
+  }
   let deezerFallback = [];
   if (spotifyRateLimited) {
     // Prefer exact searches for adjacent artists derived from the user's own
