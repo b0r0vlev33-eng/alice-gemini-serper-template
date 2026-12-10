@@ -347,7 +347,7 @@ export default {
       const suffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const makeProfileId = kind => "migration-feedback-" + kind + "-" + suffix;
       const keyFor = track => {
-        const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+        const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
         const title = normalize(track?.title);
         const artist = normalize(track?.primaryArtist);
         return title && artist ? title + "|" + artist : "";
@@ -359,7 +359,7 @@ export default {
           USER_PROFILE_ID: profile.id,
           USER_PROFILE_PREFERENCES: profile.profile.preferences || []
         };
-        const result = await handleSpotifyCommand("персональные рекомендации", platformUserId, profileEnv);
+        const result = await handleSpotifyCommand("персональные рекомендации", profile.id, profileEnv);
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
         if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
@@ -372,7 +372,7 @@ export default {
           return Response.json({ ok: false, stage: "like_baseline", status: likeBefore.summary.status, trackCount: likeBefore.summary.trackCount }, { status: 502 });
         }
         const likedTrack = likeBefore.tracks[0];
-        const liked = await recordMusicFeedback(likeUser, likedTrack.id, "like", env.DB, likeUser, "telegram");
+        const liked = await recordMusicFeedback(likeBefore.profile.id, likedTrack.id, "like", env.DB, likeUser, "telegram");
         const likeProfile = await ensureUserProfile(env.DB, "telegram", likeUser);
         const likePreferenceSaved = likeProfile.profile.preferences.some(item =>
           item.category === "music" && item.sentiment === "like" &&
@@ -386,11 +386,11 @@ export default {
           return Response.json({ ok: false, stage: "dislike_baseline", status: dislikeBefore.summary.status, trackCount: dislikeBefore.summary.trackCount }, { status: 502 });
         }
         const dislikedTrack = dislikeBefore.tracks[0];
-        const disliked = await recordMusicFeedback(dislikeUser, dislikedTrack.id, "dislike", env.DB, dislikeUser, "telegram");
+        const disliked = await recordMusicFeedback(dislikeBefore.profile.id, dislikedTrack.id, "dislike", env.DB, dislikeUser, "telegram");
         // Remove only the normal "recently recommended" exclusion in this isolated
         // test profile. The next request must still exclude the track because of
         // its explicit dislike, proving that feedback itself affects selection.
-        const stateKey = "music-recommendations/chat-" + dislikeUser + ".json";
+        const stateKey = "music-recommendations/chat-" + dislikeBefore.profile.id + ".json";
         const state = await getJson(env.DB, stateKey, {});
         const dislikedKey = keyFor(dislikedTrack);
         await putJson(env.DB, stateKey, {
