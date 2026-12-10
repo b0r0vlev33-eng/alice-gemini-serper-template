@@ -49,6 +49,34 @@ test("Alice retries Gemini with the free fallback model when the primary model i
   }
 });
 
+test("Alice retries Gemini with the free fallback model when the primary model rejects the request", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedModels = [];
+  globalThis.fetch = async url => {
+    requestedModels.push(String(url));
+    if (requestedModels.length === 1) {
+      return Response.json({ error: { code: 400, message: "unsupported primary request" } }, { status: 400 });
+    }
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "Ответ от резервной модели." }] } }]
+    });
+  };
+  try {
+    const response = await handleAliceRequest(new Request("https://example.com/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command: "Привет" }, state: { session: { history: [] }, user: {} } })
+    }), { GEMINI_API_KEY: "test-key" });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.response.text, "Ответ от резервной модели.");
+    assert.equal(requestedModels.length, 2);
+    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Alice webhook exposes a lightweight GET readiness response", async () => {
   const response = await handleAliceRequest(new Request("https://example.com/api", { method: "GET" }), {});
   assert.equal(response.status, 200);
