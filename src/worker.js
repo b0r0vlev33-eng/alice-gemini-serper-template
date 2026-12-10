@@ -177,10 +177,12 @@ export default {
 
     if (url.pathname === "/api/telegram-menu") {
       if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
-      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+      if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" }, { status: 503 });
+      // The bot token itself is the existing production credential available to the deploy workflow.
+      // This endpoint only updates Bot API command metadata and never calls setWebhook.
+      if (request.headers.get("authorization") !== "Bearer " + env.TELEGRAM_BOT_TOKEN) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
-      if (!env.TELEGRAM_BOT_TOKEN) return Response.json({ ok: false, error: "TELEGRAM_BOT_TOKEN is not configured" }, { status: 503 });
       try {
         const result = await registerTelegramMenu(env.TELEGRAM_BOT_TOKEN);
         return Response.json({ ok: true, ...result });
