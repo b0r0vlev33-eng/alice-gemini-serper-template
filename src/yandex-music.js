@@ -262,13 +262,7 @@ export async function handleYandexStatus(request, env) {
     return jsonError("Не удалось проверить подключение Яндекс Музыки.", 503);
   }
 }
-export async function searchYandexMusicTracks(query, env, limit = 20) {
-  const text = String(query || "").trim();
-  if (!text) return [];
-  const token = await getYandexAccessToken(env);
-  if (!token) return [];
-  const params = new URLSearchParams({ text, type: "track", page: "0" });
-  const result = await yandexRequest("/search?" + params, token);
+export function normalizeYandexSearchResults(result, limit = 20) {
   const section = result?.tracks || result?.tracksWithAds || result?.searchResult?.tracks;
   const items = Array.isArray(section?.results) ? section.results
     : Array.isArray(section) ? section
@@ -288,6 +282,16 @@ export async function searchYandexMusicTracks(query, env, limit = 20) {
       _catalogSource: "yandex"
     };
   }).filter(Boolean);
+}
+
+export async function searchYandexMusicTracks(query, env, limit = 20) {
+  const text = String(query || "").trim();
+  if (!text) return [];
+  const token = await getYandexAccessToken(env);
+  if (!token) return [];
+  const params = new URLSearchParams({ text, type: "track", page: "0" });
+  const result = await yandexRequest("/search?" + params, token);
+  return normalizeYandexSearchResults(result, limit);
 }
 
 export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000) {
