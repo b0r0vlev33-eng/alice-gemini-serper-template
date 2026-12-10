@@ -55,10 +55,11 @@ test("Spotify command reports missing Cloudflare credentials without crashing", 
   assert.match(result, /Cloudflare Worker/);
 });
 
-test("Spotify recommendation expansion modes are recognized before API access", async () => {
+test("Spotify recommendation expansion modes fall back safely when no providers are configured", async () => {
   for (const phrase of ["расширь поиск", "знакомые исполнители"]) {
     const result = await handleSpotifyCommand(phrase, "123", {});
-    assert.match(result, /SPOTIFY_CLIENT_ID/);
+    assert.match(result, /Яндекс Музыки/);
+    assert.match(result, /Spotify/);
   }
 });
 

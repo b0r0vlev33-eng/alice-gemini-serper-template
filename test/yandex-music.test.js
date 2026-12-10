@@ -4,7 +4,8 @@ import {
   handleYandexConnect,
   handleYandexPoll,
   getYandexAccessToken,
-  normalizeYandexMusicData
+  normalizeYandexMusicData,
+  normalizeYandexSearchResults
 } from "../src/yandex-music.js";
 
 class MemoryD1 {
@@ -109,4 +110,18 @@ test("Yandex Music connection refuses to start without encrypted token storage s
   const response = await handleYandexConnect(new Request("https://worker.example/api/yandex/connect"), { DB: new MemoryD1() });
   assert.equal(response.status, 200);
   assert.match(await response.text(), /не настроено защищённое хранилище/i);
+});
+
+test("Yandex Music catalog results normalize tracks and provide Yandex links", () => {
+  const tracks = normalizeYandexSearchResults({
+    tracks: { results: [
+      { id: 501, title: "Catalog Song", artists: [{ id: 7, name: "Catalog Band" }], albums: [{ id: 77, title: "Catalog Album" }] },
+      { id: 502, title: "Missing Artist", artists: [], albums: [{ id: 78, title: "Other Album" }] }
+    ] }
+  });
+  assert.equal(tracks.length, 1);
+  assert.equal(tracks[0].id, "yandex-501");
+  assert.equal(tracks[0].name, "Catalog Song");
+  assert.equal(tracks[0].external_urls.yandex, "https://music.yandex.ru/album/77/track/501");
+  assert.equal(tracks[0]._catalogSource, "yandex");
 });
