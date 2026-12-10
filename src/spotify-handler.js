@@ -798,9 +798,13 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
       ? genreInfo.genres.map(genre => genre.name).join(", ")
       : "не подтверждены";
     const sourceLine = genreInfo.sources?.length ? genreInfo.sources.join(", ") : "нет данных";
+    const sourceLinks = (genreInfo.sourceLinks || []).filter(url => /^https:\/\//i.test(String(url))).slice(0, 2);
+    const sourceLinksLine = sourceLinks.length
+      ? "\nКаталог: " + sourceLinks.map(url => '<a href="' + escapeTelegram(url) + '">Открыть источник</a>').join(" · ")
+      : "";
     const details = "Альбом: " + escapeTelegram(album) +
       "\nЖанры: " + escapeTelegram(genres) +
-      "\nИсточники жанров: " + escapeTelegram(sourceLine) +
+      "\nИсточники жанров: " + escapeTelegram(sourceLine) + sourceLinksLine +
       "\nГод: " + escapeTelegram(year) +
       '\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
       (albumUrl ? '\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
@@ -875,7 +879,8 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
           artists,
           primaryArtist,
           genres: (track.genreInfo?.genres || []).map(item => String(item?.name || "").trim()).filter(Boolean),
-          genreSources: track.genreInfo?.sources || []
+          genreSources: track.genreInfo?.sources || [],
+          genreSourceLinks: track.genreInfo?.sourceLinks || []
         };
       }
       return saveMusicRecommendationState(chatId, {
