@@ -75,9 +75,8 @@ export function parseDirectMarketplaceSearch(html, marketplace, query, httpStatu
     if ([...requiredModelTokens].some(token => !titleTokens.has(token))) continue;
     const score = queryTokens.reduce((sum, token) => sum + (titleTokens.has(token) ? 2 : 0), 0);
     if (queryTokens.length && score === 0) continue;
-    const index = match.index || 0;
-    const context = source.slice(Math.max(0, index - 250), Math.min(source.length, index + match[0].length + 700));
-    const item = { title: title.slice(0, 180), link, price: parsePrice(context) };
+    // Only trust a price contained in the same anchor/card markup. A nearby price may belong to another product.
+    const item = { title: title.slice(0, 180), link, price: parsePrice(match[0]) };
     const previous = results.get(link);
     if (!previous || (previous.price == null && item.price != null)) results.set(link, item);
   }
