@@ -323,6 +323,24 @@ jobs:
             echo "::warning::Kinopoisk public profile is not importable anonymously; diagnostic details above show whether it is blocked, private, or unavailable."
           fi
 
+      - name: Probe direct Ozon and Yandex Market catalogs in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          for marketplace in ozon yandex; do
+            response="$(curl --fail --silent --show-error --max-time 12 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              --data "{\"marketplace\":\"$marketplace\",\"query\":\"Sony WH-1000XM5\"}" \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/marketplace/direct-search-test)"
+            echo "$response" | jq '{readOnly, marketplace, status, httpStatus, itemCount, items, finalHost}'
+            if ! echo "$response" | jq -e '.readOnly == true and .status == "usable_results" and .itemCount >= 1' >/dev/null; then
+              echo "::warning::Direct $marketplace catalog did not provide parseable public product cards; it will not be enabled as a fallback."
+            fi
+          done
+
       - name: Validate YouTube song of the day in isolated Worker
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
