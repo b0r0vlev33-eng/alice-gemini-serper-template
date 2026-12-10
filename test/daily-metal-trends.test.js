@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterPreviouslyOfferedTracks, selectDailyTrendTracks, parseYouTubeSongResults, chooseSongOfDay, buildDailyTrendDigest } from "../src/daily-metal-trends.js";
+import { filterPreviouslyOfferedTracks, selectDailyTrendTracks, parseYouTubeSongResults, chooseSongOfDay, getSongOfDayCandidates, buildDailyTrendDigest } from "../src/daily-metal-trends.js";
 
 const track = (title, artist = "Gojira") => ({
   kind: "track",
@@ -141,4 +141,62 @@ test("morning digest renders a separate song of the day with its reason and YouT
   assert.match(message, /New Band — New Track/);
   assert.match(message, /Подходит по жанру/);
   assert.ok(message.includes("youtube.com/watch?v=abc123"));
+});
+
+
+test("song of the day falls back to public music charts when Serper has no credits", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes("google.serper.dev")) {
+      return Response.json({ message: "Not enough credits" }, { status: 400 });
+    }
+    if (target.includes("api.music.yandex.net/landing3/chart")) {
+      return Response.json({
+        tracks: [
+          { track: { id: "101", title: "Silvera", artists: [{ id: "g1", name: "Gojira" }] } },
+          { track: { id: "102", title: "Stranded", artists: [{ id: "g1", name: "Gojira" }] } },
+          { track: { id: "103", title: "Bleed", artists: [{ id: "g2", name: "Meshuggah" }] } }
+        ]
+      });
+    }
+    if (target.includes("api.music.yandex.net/artists/")) {
+      return Response.json({ result: { artist: { genres: ["metal"] } } });
+    }
+    if (target.includes("charts.youtube.com")) {
+      return Response.json({
+        contents: {
+          sectionListRenderer: {
+            contents: [{
+              musicAnalyticsSectionRenderer: {
+                content: {
+                  trackTypes: [{
+                    trackViews: [{
+                      title: "Silvera",
+                      artists: [{ name: "Gojira" }],
+                      encryptedVideoId: "test-video-123"
+                    }]
+                  }],
+                  videos: []
+                }
+              }
+            }]
+          }
+        }
+      });
+    }
+    if (target.includes("api.deezer.com")) return Response.json({ data: [] });
+    throw new Error("Unexpected URL: " + target);
+  };
+  try {
+    const result = await getSongOfDayCandidates("test-serper-key");
+    assert.equal(result.fallbackUsed, true);
+    assert.equal(result.serperCandidateCount, 0);
+    assert.ok(result.candidates.length >= 1);
+    const song = chooseSongOfDay(result.candidates);
+    assert.equal(song.title, "Silvera");
+    assert.match(song.url, /youtube\.com\/watch\?v=test-video-123/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
