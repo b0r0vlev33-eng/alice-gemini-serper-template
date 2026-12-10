@@ -1,4 +1,5 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
+import { getLatestSongOfDay } from "./daily-metal-trends.js";
 import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, clearRecommendationFeedback } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
@@ -100,20 +101,37 @@ function isSearchIntent(text) {
   return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review|digest)\b|дайджест|обзор за день|коротко о главном|сегодня|сейчас|на данный момент|последн[\p{L}]*|новост[\p{L}]*|погод[\p{L}]*|курс валют|найди|поищи|актуальн[\p{L}]*|сколько стоит|свеж[\p{L}]* данн[\p{L}]*|что нового|кто выиграл|результат[\p{L}]* матч|счёт матч|расписани[\p{L}]*|работает ли сейчас|открыт[\p{L}]* сейчас|цена[\p{L}]* на|подбери .*фильм|посоветуй фильм|что посмотреть|рейтинг[\p{L}]* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов[\p{L}]* альбом|дискограф[\p{L}]*|похожие исполнител[\p{L}]*|посоветуй музыку|подбери музыку|метал[\p{L}]*|металл[\p{L}]*|heavy metal|death metal|black metal|metalcore|deathcore|progressive metal|Gojira|Meshuggah|Lamb of God|Jinjer|альбом[\p{L}]*|релиз[\p{L}]*|концерт[\p{L}]*|тур[\p{L}]*|дай рецепт|рецепт[\p{L}]*/iu.test(value);
 }
 
-function isMusicControlIntent(text) {
+export function isMusicControlIntent(text) {
   const value = String(text || "").trim();
   if (!value) return false;
-  if (/^(?:расширь поиск|расширь жанры|смежные жанры|знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\/expand|\/familiar)$/iu.test(value)) return true;
-  if (/^(?:пауза|стоп|поставь на паузу|останови(?: воспроизведение)?|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\s|$|[,.!?])/iu.test(value)) return true;
-  if (/(?:громкость|звук)\s*(?:на\s*)?\d{1,3}\s*%?/iu.test(value)) return true;
-  if (/^(?:найди|поищи)\s+(?:мне\s+)?плейлист(?:\s+.*)?$/iu.test(value)) return true;
-  if (/^(?:мой плейлист|плейлист)\s+.+$/iu.test(value)) return true;
+  if (/^(?:расширь поиск|расширь жанры|смежные жанры|знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|персональные рекомендации|подбери(?: мне)? музыку|посоветуй музыку|моя музыка|что мне послушать|русская музыка|российская музыка|русский рок|русский металл|русская подборка|зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|синхронизируй(?: историю)? яндекс музыку|обнови(?: историю)? яндекс музыку|ещё музыку|другие музыкальные варианты|\/expand|\/familiar|\/music_ru|\/music_foreign|\/music_recommend|\/music_profile)$/iu.test(value)) return true;
+  if (/(?:похож(?:ее|ую|ие|ая) на|похоже на|в стиле)\\s+.+$/iu.test(value)) return true;
+  if (/^(?:подборка по жанру|музыка в жанре|жанр)\\s+.+$/iu.test(value)) return true;
+  if (/^(?:музыка|подборка)\\s+(?:для|на)\\s+.+$/iu.test(value)) return true;
+  if (/^(?:пауза|стоп|поставь на паузу|останови(?: воспроизведение)?|продолжи|возобнови|следующий трек|предыдущий трек|переключи трек|что играет сейчас|перемешай|включи перемешивание|громче|тише|сделай потише|сделай погромче)(?:\\s|$|[,.!?])/iu.test(value)) return true;
+  if (/(?:громкость|звук)\\s*(?:на\\s*)?\\d{1,3}\\s*%?/iu.test(value)) return true;
+  if (/^(?:найди|поищи)\\s+(?:мне\\s+)?плейлист(?:\\s+.*)?$/iu.test(value)) return true;
+  if (/^(?:мой плейлист|плейлист)\\s+.+$/iu.test(value)) return true;
 
-  const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\s+(.+)$/iu);
+  const command = value.match(/^(?:включи|запусти|поставь|проиграй|начни)\\s+(.+)$/iu);
   if (!command) return false;
   const target = command[1].trim();
-  if (/^(?:новост[\p{L}]*|радио|свет|ламп[\p{L}]*|розетк[\p{L}]*|чайник|кофеварку|телевизор|телик|кондиционер|обогреватель|будильник|таймер|погод[\p{L}]*|подкаст[\p{L}]*|аудиокниг[\p{L}]*|фильм[\p{L}]*|кино|сериал[\p{L}]*|видео|клип[\p{L}]*)/iu.test(target)) return false;
+  if (/^(?:новост[\\p{L}]*|радио|свет|ламп[\\p{L}]*|розетк[\\p{L}]*|чайник|кофеварку|телевизор|телик|кондиционер|обогреватель|будильник|таймер|погод[\\p{L}]*|подкаст[\\p{L}]*|аудиокниг[\\p{L}]*|фильм[\\p{L}]*|кино|сериал[\\p{L}]*|видео|клип[\\p{L}]*)/iu.test(target)) return false;
   return true;
+}
+
+export function isSongOfDayIntent(text) {
+  return /^(?:песня дня|какая песня дня|расскажи (?:про )?песню дня|что за песня дня|песня на сегодня|рекомендация дня)[.!?]*$/iu.test(String(text || "").trim());
+}
+
+function renderAliceSongOfDay(song) {
+  if (!song?.title) return "Песня дня пока не сохранена. Загляни в утренний музыкальный дайджест в Telegram.";
+  const artist = (Array.isArray(song.artists) ? song.artists : []).map(item => String(item?.name || "").trim()).filter(Boolean).join(", ");
+  const reason = stripVoiceMarkup(song.recommendationReason || "");
+  const source = String(song.source || "").toLowerCase().includes("youtube") ? "Источник — YouTube." : "";
+  return "Песня дня: " + stripVoiceMarkup(song.title) + (artist ? " — " + artist : "") + ". " +
+    (reason || "Выбрана из музыкальных чартов с учётом доступной истории прослушивания.") +
+    (source ? " " + source : "");
 }
 function isNewsIntent(text) {
   const value = String(text || "").trim();
@@ -748,7 +766,7 @@ export async function diagnoseGemini(env = {}) {
   }
 }
 
-export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, profileIntent, safeHistory, updateDigestSeen };
+export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, isSongOfDayIntent, profileIntent, renderAliceSongOfDay, safeHistory, updateDigestSeen };
 
 
 function createResponseAdapter() {
