@@ -967,7 +967,32 @@ export function prependLikedArtistCandidates(candidates = [], likedArtists = [])
   return result;
 }
 
-export function getMusicFeedbackSignals(feedback = {}) {\n  const likedArtists = new Set();\n  const dislikedArtistTracks = new Map();\n  const likedGenres = new Set();\n  const dislikedGenreTracks = new Map();\n  for (const [id, item] of Object.entries(feedback || {})) {\n    const artist = String(item?.primaryArtist || "").trim();\n    const trackKey = String(item?.name || item?.trackName || id).toLocaleLowerCase("ru").trim();\n    if (item?.vote === "like") {\n      if (artist) likedArtists.add(artist);\n      for (const genre of item.genres || []) if (genre) likedGenres.add(String(genre).trim());\n    }\n    if (item?.vote === "dislike") {\n      if (artist) { const key = artist.toLocaleLowerCase("ru"); const set = dislikedArtistTracks.get(key) || new Set(); set.add(trackKey); dislikedArtistTracks.set(key, set); }\n      for (const genre of item.genres || []) { const key = String(genre || "").trim().toLocaleLowerCase("ru"); if (key) { const set = dislikedGenreTracks.get(key) || new Set(); set.add(trackKey); dislikedGenreTracks.set(key, set); } }\n    }\n  }\n  return {\n    likedArtists: [...likedArtists],\n    avoidedArtists: [...dislikedArtistTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name),\n    likedGenres: [...likedGenres],\n    avoidedGenres: [...dislikedGenreTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name)\n  };\n}\n\nexport function normalizeSharedMusicPreferences(preferences = []) {
+export function getMusicFeedbackSignals(feedback = {}) {
+  const likedArtists = new Set();
+  const dislikedArtistTracks = new Map();
+  const likedGenres = new Set();
+  const dislikedGenreTracks = new Map();
+  for (const [id, item] of Object.entries(feedback || {})) {
+    const artist = String(item?.primaryArtist || "").trim();
+    const trackKey = String(item?.name || item?.trackName || id).toLocaleLowerCase("ru").trim();
+    if (item?.vote === "like") {
+      if (artist) likedArtists.add(artist);
+      for (const genre of item.genres || []) if (genre) likedGenres.add(String(genre).trim());
+    }
+    if (item?.vote === "dislike") {
+      if (artist) { const key = artist.toLocaleLowerCase("ru"); const set = dislikedArtistTracks.get(key) || new Set(); set.add(trackKey); dislikedArtistTracks.set(key, set); }
+      for (const genre of item.genres || []) { const key = String(genre || "").trim().toLocaleLowerCase("ru"); if (key) { const set = dislikedGenreTracks.get(key) || new Set(); set.add(trackKey); dislikedGenreTracks.set(key, set); } }
+    }
+  }
+  return {
+    likedArtists: [...likedArtists],
+    avoidedArtists: [...dislikedArtistTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name),
+    likedGenres: [...likedGenres],
+    avoidedGenres: [...dislikedGenreTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name)
+  };
+}
+
+export function normalizeSharedMusicPreferences(preferences = []) {
   const result = { likedArtists: [], avoidedArtists: [], likedGenres: [], avoidedGenres: [] };
   for (const item of Array.isArray(preferences) ? preferences : []) {
     if (item?.category !== "music" || typeof item.text !== "string") continue;
