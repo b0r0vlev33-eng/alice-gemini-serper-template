@@ -8,7 +8,7 @@ const MAX_RESULTS = 7;
 
 function normalizeTitle(value) {
   return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+    .replace(/[^a-z0-9а-я]+/gi, " ").trim().replace(/\s+/g, " ");
 }
 
 export function isInViewingHistory(item, history = VIEWING_HISTORY) {
