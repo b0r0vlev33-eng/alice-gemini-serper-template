@@ -1,6 +1,6 @@
 # Cloudflare migration status
 
-Last reviewed: 9 December 2026.
+Last reviewed: 10 December 2026.
 
 > **Security:** this repository is public. Never commit API keys, bot tokens, OAuth refresh tokens, Cloudflare credentials, or user identifiers. Runtime credentials belong in Cloudflare Worker Secrets; CI inputs belong in GitHub Actions Secrets. Never paste secrets into chat or logs.
 
@@ -14,6 +14,8 @@ Last reviewed: 9 December 2026.
 - Production Spotify token refresh and read-only `/me` API check passed.
 - Production Ozon/Serper and cinema/Kinopoisk smoke checks passed.
 - D1, Telegram, Alice, and provider health checks passed during the production cutover.
+- Legacy Vercel Blob state import completed successfully (GitHub Actions run 48517664607): 2 private objects were read from the approved prefixes and imported additively into production D1. The verification query reports 65 total D1 JSON objects (3 music-trends, 2 music-recommendations, 1 recommendations). Existing D1 keys were preserved with `ON CONFLICT DO NOTHING`; source Blob objects were not changed or deleted.
+- The owner-only Telegram self-test is deployed. The authenticated production check confirmed Telegram Bot API access, the Cloudflare production webhook, D1 read access, all nine music menu mappings, and successful delivery of the diagnostic message to the existing owner chat. The real inline callback is awaiting one tap on the test button.
 - Cloudflare Cron Triggers are active:
   - `0 4 * * *` UTC = 07:00 Europe/Moscow, daily music radar.
   - `0 16 * * 5` UTC = 19:00 Europe/Moscow, Friday metal + free-cinema digests.
@@ -98,7 +100,7 @@ Useful protected test endpoints:
 
 ## Data migration and rollback
 
-- The manual Blob import workflow copies only the intended private state prefixes into D1 and does not delete the source Blob objects.
+- The one-time Blob import workflow has completed for the approved private state prefixes. It is additive, preserves existing D1 keys, and does not delete or modify source Blob objects.
 - The viewing-history/recommendation catalogue is repository data, not a Blob object.
 - Keep Vercel deployment and Blob data intact until Cloudflare production has completed several successful scheduled runs.
 - Never point the Yandex Dialogs live skill at the test Worker.
