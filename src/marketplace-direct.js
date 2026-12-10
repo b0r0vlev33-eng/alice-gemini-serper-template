@@ -54,7 +54,15 @@ export function parseDirectMarketplaceSearch(html, marketplace, query, httpStatu
     return { ok: false, status: "unavailable", httpStatus, itemCount: 0, items: [] };
   }
   const queryTokens = tokens(query).filter(token => token.length > 1);
-  const requiredModelTokens = queryTokens.filter(token => /\d/.test(token));
+  const requiredModelTokens = new Set();
+  for (let index = 0; index < queryTokens.length; index += 1) {
+    if (!/\d/.test(queryTokens[index])) continue;
+    requiredModelTokens.add(queryTokens[index]);
+    const previous = queryTokens[index - 1] || "";
+    const next = queryTokens[index + 1] || "";
+    if (/^[a-z]{1,3}$/i.test(previous)) requiredModelTokens.add(previous);
+    if (/^[a-z]{1,4}$/i.test(next)) requiredModelTokens.add(next);
+  }
   const results = new Map();
   const anchorPattern = /<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi;
   for (const match of source.matchAll(anchorPattern)) {
@@ -64,7 +72,7 @@ export function parseDirectMarketplaceSearch(html, marketplace, query, httpStatu
     const title = clean(match[4]) || clean(attrs.match(/(?:title|aria-label)=["']([^"']+)["']/i)?.[1]);
     if (!title) continue;
     const titleTokens = new Set(tokens(title));
-    if (requiredModelTokens.some(token => !titleTokens.has(token))) continue;
+    if ([...requiredModelTokens].some(token => !titleTokens.has(token))) continue;
     const score = queryTokens.reduce((sum, token) => sum + (titleTokens.has(token) ? 2 : 0), 0);
     if (queryTokens.length && score === 0) continue;
     const index = match.index || 0;
