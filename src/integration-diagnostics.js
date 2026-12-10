@@ -201,6 +201,7 @@ async function fetchFreeSearch(provider, query) {
   return organic;
 }
 
+// Compare real provider results and product/movie parser matches without touching account data.
 async function checkFreeSearchAlternatives() {
   const queries = {
     ozon: "site:ozon.ru/product робот-пылесос",
