@@ -1,12 +1,57 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aliceNewsCategory, cinemaFeedbackIntent, cinemaRecommendationIntent, diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, isSavedCouponsIntent, profileIntent } from "../src/alice-handler.js";
+import { aliceNewsCategory, cinemaFeedbackIntent, cinemaRecommendationIntent, diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, isMusicControlIntent, isSavedCouponsIntent, isSongOfDayIntent, profileIntent } from "../src/alice-handler.js";
 import { createProfileLinkCode } from "../src/user-profile.js";
 import { saveCouponMessage } from "../src/marketplace-compare.js";
 import { createProfileDb } from "./helpers/profile-db.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
 // Russian Cyrillic casing is validated explicitly in the isolated webhook workflow.
+test("Alice recognizes personalized music discovery and song-of-day requests", () => {
+  for (const phrase of [
+    "Посоветуй музыку",
+    "Подбери мне музыку",
+    "Русская музыка",
+    "Зарубежная музыка",
+    "Мой музыкальный профиль",
+    "Музыка для бега",
+    "Посоветуй музыку похожую на Gojira",
+    "Жанр progressive metal",
+    "Синхронизируй Яндекс Музыку"
+  ]) assert.equal(isMusicControlIntent(phrase), true, phrase);
+  assert.equal(isMusicControlIntent("Новости Ростова"), false);
+  assert.equal(isSongOfDayIntent("Песня дня"), true);
+  assert.equal(isSongOfDayIntent("Расскажи про песню дня"), true);
+  assert.equal(isMusicControlIntent("Песня дня"), false);
+});
+
+test("Alice reads the saved song of the day from shared storage", async () => {
+  const db = createProfileDb();
+  db.objects.set("music-trends/song-of-day/latest.json", {
+    key: "music-trends/song-of-day/latest.json",
+    value: JSON.stringify({
+      title: "The Heaviest Matter",
+      artists: [{ name: "Gojira" }],
+      source: "YouTube · official audio",
+      recommendationReason: "Подходит к твоему интересу к прогрессивному металлу."
+    }),
+    content_type: "application/json"
+  });
+  const response = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      request: { command: "Расскажи про песню дня" },
+      session: { user: { user_id: "alice-song-user" }, application: { application_id: "skill-song" } }
+    })
+  }), { DB: db });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.match(data.response.text, /The Heaviest Matter/);
+  assert.match(data.response.text, /Gojira/);
+  assert.match(data.response.text, /прогрессивному металлу/);
+});
+
 test("Gemini diagnostics classify upstream 5xx errors as temporary, not healthy", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json(
