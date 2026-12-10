@@ -67,3 +67,45 @@ test("Kinopoisk inspector checks the exact public profile URL before the votes l
   assert.equal(result.votesPageStatus, "ok");
   assert.equal(result.pagesChecked, 2);
 });
+
+
+test("Kinopoisk unofficial API can read user votes without exposing its API key", async () => {
+  let requestedUrl = "";
+  const result = await inspectKinopoiskPublicProfile("6549773", async (url, options) => {
+    requestedUrl = String(url);
+    assert.equal(options.headers["X-API-KEY"], "test-secret");
+    assert.equal(options.headers.Accept, "application/json");
+    return Response.json({
+      total: 1450,
+      totalPages: 73,
+      items: [
+        { kinopoiskId: 12345, nameRu: "Семь", nameEn: "Se7en", userRating: 9 },
+        { kinopoiskId: 67890, nameRu: "Зодиак", nameEn: "Zodiac", userRating: 8 }
+      ]
+    });
+  }, "test-secret");
+  assert.match(requestedUrl, /\/api\/v1\/kp_users\/6549773\/votes\?page=1/);
+  assert.equal(result.status, "api_ok");
+  assert.equal(result.source, "kinopoisk_unofficial_api");
+  assert.equal(result.totalVotes, 1450);
+  assert.equal(result.maxImportableVotes, 1450);
+  assert.equal(result.itemCount, 2);
+  assert.deepEqual(result.sampleTitles, ["Семь", "Зодиак"]);
+  assert.deepEqual(result.sampleRatings.map(item => item.userRating), [9, 8]);
+  assert.equal(JSON.stringify(result).includes("test-secret"), false);
+});
+
+test("Kinopoisk unofficial API quota and token errors fall back to public-page diagnostics", async () => {
+  const requested = [];
+  const result = await inspectKinopoiskPublicProfile("6549773", async url => {
+    requested.push(String(url));
+    if (requested.length === 1) return new Response("Unauthorized", { status: 401 });
+    return new Response("<title>Login</title><a href='https://passport.yandex.ru/'>Войти</a>", {
+      status: 200, headers: { "content-type": "text/html" }
+    });
+  }, "bad-token");
+  assert.equal(result.status, "login_required");
+  assert.equal(result.apiStatus, "token_rejected");
+  assert.equal(result.apiHttpStatus, 401);
+  assert.equal(requested.length, 3);
+});

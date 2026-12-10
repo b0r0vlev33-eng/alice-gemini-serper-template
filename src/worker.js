@@ -214,7 +214,7 @@ export default {
       }
       let payload = {};
       try { payload = await request.json(); } catch {}
-      const result = await inspectKinopoiskPublicProfile(payload.userId);
+      const result = await inspectKinopoiskPublicProfile(payload.userId, fetch, env.KINOPOISK_API_TOKEN || "");
       return Response.json({ readOnly: true, ...result }, { status: 200 });
     }
 

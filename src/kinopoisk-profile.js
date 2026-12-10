@@ -54,10 +54,75 @@ export function parseKinopoiskProfilePage(html, userId, httpStatus = 200) {
   };
 }
 
-export async function inspectKinopoiskPublicProfile(userId, fetchImpl = fetch) {
+
+async function inspectKinopoiskVotesApi(userId, apiToken, fetchImpl) {
+  const url = "https://kinopoiskapiunofficial.tech/api/v1/kp_users/" + encodeURIComponent(userId) + "/votes?page=1";
+  try {
+    const response = await fetchImpl(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-API-KEY": String(apiToken)
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!response.ok) {
+      const status = response.status === 401 ? "token_rejected" :
+        response.status === 402 ? "quota_exhausted" :
+        response.status === 403 ? "account_inactive" :
+        response.status === 429 ? "rate_limited" :
+        response.status === 404 ? "user_not_found" : "api_unavailable";
+      return { status, httpStatus: response.status, itemCount: 0, totalVotes: 0, totalPages: 0, sampleTitles: [] };
+    }
+    const payload = await response.json();
+    const items = Array.isArray(payload?.items) ? payload.items : [];
+    return {
+      status: items.length ? "ok" : "empty",
+      httpStatus: response.status,
+      itemCount: items.length,
+      totalVotes: Number.isFinite(Number(payload?.total)) ? Number(payload.total) : items.length,
+      totalPages: Number.isFinite(Number(payload?.totalPages)) ? Number(payload.totalPages) : 1,
+      maxImportableVotes: Math.min(1500, Number.isFinite(Number(payload?.total)) ? Number(payload.total) : items.length),
+      sampleTitles: items.slice(0, 5).map(item => String(item?.nameRu || item?.nameEn || item?.nameOriginal || "").trim()).filter(Boolean),
+      sampleRatings: items.slice(0, 5).map(item => ({
+        title: String(item?.nameRu || item?.nameEn || item?.nameOriginal || "").trim(),
+        userRating: Number.isFinite(Number(item?.userRating)) ? Number(item.userRating) : null,
+        kinopoiskId: Number.isFinite(Number(item?.kinopoiskId)) ? Number(item.kinopoiskId) : null
+      })).filter(item => item.title)
+    };
+  } catch (error) {
+    return {
+      status: error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "unreachable",
+      httpStatus: 0,
+      itemCount: 0,
+      totalVotes: 0,
+      totalPages: 0,
+      sampleTitles: []
+    };
+  }
+}
+
+export async function inspectKinopoiskPublicProfile(userId, fetchImpl = fetch, apiToken = "") {
   const id = String(userId || "").trim();
   if (!/^\d{1,12}$/.test(id)) {
     return { ok: false, userId: "", status: "invalid_user_id", httpStatus: 0, itemCount: 0, sampleTitles: [] };
+  }
+  const apiResult = apiToken ? await inspectKinopoiskVotesApi(id, apiToken, fetchImpl) : null;
+  if (apiResult?.status === "ok") {
+    return {
+      ok: true,
+      userId: id,
+      status: "api_ok",
+      source: "kinopoisk_unofficial_api",
+      httpStatus: apiResult.httpStatus,
+      itemCount: apiResult.itemCount,
+      totalVotes: apiResult.totalVotes,
+      totalPages: apiResult.totalPages,
+      maxImportableVotes: apiResult.maxImportableVotes,
+      sampleTitles: apiResult.sampleTitles,
+      sampleRatings: apiResult.sampleRatings,
+      apiStatus: apiResult.status
+    };
   }
   const paths = [
     "/user/" + id + "/",
@@ -117,6 +182,9 @@ export async function inspectKinopoiskPublicProfile(userId, fetchImpl = fetch) {
     sampleTitles: mergedTitles,
     profilePageStatus: results.find(item => item.pathType === "profile")?.status || "not_checked",
     votesPageStatus: results.find(item => item.pathType === "votes")?.status || "not_checked",
-    pagesChecked: results.length
+    pagesChecked: results.length,
+    apiStatus: apiResult?.status || "not_configured",
+    apiHttpStatus: apiResult?.httpStatus || 0,
+    apiItemCount: apiResult?.itemCount || 0
   };
 }
