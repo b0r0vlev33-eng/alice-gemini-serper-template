@@ -157,3 +157,13 @@ test("Russian discovery recognizes additional Russian heavy acts", () => {
   assert.equal(isRussianLanguageTrack({ name: "Song", artists: [{ name: "Evil Not Alone" }] }), true);
   assert.equal(isRussianLanguageTrack({ name: "Song", artists: [{ name: "Akado" }] }), true);
 });
+
+
+test("Alice voice summary includes genre labels when verified metadata is available", () => {
+  const { buildVoiceTrackSummary } = require("../src/spotify-handler.js");
+  const text = buildVoiceTrackSummary("Русская музыка", [{
+    name: "Track", artists: [{ name: "AMATORY" }],
+    genreInfo: { genres: [{ name: "Alternative Metal" }, { name: "Modern Metal" }] }
+  }]);
+  assert.match(text, /жанр: Alternative Metal, Modern Metal/);
+});
