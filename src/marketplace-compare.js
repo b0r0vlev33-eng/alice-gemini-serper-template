@@ -1,6 +1,6 @@
+import { searchWebResults } from "./search-provider.js";
 import { getJson, putJson } from "./d1-store.js";
 
-const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const MAX_RESULTS = 5;
 
 function cleanText(value) {
@@ -181,18 +181,7 @@ export function isMarketplaceCompareIntent(value) {
     /^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))(?:[\s:,-]|$)/iu.test(text);
 }
 async function serperSearch(query, apiKey, timeoutMs = 7000) {
-  const response = await fetch(SERPER_ENDPOINT, {
-    method: "POST",
-    headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 10 }),
-    signal: AbortSignal.timeout(Math.max(100, Math.min(7000, Number(timeoutMs) || 7000)))
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = String(data?.message || data?.error?.message || data?.error || "").slice(0, 100);
-    throw new Error("Search provider HTTP " + response.status + (detail ? ": " + detail : ""));
-  }
-  return data;
+  return searchWebResults(query, apiKey, { gl: "ru", hl: "ru", num: 10, timeoutMs });
 }
 function money(value) {
   return value == null ? "" : new Intl.NumberFormat("ru-RU").format(value) + " ₽";
@@ -209,11 +198,6 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
   const startedAt = Date.now();
   const remainingMs = () => Math.max(100, Math.min(7000, Number(timeoutMs) - (Date.now() - startedAt)));
   if (!cleanQuery) return "Что сравнить? Напиши точную модель или название товара. Например: «Sony WH-1000XM5» или «робот-пылесос Roborock Q8 Max».";
-  if (!env.SERPER_API_KEY) {
-    return "Для автоматического сравнения карточек Ozon и Яндекс Маркета пока нужен SERPER_API_KEY в Cloudflare Worker.\n" +
-      '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
-      '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
-  }
   let ozonData = null, marketData = null;
   let ozonError = "", marketError = "";
   const errorReason = error => {
