@@ -1646,3 +1646,62 @@ test("TMDB cinema discovery accepts ratings from 5.0 and rejects lower-rated or 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Telegram menu asks for confirmation before deleting saved preferences", async () => {
+  const originalFetch = globalThis.fetch;
+  const db = createProfileDb();
+  const sent = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const payload = JSON.parse(options.body || "{}");
+    if (url.pathname.endsWith("/answerCallbackQuery")) return Response.json({ ok: true, result: true });
+    sent.push(payload);
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  };
+  const secret = "menu-forget-confirmation-secret";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const request = (update, context = null) => handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+    body: JSON.stringify(update)
+  }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db }, context);
+  const callback = data => ({
+    callback_query: {
+      id: "forget-" + data,
+      data,
+      from: { id: 456 },
+      message: { message_id: 90, chat: { id: 456, type: "private" } }
+    }
+  });
+
+  try {
+    await request({ message: { chat: { id: 456, type: "private" }, from: { id: 456 }, text: "/remember люблю мрачные детективы без мистики" } });
+    assert.ok(db.events.some(event => event.event_type === "preference_updated"));
+
+    const pending = [];
+    const menuResponse = await request(callback("mm:run:forget"), { waitUntil(promise) { pending.push(promise); } });
+    assert.equal(menuResponse.status, 200);
+    await Promise.all(pending);
+    const confirmation = sent.at(-1);
+    assert.match(confirmation.text, /Удалить все сохранённые предпочтения/);
+    assert.equal(confirmation.reply_markup.inline_keyboard[0][0].callback_data, "pf:forget:confirm");
+    assert.equal(confirmation.reply_markup.inline_keyboard[0][1].callback_data, "pf:forget:cancel");
+    assert.equal(db.events.some(event => event.event_type === "preferences_removed"), false);
+
+    const cancel = await request(callback("pf:forget:cancel"));
+    assert.deepEqual(await cancel.json(), { ok: true, preferencesDeleted: false, cancelled: true });
+    assert.equal(db.events.some(event => event.event_type === "preferences_removed"), false);
+
+    const pendingAgain = [];
+    await request(callback("mm:run:forget"), { waitUntil(promise) { pendingAgain.push(promise); } });
+    await Promise.all(pendingAgain);
+    const confirm = await request(callback("pf:forget:confirm"));
+    assert.deepEqual(await confirm.json(), { ok: true, preferencesDeleted: true });
+    assert.ok(db.events.some(event => event.event_type === "preferences_removed"));
+    assert.match(sent.at(-1).text, /Удалил 1/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
