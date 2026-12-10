@@ -1,5 +1,5 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability, shared learning, and expanded Alice voice routes (validated source commit 5f0478fb0dc6341609094f57e5abfc13915daf37):
+Telegram stability, shared learning, and expanded Alice voice routes (validated source commit 5f0478fb0dc6341609094f57e5abfc13915daf37; diagnostic workflow formatter fix 580da3ee02b8133350691955a19739151759da6d):
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
 - Keep the grouped Telegram menu and inline actions; shared profile controls are available through /profile, /remember, /forget, and /link_alice.
 - Shared learning profiles connect Telegram and the existing Alice skill through a one-time hashed link code that expires after 10 minutes.
