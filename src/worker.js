@@ -69,7 +69,15 @@ export default {
             url: song.url,
             source: song.source,
             officialLabel: song.officialLabel
-          } : null
+          } : null,
+          candidates: candidates.slice(0, 5).map(item => ({
+            title: item.title,
+            artist: item.artists.map(artist => artist.name).join(", "),
+            url: item.url,
+            officialLabel: item.officialLabel,
+            snippet: item.youtubeSnippet.slice(0, 180),
+            relevanceScore: item.relevanceScore
+          }))
         }, { status: song ? 200 : 502 });
       } catch (error) {
         console.error("YouTube song-of-day smoke test failed:", error?.name || "Error");
