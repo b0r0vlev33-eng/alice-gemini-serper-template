@@ -176,5 +176,11 @@ test("preference parser classifies explicit likes and avoids without inferring f
     category: "cinema", sentiment: "like", text: "мрачные детективы без мистики", source: "explicit"
   });
   assert.equal(parsePreferenceUtterance("Не предлагай мне фильмы с мистикой").sentiment, "avoid");
+  assert.deepEqual(parsePreferenceUtterance("Люблю Gojira"), {
+    category: "music", sentiment: "like", text: "Gojira", source: "explicit"
+  });
+  assert.deepEqual(parsePreferenceUtterance("Не люблю фильмы с мистикой"), {
+    category: "cinema", sentiment: "avoid", text: "фильмы с мистикой", source: "explicit"
+  });
   assert.equal(parsePreferenceUtterance("Расскажи о Meshuggah"), null);
 });
