@@ -21,6 +21,16 @@ This is the consolidated record of the feature list agreed on 8 December 2026. U
 - [x] Production Worker secrets are configured; production integration smoke checks passed.
 - [ ] Validate daily snapshots, previous-day date selection, trend deltas, and duplicate suppression against the first real scheduled delivery (next run: 10 December, 07:00 MSK).
 
+**Song of the day (added 10 December 2026)**
+- [x] Add a dedicated morning-digest section with exactly one recommended song and a concise explanation.
+- [x] Search YouTube through the existing Serper integration for official metalcore, progressive-metal, deathcore, and Russian heavy-music videos/audio; reject reviews, reactions, covers, playlists, and full-album uploads.
+- [x] Parse artist/title and direct YouTube video links; rank official video/audio candidates and deduplicate search results.
+- [x] Exclude tracks present in the saved Yandex Music history/favourites and cached Spotify recent/saved/top-track profile when available, plus tracks offered in the last 30 days and tracks already listed in the same digest.
+- [x] Save the song-of-day choice in the existing 30-day offer history so it does not repeat immediately.
+- [x] Add a protected isolated Worker smoke endpoint; it performs YouTube discovery without Telegram delivery or production D1 access.
+- [ ] Validate the live isolated YouTube result and deploy only after the full test and access-check workflows pass.
+
+
 ## B. Friday heavy-music release digest
 
 - [x] Weekly Friday digest handler ported.
