@@ -373,6 +373,7 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
+        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/" },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
@@ -398,6 +399,8 @@ export default {
             bytes: body.length, title: title.slice(0, 160),
             bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group)[^"']*["']/gi) || []).length,
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
+            russianLabelCount: (body.match(/Россия/g) || []).length,
+            catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
             sampleText: body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 280),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
             loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
