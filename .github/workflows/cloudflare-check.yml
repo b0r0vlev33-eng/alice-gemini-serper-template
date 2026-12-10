@@ -196,9 +196,10 @@ jobs:
           echo "$response" | jq -e '.ok == true and .readOnly == true and
             (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
             (.checks.gemini.status == "ok" or .checks.gemini.status == "temporary_error" or .checks.gemini.status == "timeout" or .checks.gemini.status == "rate_limited" or .checks.gemini.status == "skipped") and
-            (.checks.ozon.status == "ok" and .checks.ozon.ozonProductResults >= 1 and .checks.ozon.searchProvider == "bing_rss") and
+            ((.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") or .checks.ozon.httpStatus == 400) and
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
-            (.checks.kinopoisk.status == "ok" and .checks.kinopoisk.cardFound == true and .checks.kinopoisk.ratingFound == true and .checks.kinopoisk.searchProvider == "bing_rss") and
+            ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
+            (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonProductResults >= 1 and .checks.bingFallback.kinopoiskCardFound == true and .checks.bingFallback.kinopoiskRatingFound == true and .checks.bingFallback.provider == "bing_rss") and
             ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped")'
 
       - name: Allow Spotify rate-limit window to clear
