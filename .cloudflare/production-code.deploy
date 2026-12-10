@@ -1,12 +1,12 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability, shared profile foundation, and quota-safe Alice diagnostics (validated source commit 07b6ecca3df632deb86fbbad38855f99377c2260):
+Telegram stability, quota-aware search fallbacks, and Alice reliability (validated source commit 6f9ec7b3cfa018d9ddabad7c35fd8a0f331524b5):
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
-- Keep the grouped Telegram menu and inline actions; shared profile controls are available through /profile, /remember, /forget, and /link_alice.
-- Shared learning profiles connect Telegram and the existing Alice skill through a one-time hashed link code that expires after 10 minutes.
-- Telegram music and cinema feedback are recorded against the shared profile; Alice voice routes include cinema, news, Ozon search, marketplace comparison, saved coupons, shared preferences, and cross-channel linking.
-- Gemini fallback reserves response time and preserves quota/temporary-outage errors when the fallback transport fails.
-- Deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas.
-- Serper diagnostics now report sanitized provider error details (never API keys) so production Ozon/Kinopoisk HTTP 400 responses can be diagnosed.
-- Automated suite: 211/211 passed (run 48490989245).
-- Isolated provider checks: Ozon, Kinopoisk, cinema and marketplace comparison passed; Spotify rate limit was respected. YouTube song-of-day discovery returned no eligible candidate during the latest smoke check; the scheduled digest retains its chart-based fallback.
+- Keep the grouped Telegram menu and inline actions; existing profile controls and Alice link flow remain intact.
+- Keep Alice voice routes and reserve response time for Gemini fallback; deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas.
+- Serper production key currently returns HTTP 400 "Not enough credits" for Ozon and Kinopoisk.
+- Add a free Bing RSS fallback to Ozon product search, Kinopoisk lookup, and marketplace comparison. Isolated Bing RSS smoke test is reachable and returns results, but the sample query did not yield verified Ozon product cards or a Kinopoisk rating; handlers therefore retain strict validation and direct-search links rather than inventing cards or ratings.
+- Add sanitized provider diagnostics and explicit direct-search fallbacks when neither search provider returns a verified result.
+- Song of the day now falls back to YouTube Music, Yandex Music, and Deezer charts when Serper has no credits.
+- Automated suite: 217/217 passed (run 48493057899).
+- Isolated Cloudflare access check passed (run 48493057981); live Bing RSS reachability passed. Spotify and Gemini generation checks were skipped to avoid consuming free-tier quotas.
 - Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests. No paid upgrade or credential rotation.
