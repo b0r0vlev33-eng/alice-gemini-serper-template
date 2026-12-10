@@ -410,6 +410,46 @@ jobs:
           echo "$response" | jq '{response: {text: .response.text}}'
           echo "$response" | jq -e '.response.text | type == "string" and contains("Привет!") and length <= 120'
 
+      - name: Exercise Alice voice routes in isolated Worker (film, news, music, shopping)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ask_alice() {
+            local command="$1"
+            local suffix="$2"
+            local payload
+            payload="$(jq -n --arg command "$command" --arg id "voice-$suffix-$GITHUB_RUN_ID" '{
+              request: {command: $command},
+              session: {
+                session_id: $id,
+                user: {user_id: $id},
+                application: {application_id: "cloudflare-voice-test"}
+              },
+              version: "1.0"
+            }')"
+            curl --fail --silent --show-error --max-time 12 \
+              -X POST -H "Content-Type: application/json" \
+              --data "$payload" \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api
+          }
+
+          film="$(ask_alice "Посоветуй фильм" film)"
+          echo "$film" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationCount: (.user_state_update.last_cinema_recommendations | length)}'
+          echo "$film" | jq -e '.response.text | type == "string" and length > 0'
+          echo "$film" | jq -e '.user_state_update.last_cinema_kind == "film"'
+
+          news="$(ask_alice "Новости Ростова" news)"
+          echo "$news" | jq '{text: .response.text}'
+          echo "$news" | jq -e '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
+
+          music="$(ask_alice "Посоветуй музыку" music)"
+          echo "$music" | jq '{text: .response.text, recommendationType: .user_state_update.last_recommendation_type, recommendationCount: (.user_state_update.last_music_recommendations | length)}'
+          echo "$music" | jq -e '.response.text | type == "string" and length > 0 and (contains("Spotify") or contains("музык") or contains("трек") or contains("подборк") or contains("Яндекс"))'
+
+          shopping="$(ask_alice "Найди на Ozon робот-пылесос" shopping)"
+          echo "$shopping" | jq '{text: .response.text}'
+          echo "$shopping" | jq -e '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
+
       - name: Verify scheduled digest routes stay protected
         run: |
           daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
