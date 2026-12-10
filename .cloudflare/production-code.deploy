@@ -127,3 +127,9 @@ News and weekly cinema correction (PR #44, squash merge 779af32796d9c232ca634291
 - Weekly free-cinema discovery now accepts ratings from 5.0 upward without the previous 7.5 ceiling; minimum vote count and genre exclusions remain.
 - Validation: 247/247 automated tests passed (run 48532719007); isolated Cloudflare access check passed (run 48532868298).
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
+
+
+Owner-only production Telegram self-test requested by the user:
+- Send exactly one read-only diagnostic report to the existing owner chat using @MyMetalAssistantBot.
+- Verify Telegram Bot API, existing webhook, D1 read access, all seven menu screens, 39 inline buttons, 25 menu actions, and 18 handler types.
+- Do not change the webhook, bot token, production data, secrets, or Cron Triggers.
