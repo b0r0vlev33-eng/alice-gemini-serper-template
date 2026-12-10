@@ -89,6 +89,23 @@ test("YouTube music discovery keeps official standalone tracks and parses artist
   assert.equal(result[1].title, "Curse");
 });
 
+test("unrelated 2026 mention in a YouTube snippet does not make the matched song look like a new release", () => {
+  const result = parseYouTubeSongResults([
+    {
+      title: "Bring Me The Horizon - Dehumanized (Official Video)",
+      link: "https://www.youtube.com/watch?v=abc111",
+      snippet: "Pray for Plagues (2026 Repented - Official Lyric Video)"
+    },
+    {
+      title: "Bring Me The Horizon - Dehumanized (Official Video)",
+      link: "https://www.youtube.com/watch?v=abc222",
+      snippet: "Official music video"
+    }
+  ]);
+  assert.equal(result.length, 2);
+  assert.equal(result[0].relevanceScore, result[1].relevanceScore);
+});
+
 test("song of the day excludes listened, saved, recently offered and already listed tracks", () => {
   const candidates = [
     { ...track("Already Heard"), relevanceScore: 10 },
