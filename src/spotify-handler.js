@@ -469,8 +469,13 @@ export function addEligibleRecommendationTracks({
   maxTracksPerArtist = 2,
   limit = 10
 } = {}) {
+  const pickedIds = new Set(picks.map(track => String(track?.id || "")).filter(Boolean));
+  const pickedKeys = new Set(picks.map(recommendationTrackKey).filter(Boolean));
   for (const track of candidates) {
     if (picks.length >= limit) break;
+    const trackId = String(track?.id || "");
+    const trackKey = recommendationTrackKey(track);
+    if ((trackId && pickedIds.has(trackId)) || (trackKey && pickedKeys.has(trackKey))) continue;
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
     if (exclusionIndex.has(track)) continue;
@@ -484,6 +489,8 @@ export function addEligibleRecommendationTracks({
     if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
     for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
+    if (trackId) pickedIds.add(trackId);
+    if (trackKey) pickedKeys.add(trackKey);
   }
   return picks;
 }
@@ -1168,10 +1175,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return true;
     })
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
+  // First pass prioritizes one track per artist. A second, softer pass below
+  // may use a second track from an artist only if the catalog cannot fill the list.
+  const diversityCandidates = [...rankedTracks];
   const selectionRules = {
     picks,
     artistCounts,
-    maxTracksPerArtist: 2,
+    maxTracksPerArtist: 1,
     exclusionIndex,
     mode,
     familiarArtists,
@@ -1191,6 +1201,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const fallbackRanked = uniqueTracks(fallbackBatches.flat())
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
+    diversityCandidates.push(...fallbackRanked);
     addEligibleRecommendationTracks({ candidates: fallbackRanked, ...selectionRules });
   }
 
@@ -1217,6 +1228,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reserveRankedYandex = reserveYandex
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
+    diversityCandidates.push(...reserveRankedYandex);
     addEligibleRecommendationTracks({ candidates: reserveRankedYandex, ...selectionRules });
 
     // If the first reserve wave nearly fills the list, search a second set of
@@ -1232,12 +1244,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       }, options.fast ? 6 : 2);
       const nextYandex = uniqueTracks(nextYandexBatches.flat());
       yandexCatalog = uniqueTracks([...yandexCatalog, ...nextYandex]);
-      addEligibleRecommendationTracks({
-        candidates: nextYandex.sort((a, b) =>
-          scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
-          scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms)),
-        ...selectionRules
-      });
+      const nextRankedYandex = nextYandex.sort((a, b) =>
+        scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
+        scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
+      diversityCandidates.push(...nextRankedYandex);
+      addEligibleRecommendationTracks({ candidates: nextRankedYandex, ...selectionRules });
     }
 
     // Deezer is queried only if Yandex still cannot complete the list.
@@ -1255,8 +1266,23 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
       reserveDeezer.sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
           scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
+      diversityCandidates.push(...reserveDeezer);
       addEligibleRecommendationTracks({ candidates: reserveDeezer, ...selectionRules });
     }
+  }
+
+  // Only relax diversity after every available source/expansion pass has had
+  // a chance to contribute distinct artists. Re-run safely: the selector skips
+  // already picked IDs and normalized artist/title keys.
+  if (picks.length < recommendationTarget) {
+    const relaxedCandidates = uniqueTracks(diversityCandidates)
+      .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) -
+        scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
+    addEligibleRecommendationTracks({
+      candidates: relaxedCandidates,
+      ...selectionRules,
+      maxTracksPerArtist: 2
+    });
   }
 
   let nextState = state;
@@ -1384,7 +1410,9 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
     if (/^(?:синхронизируй|обнови)\s+(?:историю\s+)?яндекс\s+музык(?:и|у)|^\/yandex_sync$/i.test(value)) {
       const result = await syncYandexMusicProfile(env);
       if (!result.connected) return "Яндекс Музыка пока не подключена. Открой ссылку подключения, чтобы авторизовать аккаунт.";
-      return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." + (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "");
+      return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." +
+        (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "") +
+        (result.likesStale ? "\nИзбранное оставил по предыдущей полной синхронизации: часть треков не удалось проверить." : "");
     }
     const recommendationMatch = /^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend";
     const expandedMatch = /^(?:расширь поиск|расширь жанры|смежные жанры|\/expand)$/i.test(value);
