@@ -1,6 +1,7 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
+import { getJson } from "./d1-store.js";
 import { getLatestSongOfDay } from "./daily-metal-trends.js";
-import { getTodayNewsSnapshot, getRecommendations, commitRecommendationResult, recordCinemaFeedback, recordMusicFeedback, clearRecommendationFeedback, isRostovRegionNews } from "./telegram-handler.js";
+import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, recordMusicFeedback, clearRecommendationFeedback, isRostovRegionNews } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
 import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons } from "./marketplace-compare.js";
@@ -784,14 +785,19 @@ async function handler(req, res, env = {}, executionCtx = null) {
       let news = [];
       if (["news", "world", "russia", "rostov"].includes(newsCategory) && env.DB) {
         try {
-          const snapshot = await getTodayNewsSnapshot();
-          const groupByCategory = {
-            world: "Мир",
-            russia: "Россия",
-            rostov: "Ростов и Ростовская область"
-          };
-          const group = groupByCategory[newsCategory];
-          news = (snapshot.items || []).filter(item => !group || item.newsGroup === group);
+          const snapshot = await getJson(env.DB, "news/today-snapshot.json", null);
+          const today = new Intl.DateTimeFormat("ru-RU", {
+            timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric"
+          }).format(new Date());
+          if (snapshot?.date === today && Array.isArray(snapshot.items)) {
+            const groupByCategory = {
+              world: "Мир",
+              russia: "Россия",
+              rostov: "Ростов и Ростовская область"
+            };
+            const group = groupByCategory[newsCategory];
+            news = snapshot.items.filter(item => !group || item.newsGroup === group);
+          }
         } catch (error) {
           console.warn("Alice current-day news snapshot unavailable:", error?.name || "Error");
         }
