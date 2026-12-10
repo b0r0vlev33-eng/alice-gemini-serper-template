@@ -191,6 +191,37 @@ export function parseTheMetalNetRussianBands(html) {
   return [...entries.values()];
 }
 
+
+export function parseImudbRussianGenreBands(html, genreName, genrePageUrl = "") {
+  const entries = new Map();
+  const pattern = /<a\b[^>]*href=["']([^"']*\/artist\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const rawHtml = match[2];
+    const rawLabel = normalize(rawHtml);
+    const heading = rawHtml.match(/<(?:strong|b|h[1-6])\b[^>]*>([\s\S]*?)<\/(?:strong|b|h[1-6])>/i);
+    const slug = match[1].split("?")[0].split("/").filter(Boolean).pop() || "";
+    const markers = /\s+(?:Group\s*·|Person\s*·|Russian\b|Progressive\b|Cyber\b|Melodic\b|Heavy\b|Brutal\b|Symphonic\b|Folk\b|Black\b|Doom\b|Thrash\b|Power\b|Alternative\b|Industrial\b|Metalcore\b|Death\s+Metal\b)/i;
+    const marker = rawLabel.match(markers);
+    const inferredName = marker ? rawLabel.slice(0, marker.index).trim() : rawLabel;
+    const name = normalize(heading ? heading[1] : (inferredName || slug.replace(/-/g, " ")));
+    if (!name || name.length < 2 || name.length > 100) continue;
+    if (/^(?:artist|artists|search|explore|genres)$/i.test(name)) continue;
+    const href = match[1].startsWith("http") ? match[1] : "https://imudb.co" + match[1];
+    const formedYearMatch = rawLabel.match(/\b((?:19|20)\d{2})\b/);
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    const current = entries.get(key) || {
+      name, genres: [], sources: ["IMUDB"], urls: [], country: "Россия",
+      artistType: /Group\s*·\s*RU/i.test(rawLabel) ? "group" : (/Person\s*·\s*RU/i.test(rawLabel) ? "person" : "")
+    };
+    if (genreName && !current.genres.includes(genreName)) current.genres.push(genreName);
+    if (!current.urls.includes(href)) current.urls.push(href);
+    if (genrePageUrl && !current.urls.includes(genrePageUrl)) current.urls.push(genrePageUrl);
+    if (!current.formedYear && formedYearMatch) current.formedYear = Number(formedYearMatch[1]);
+    entries.set(key, current);
+  }
+  return [...entries.values()];
+}
+
 export function parseRostovRockGroups(html) {
   const groups = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -344,6 +375,33 @@ export async function refreshMusicCatalog(db, options = {}) {
     else diagnostics.failed.push("TheMetalNet:NoBandRecordsParsed");
   } catch (error) {
     diagnostics.failed.push("TheMetalNet:" + (error?.name || "Error"));
+  }
+
+  const imudbGenres = [
+    ["melodic-death-metal", "Melodic Death Metal"],
+    ["death-metal", "Death Metal"],
+    ["black-metal", "Black Metal"],
+    ["doom-metal", "Doom Metal"],
+    ["heavy-metal", "Heavy Metal"]
+  ];
+  try {
+    diagnostics.attempted.push("IMUDB");
+    const pages = await Promise.all(imudbGenres.map(async ([slug, genreName]) => {
+      try {
+        const url = "https://imudb.co/genre/" + slug + "/russia/";
+        const response = await fetchWithTimeout(url, timeoutMs);
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return parseImudbRussianGenreBands(await response.text(), genreName, url);
+      } catch (error) {
+        diagnostics.failed.push("IMUDB:" + slug + ":" + (error?.name || "Error"));
+        return [];
+      }
+    }));
+    const bands = pages.flat();
+    artists = mergeArtists(artists, bands);
+    if (bands.length) diagnostics.succeeded.push("IMUDB:" + bands.length);
+  } catch (error) {
+    diagnostics.failed.push("IMUDB:" + (error?.name || "Error"));
   }
 
   try {
