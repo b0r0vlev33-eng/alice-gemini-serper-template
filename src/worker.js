@@ -1,5 +1,6 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
-import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest, getTodayNewsSnapshot } from "./telegram-handler.js";
+import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest, getTodayNewsSnapshot, recordMusicFeedback } from "./telegram-handler.js";
+import { ensureUserProfile } from "./user-profile.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
@@ -333,6 +334,100 @@ export default {
         return Response.json({ ok: diagnostic.ok, readOnly: true, ...diagnostic }, { status: diagnostic.ok ? 200 : 502 });
       } catch (error) {
         return Response.json({ ok: false, readOnly: true, error: String(error?.message || error).slice(0, 240) }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === "/api/music/feedback-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
+      const suffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
+      const makeProfileId = kind => "migration-feedback-" + kind + "-" + suffix;
+      const keyFor = track => {
+        const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+        const title = normalize(track?.title);
+        const artist = normalize(track?.primaryArtist);
+        return title && artist ? title + "|" + artist : "";
+      };
+      const recommend = async (platformUserId) => {
+        const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
+        const profileEnv = {
+          ...env,
+          USER_PROFILE_ID: profile.id,
+          USER_PROFILE_PREFERENCES: profile.profile.preferences || []
+        };
+        const result = await handleSpotifyCommand("персональные рекомендации", platformUserId, profileEnv);
+        const summary = classifySpotifyRecommendationResult(result);
+        const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
+        if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
+        return { profile, result, summary, tracks, profileEnv };
+      };
+      try {
+        const likeUser = makeProfileId("like");
+        const likeBefore = await recommend(likeUser);
+        if (!likeBefore.tracks.length) {
+          return Response.json({ ok: false, stage: "like_baseline", status: likeBefore.summary.status, trackCount: likeBefore.summary.trackCount }, { status: 502 });
+        }
+        const likedTrack = likeBefore.tracks[0];
+        const liked = await recordMusicFeedback(likeUser, likedTrack.id, "like", env.DB, likeUser, "telegram");
+        const likeProfile = await ensureUserProfile(env.DB, "telegram", likeUser);
+        const likePreferenceSaved = likeProfile.profile.preferences.some(item =>
+          item.category === "music" && item.sentiment === "like" &&
+          String(item.text || "").toLocaleLowerCase("ru").includes(String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru"))
+        );
+        const likeAfter = await recommend(likeUser);
+
+        const dislikeUser = makeProfileId("dislike");
+        const dislikeBefore = await recommend(dislikeUser);
+        if (!dislikeBefore.tracks.length) {
+          return Response.json({ ok: false, stage: "dislike_baseline", status: dislikeBefore.summary.status, trackCount: dislikeBefore.summary.trackCount }, { status: 502 });
+        }
+        const dislikedTrack = dislikeBefore.tracks[0];
+        const disliked = await recordMusicFeedback(dislikeUser, dislikedTrack.id, "dislike", env.DB, dislikeUser, "telegram");
+        // Remove only the normal "recently recommended" exclusion in this isolated
+        // test profile. The next request must still exclude the track because of
+        // its explicit dislike, proving that feedback itself affects selection.
+        const stateKey = "music-recommendations/chat-" + dislikeUser + ".json";
+        const state = await getJson(env.DB, stateKey, {});
+        const dislikedKey = keyFor(dislikedTrack);
+        await putJson(env.DB, stateKey, {
+          ...state,
+          recentTrackIds: (state.recentTrackIds || []).filter(id => String(id) !== String(dislikedTrack.id)),
+          recentTrackKeys: (state.recentTrackKeys || []).filter(key => key !== dislikedKey)
+        });
+        const dislikeAfter = await recommend(dislikeUser);
+        const dislikedTrackRepeated = dislikeAfter.tracks.some(track =>
+          String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
+        );
+        return Response.json({
+          ok: liked.ok && disliked.ok && likePreferenceSaved && !dislikedTrackRepeated &&
+            likeAfter.summary.ok && dislikeAfter.summary.ok,
+          testOnly: true,
+          telegramDelivery: false,
+          like: {
+            accepted: liked.ok,
+            track: likedTrack.title,
+            artist: likedTrack.primaryArtist,
+            preferenceSaved: likePreferenceSaved,
+            nextRecommendationCount: likeAfter.tracks.length,
+            nextRecommendations: likeAfter.tracks.map(track => ({ title: track.title, artist: track.primaryArtist }))
+          },
+          dislike: {
+            accepted: disliked.ok,
+            track: dislikedTrack.title,
+            artist: dislikedTrack.primaryArtist,
+            excludedAfterRemovingHistoryExclusion: !dislikedTrackRepeated,
+            nextRecommendationCount: dislikeAfter.tracks.length,
+            nextRecommendations: dislikeAfter.tracks.map(track => ({ title: track.title, artist: track.primaryArtist }))
+          }
+        }, { status: liked.ok && disliked.ok && likePreferenceSaved && !dislikedTrackRepeated &&
+          likeAfter.summary.ok && dislikeAfter.summary.ok ? 200 : 502 });
+      } catch (error) {
+        console.error("Isolated music feedback test failed:", error?.name || "Error");
+        return Response.json({ ok: false, testOnly: true, error: String(error?.message || error).slice(0, 180) }, { status: 502 });
       }
     }
 
