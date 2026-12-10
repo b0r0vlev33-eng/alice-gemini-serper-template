@@ -79,14 +79,16 @@ test("Metal Underground parser imports Russian bands with city, year and reporte
 
 
 test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
-  const html = '<a href="https://themetalnet.com/band/band-123"><img alt="Image">Ария</a><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
+  const html = '<a href="https://themetalnet.com/band/band-123"><img alt="Image">Ария</a><span>Moscow, 1985</span><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
   const entries = parseTheMetalNetRussianBands(html);
   assert.deepEqual(entries[0], {
     name: "Ария",
     genres: ["Heavy Metal"],
     sources: ["TheMetalNet", "MusicBrainz"],
     urls: ["https://themetalnet.com/band/band-123"],
-    country: "Россия"
+    country: "Россия",
+    city: "Moscow",
+    formedYear: 1985
   });
   assert.equal(entries[1].name, "Jane Air");
 });
