@@ -61,9 +61,9 @@ test("track metadata enrichment preserves every selected recommendation", async 
   const tracks = Array.from({ length: 10 }, (_, index) => ({
     id: "deezer-" + index,
     name: "Track " + index,
-    artists: [{ id: "artist-" + index, name: "Artist " + index }],
-    album: { id: "album-" + index, name: "Album " + index },
-    _catalogSource: "deezer"
+    artists: [],
+    album: { name: "Album " + index },
+    _catalogSource: "other"
   }));
   const enriched = await enrichTrackMetadata("", tracks);
   assert.equal(enriched.length, 10);
