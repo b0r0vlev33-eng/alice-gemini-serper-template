@@ -440,41 +440,19 @@ export default {
           recentTrackKeys: [keyFor(likedTrack)].filter(Boolean)
         });
         const feedbackState = await getJson(env.DB, stateKey, {});
-        // The catalog's first full batch is reused for deterministic reselection;
-        // add a live Deezer artist lookup to check that a like promotes a different
-        // song by the liked artist even while Spotify's search API is rate-limited.
-        const likedArtistName = String(likedTrack.primaryArtist || "").trim();
-        const likedArtistCatalog = await searchDeezerTracks(likedArtistName, 50, 7000).catch(() => []);
-        const baselineCandidates = before.tracks.map(track => ({
-          ...track,
-          name: track.title,
-          artists: [{ name: track.primaryArtist }]
-        }));
-        const candidatePool = [...likedArtistCatalog, ...baselineCandidates];
-        candidatePool.sort((a, b) =>
-          scoreMusicDiscoveryTrack(b, [likedArtistName], []) -
-          scoreMusicDiscoveryTrack(a, [likedArtistName], [])
-        );
-        const nextTracks = addEligibleRecommendationTracks({
-          candidates: candidatePool,
-          picks: [],
-          artistCounts: new Map(),
-          exclusionIndex: createMusicExclusionIndex({ recommendationState: feedbackState }),
-          mode: "new",
-          familiarArtists: new Set([likedArtistName.toLocaleLowerCase("ru")]),
-          limit: 4,
-          maxTracksPerArtist: 1
-        });
+        // Run the real recommendation pipeline again after feedback. The disliked
+        // track is removed from ordinary history below, so only explicit feedback
+        // can keep it out of the next batch; the liked artist should be promoted.
+        const afterFeedback = await recommend();
+        const nextTracks = afterFeedback.tracks;
         const dislikedTrackRepeated = nextTracks.some(track =>
           String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
         );
         const likedArtistReturned = nextTracks.some(track =>
-          (track.artists || []).some(artist =>
-            String(artist?.name || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru"))
+          String(track.primaryArtist || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru")
         );
         const ok = liked.ok && disliked.ok && likePreferenceSaved &&
-          (!likedArtistCatalog.length || likedArtistReturned) &&
-          !dislikedTrackRepeated && nextTracks.length >= 1;
+          likedArtistReturned && !dislikedTrackRepeated && nextTracks.length >= 1;
         return Response.json({
           ok,
           testOnly: true,
@@ -498,8 +476,7 @@ export default {
             artist: track.primaryArtist || (track.artists || []).map(item => item.name).join(", ")
           })),
           nextRecommendationCount: nextTracks.length,
-          nextStatus: "live-catalog-reselection",
-          likedArtistCatalogCount: likedArtistCatalog.length,
+          nextStatus: "live-next-recommendation-batch",
           likedArtistReturned
         }, { status: ok ? 200 : 502 });
       } catch (error) {
