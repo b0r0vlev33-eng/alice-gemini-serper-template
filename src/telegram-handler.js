@@ -1159,7 +1159,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   return "";
 }
 
-async function handler(req, res, env = {}) {
+async function handler(req, res, env = {}, executionContext = null) {
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ ok: false }); }
   const cronSecret = env.CRON_SECRET;
   const expectedSecret = cronSecret ? await sha256Hex(cronSecret) : "";
@@ -1207,23 +1207,37 @@ async function handler(req, res, env = {}) {
           await answerTelegramCallback(botToken, callback.id, "Эта команда пока недоступна.");
           return res.status(200).json({ ok: false, menuAction: "unknown" });
         }
-        await answerTelegramCallback(botToken, callback.id, "Выполняю…");
-        const reply = await handleCommand(action.command, callbackChatId, action.text, { ...env, PROFILE_USER_ID: callback.from?.id || callbackChatId });
-        let sent = false;
-        if (Array.isArray(reply?.messages)) {
-          sent = reply.messages.length > 0;
-          for (const payload of reply.messages) {
-            if (!await sendTelegram(botToken, callbackChatId, payload)) { sent = false; break; }
+        await answerTelegramCallback(botToken, callback.id, "Готовлю ответ…");
+        const menuActionTask = (async () => {
+          try {
+            const reply = await handleCommand(action.command, callbackChatId, action.text, { ...env, PROFILE_USER_ID: callback.from?.id || callbackChatId });
+            let sent = false;
+            if (Array.isArray(reply?.messages)) {
+              sent = reply.messages.length > 0;
+              for (const payload of reply.messages) {
+                if (!await sendTelegram(botToken, callbackChatId, payload)) { sent = false; break; }
+              }
+            } else {
+              const telegramPayload = typeof reply === "string" ? reply : {
+                text: reply.text,
+                ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
+              };
+              sent = await sendTelegram(botToken, callbackChatId, telegramPayload);
+            }
+            if (sent && typeof reply?.afterSend === "function") await reply.afterSend();
+            if (!sent) await sendTelegram(botToken, callbackChatId, "Не удалось выполнить команду. Попробуй ещё раз через меню.");
+            return sent;
+          } catch (error) {
+            console.error("Telegram menu action failed:", error?.name || "Error", String(error?.message || "").slice(0, 160));
+            await sendTelegram(botToken, callbackChatId, "Не удалось выполнить команду. Попробуй ещё раз через меню.");
+            return false;
           }
-        } else {
-          const telegramPayload = typeof reply === "string" ? reply : {
-            text: reply.text,
-            ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
-          };
-          sent = await sendTelegram(botToken, callbackChatId, telegramPayload);
+        })();
+        if (executionContext && typeof executionContext.waitUntil === "function") {
+          executionContext.waitUntil(menuActionTask);
+          return res.status(200).json({ ok: true, menuAction: menuActionMatch[1], queued: true });
         }
-        if (sent && typeof reply?.afterSend === "function") await reply.afterSend();
-        if (!sent) await sendTelegram(botToken, callbackChatId, "Не удалось выполнить команду. Попробуй ещё раз через меню.");
+        const sent = await menuActionTask;
         return res.status(200).json({ ok: sent, menuAction: menuActionMatch[1] });
       }
       if (moreCinemaMatch) {
@@ -1439,7 +1453,7 @@ function createResponseAdapter() {
 }
 
 /** Adapt the original webhook logic to the Fetch API used by Cloudflare Workers. */
-export async function handleTelegramWebhook(request, env) {
+export async function handleTelegramWebhook(request, env, executionContext = null) {
   let body = {};
   if (request.method === "POST") {
     try { body = await request.json(); } catch { body = {}; }
@@ -1452,7 +1466,7 @@ export async function handleTelegramWebhook(request, env) {
   const res = createResponseAdapter();
   const runtimeEnv = { ...env, PUBLIC_BASE_URL: new URL(request.url).origin };
   try {
-    await handler(req, res, runtimeEnv);
+    await handler(req, res, runtimeEnv, executionContext);
   } catch (error) {
     // Never let an unexpected handler exception turn a Telegram update into
     // a webhook 500. Telegram retries 5xx responses and can build an update backlog.
