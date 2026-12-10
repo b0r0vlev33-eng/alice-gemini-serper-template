@@ -331,8 +331,8 @@ test("comparison offers verified Wildberries cards when Ozon and Yandex Market a
     assert.match(result, /Альтернативные варианты на Wildberries/);
     assert.match(result, /18\s*000\s*₽/);
     assert.match(result, /24\s*358\s*₽/);
-    const cheapestIndex = result.search(/18[\\s\\u00a0\\u202f]000\\s*₽/);
-    const higherIndex = result.search(/24[\\s\\u00a0\\u202f]358\\s*₽/);
+    const cheapestIndex = result.search(/18[\s\u00a0\u202f]000\s*₽/);
+    const higherIndex = result.search(/24[\s\u00a0\u202f]358\s*₽/);
     assert.ok(cheapestIndex >= 0 && higherIndex > cheapestIndex, "cheapest confirmed Wildberries price should appear first");
     assert.match(result, /wildberries\.ru\/catalog\/465472665/);
     assert.match(result, /wildberries\.ru\/catalog\/465472666/);
