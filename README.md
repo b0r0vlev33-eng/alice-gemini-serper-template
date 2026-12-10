@@ -29,11 +29,11 @@ Cloudflare deployment and resource configuration are documented in:
 
 Use `wrangler.toml` only for production resources. Use `wrangler.test.toml` only for the isolated migration test Worker and test D1 database. Never point the test Worker at production resources.
 
-## Vercel compatibility
+## Hosting cutover
 
-Vercel is no longer the active runtime for Telegram, Alice, storage, or scheduled digests. Its previous deployment is retained temporarily as a rollback/reference only while Cloudflare scheduled delivery is verified. Do not configure production webhooks or Cron Jobs on Vercel.
+Cloudflare Workers + D1 are the only active production runtime. The former Vercel project has been paused; its old deployments are retained only as an inactive historical reference and do not receive production webhooks or scheduled jobs.
 
-The one-time legacy Blob import has completed. Its script and dependency remain only as a migration audit/recovery utility; they are not imported by the Cloudflare Worker runtime. Source Blob objects remain untouched until the rollback window has ended.
+The one-time legacy Blob import completed successfully. Its script and dependency remain as an isolated migration audit/recovery utility; neither is imported by the Cloudflare Worker runtime. The original Blob objects were left untouched.
 
 ## Security
 
