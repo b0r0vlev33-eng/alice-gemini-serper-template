@@ -550,7 +550,7 @@ test("Spotify recommendations retain feedback buttons and commit history only af
 
       assert.equal(response.status, 200);
       assert.equal((await response.json()).ok, deliveryOk);
-      assert.equal(telegramPayloads.length, deliveryOk ? 8 : 1);
+      assert.equal(telegramPayloads.length, deliveryOk ? 10 : 1);
       for (const payload of telegramPayloads) {
         assert.equal(payload.reply_markup.inline_keyboard.length, 1);
         assert.equal(payload.reply_markup.inline_keyboard[0].length, 2);

@@ -433,12 +433,13 @@ export function createMusicExclusionIndex({
 export function addEligibleRecommendationTracks({
   candidates = [],
   picks = [],
-  usedArtistNames = new Set(),
+  artistCounts = new Map(),
   exclusionIndex = { has: () => false },
   mode = "new",
   familiarArtists = new Set(),
   sharedAvoidArtists = new Set(),
   sharedAvoidGenres = [],
+  maxTracksPerArtist = 2,
   limit = 10
 } = {}) {
   for (const track of candidates) {
@@ -447,14 +448,14 @@ export function addEligibleRecommendationTracks({
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
     if (exclusionIndex.has(track)) continue;
     const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
-    if (sharedAvoidGenres.some(genre => discoveredGenre === String(genre).toLocaleLowerCase("ru"))) continue;
     if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
-    const artistKeys = (track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean);
+    const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
     if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
     if (mode === "familiar") {
-      if (!artistKeys.some(name => familiarArtists.has(name)) || artistKeys.some(name => usedArtistNames.has(name))) continue;
-    } else if (artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
-    for (const name of artistKeys) usedArtistNames.add(name);
+      if (!artistKeys.some(name => familiarArtists.has(name))) continue;
+    } else if (artistKeys.some(name => familiarArtists.has(name))) continue;
+    if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
+    for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
   }
   return picks;
@@ -636,7 +637,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const deezerGenreCache = new Map();
   const deezerAlbumCache = new Map();
   const empty = { genres: [], sources: [], sourceCount: 0 };
-  return Promise.all(tracks.slice(0, 8).map(async track => {
+  return Promise.all(tracks.map(async track => {
     if (track._catalogSource === "deezer") {
       const artistId = track._deezerArtistId || track.artists?.[0]?.id || "";
       const albumId = track._deezerAlbumId || track.album?.id || "";
@@ -1065,7 +1066,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // Keep the list consistently useful: aim for ten distinct tracks, while
   // preserving listening history, feedback, language, and artist diversity.
   const recommendationTarget = 10;
-  const usedArtistNames = new Set();
+  const artistCounts = new Map();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
   const seenRecommendationKeys = new Set();
@@ -1079,7 +1080,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
   const selectionRules = {
     picks,
-    usedArtistNames,
+    artistCounts,
+    maxTracksPerArtist: 2,
     exclusionIndex,
     mode,
     familiarArtists,
@@ -1111,7 +1113,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ])].filter(term => !sharedAvoidGenres.some(avoid =>
       avoid.toLocaleLowerCase("ru") === String(term).toLocaleLowerCase("ru")
     )).slice(0, 6);
-    const reserveYandexBatches = await searchInWaves(reserveTerms, async term => {
+    const reserveArtistTerms = candidates.slice(6, 18);
+    const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, 18);
+    const reserveYandexBatches = await searchInWaves(reserveYandexQueries, async term => {
       try { return await searchYandexMusicTracks(term, env, 30); }
       catch (error) {
         console.warn("Yandex Music reserve search failed:", error?.name || "Error");
@@ -1154,7 +1158,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка" + (spotifyRateLimited ? " · резервный каталог" : "");
   const note = (spotifyRateLimited
-      ? (yandexCatalog.length ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку" : "Spotify сейчас недоступен или ограничен. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
+      ? (yandexCatalog.length && deezerFallback.length
+          ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку и Deezer."
+          : yandexCatalog.length
+            ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку."
+            : deezerFallback.length
+              ? "Spotify сейчас недоступен или ограничен. Использую Deezer; Яндекс Музыка не вернула подходящие результаты."
+              : "Spotify сейчас недоступен или ограничен. Резервные каталоги не вернули подходящие результаты.")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
