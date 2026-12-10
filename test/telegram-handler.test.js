@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates, mergeCinemaCandidates } from "../src/telegram-handler.js";
+import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates, mergeCinemaCandidates, getTodayNewsSnapshot } from "../src/telegram-handler.js";
 import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
@@ -178,6 +178,42 @@ test("Spotify OAuth state round-trip succeeds with a mocked token exchange", asy
   }
 });
 
+
+test("news digest backfills missing Rostov headlines from other feeds and still targets ten items", async () => {
+  const originalFetch = globalThis.fetch;
+  const now = new Date();
+  const makeFeed = (prefix, count) => `<?xml version="1.0"?><rss version="2.0"><channel>${Array.from({ length: count }, (_, index) =>
+    `<item><title>${prefix} новость номер ${index + 1}</title><link>https://news.example/${prefix}-${index + 1}</link><description>Свежая публикация.</description><pubDate>${new Date(now.getTime() - index * 60000).toUTCString()}</pubDate></item>`
+  ).join("")}</channel></rss>`;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("161.ru") || url.includes("news161.ru")) {
+      return new Response(`<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>`, {
+        status: 200, headers: { "content-type": "application/rss+xml" }
+      });
+    }
+    if (url.includes("lenta.ru")) return new Response(makeFeed("Российская", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("ria.ru")) return new Response(makeFeed("Федеральная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("vesti.ru")) return new Response(makeFeed("Региональная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("gazeta.ru")) return new Response(makeFeed("Общероссийская", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("bbci.co.uk")) return new Response(makeFeed("Мировая", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("rss.dw.com")) return new Response(makeFeed("Международная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("news.google.com")) return new Response(makeFeed("Глобальная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    return new Response(`<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>`, {
+      status: 200, headers: { "content-type": "application/rss+xml" }
+    });
+  };
+  try {
+    const snapshot = await getTodayNewsSnapshot();
+    assert.equal(snapshot.groups.rostov, 0);
+    assert.equal(snapshot.groups.russia, 7);
+    assert.equal(snapshot.groups.world, 3);
+    assert.equal(snapshot.items.length, 10);
+    assert.ok(snapshot.items.every(item => !item.recentFallback));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("Telegram /news returns current-day headlines across world, Russia and Rostov feeds", async () => {
   const originalFetch = globalThis.fetch;

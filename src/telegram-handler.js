@@ -520,13 +520,24 @@ export async function getTodayNewsSnapshot() {
     }
     return selected;
   };
-  const local = selectUnique(rostovFeed.filter(isRostovRegionNews)
-    .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date)), 4, 2);
-  const national = selectUnique(russiaFeed.filter(isMajorNationalNews)
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), 3, 2);
+  // Local stories can also arrive through national/world RSS feeds when the dedicated Rostov feeds are unavailable.
+  const localCandidates = [...rostovFeed, ...russiaFeed, ...worldFeed]
+    .filter(isRostovRegionNews)
+    .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date));
+  const local = selectUnique(localCandidates, 4, 2);
+  const nationalCandidates = [
+    ...russiaFeed.filter(isMajorNationalNews),
+    ...russiaFeed.filter(item => !isMajorNationalNews(item) && !isRostovRegionNews(item))
+  ].sort((a, b) =>
+    Number(isMajorNationalNews(b)) - Number(isMajorNationalNews(a)) || Date.parse(b.date) - Date.parse(a.date)
+  );
+  // Reallocate unused local slots to Russia, then World, so the digest can still reach ten distinct headlines.
+  const nationalLimit = Math.min(7, 3 + (4 - local.length));
+  const national = selectUnique(nationalCandidates, nationalLimit, 2);
+  const worldLimit = Math.max(0, 10 - local.length - national.length);
   const world = selectUnique(worldFeed
     .filter(item => !isRostovRegionNews(item) && !isMajorNationalNews(item))
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), 3, 2);
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), worldLimit, 2);
   const items = [
     ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
     ...national.map(item => ({ ...item, newsGroup: "Россия" })),
@@ -1330,15 +1341,8 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     return "<b>Новости Ростова-на-Дону · " + todayLabel() + "</b>\n\n" + renderNewsDetails(selected);
   }
   if (command === "top") {
-    const results = await Promise.all([loadToday("world", 80), loadToday("russia", 100), loadToday("rostov", 100)]);
-    const combined = results.flat().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-    const seen = new Set();
-    const unique = combined.filter(item => {
-      const key = String(item.title || "").toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-      if (!key || seen.has(key)) return false;
-      seen.add(key); return true;
-    });
-    return newsReply("Топ-10 новостей дня: мир, Россия и Ростов · " + todayLabel(), unique, 10);
+    const snapshot = await getTodayNewsSnapshot();
+    return newsReply("Топ-10 новостей дня: Ростов, Россия и мир · " + snapshot.date, snapshot.items, 10);
   }
   if (command === "all") {
     const [music, cinema, rock, world, russia, rostov] = await Promise.all([

@@ -319,8 +319,8 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/free-digest-test)"
-          echo "$response" | jq '{ok, error, readOnly, telegramDelivery, candidatesChecked, availableCount, freeTitles, newFreeTitles, minimumRating, allRatingsAtLeastMinimum, items}'
-          echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false and .candidatesChecked >= 1 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+          echo "$response" | jq '{ok, error, readOnly, telegramDelivery, candidatesDiscovered, watchedExcludedCount, candidatesChecked, availableCount, freeTitles, newFreeTitles, minimumRating, allRatingsAtLeastMinimum, items}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false and .candidatesChecked >= 1 and .watchedExcludedCount >= 0 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
 
       - name: Inspect public Kinopoisk profile in isolated Worker (read-only)
         env:
