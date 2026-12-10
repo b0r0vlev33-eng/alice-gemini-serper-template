@@ -2,6 +2,11 @@ name: Import Vercel Blob state into Cloudflare D1
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+    paths:
+      - ".cloudflare/import-vercel-blob.trigger"
 
 permissions:
   contents: read
@@ -19,6 +24,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Require explicit one-time import marker
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          test -f .cloudflare/import-vercel-blob.trigger
+          test "$(head -n 1 .cloudflare/import-vercel-blob.trigger)" = "IMPORT_LEGACY_BLOB_STATE_INTO_PRODUCTION_D1"
 
       - name: Verify source and destination credentials
         run: |
@@ -41,7 +53,7 @@ jobs:
       - name: Import state into Cloudflare D1
         run: |
           for file in blob-import-*.sql; do
-            npx --yes wrangler@4 d1 execute personal-assistant-db --remote --file="$file"
+            npx --yes wrangler@4 d1 execute personal-assistant-db --remote --config wrangler.toml --file="$file"
           done
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -49,7 +61,7 @@ jobs:
 
       - name: Verify imported D1 object counts
         run: |
-          npx --yes wrangler@4 d1 execute personal-assistant-db --remote --command "SELECT COUNT(*) AS total_objects, SUM(CASE WHEN key LIKE 'music-trends/%' THEN 1 ELSE 0 END) AS music_trend_objects, SUM(CASE WHEN key LIKE 'music-recommendations/%' THEN 1 ELSE 0 END) AS music_recommendation_objects, SUM(CASE WHEN key LIKE 'recommendations/%' THEN 1 ELSE 0 END) AS recommendation_objects FROM blob_objects;"
+          npx --yes wrangler@4 d1 execute personal-assistant-db --remote --config wrangler.toml --command "SELECT COUNT(*) AS total_objects, COALESCE(SUM(CASE WHEN key LIKE 'music-trends/%' THEN 1 ELSE 0 END), 0) AS music_trend_objects, COALESCE(SUM(CASE WHEN key LIKE 'music-recommendations/%' THEN 1 ELSE 0 END), 0) AS music_recommendation_objects, COALESCE(SUM(CASE WHEN key LIKE 'recommendations/%' THEN 1 ELSE 0 END), 0) AS recommendation_objects FROM blob_objects;"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
