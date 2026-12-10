@@ -64,8 +64,6 @@ export default {
           testOnly: true,
           telegramDelivery: false,
           candidateCount: candidates.length,
-            minimumRating: 5,
-            allRatingsAtLeastMinimum: candidates.every(item => Number(item.rating) >= 5),
           serperCandidateCount: discovery.serperCandidateCount,
           fallbackUsed: discovery.fallbackUsed,
           fallbackSource: discovery.fallbackSource,
@@ -151,7 +149,7 @@ export default {
           unseenCount: result.unseenCount || 0,
           remainingCount: result.remainingCount || 0,
           candidates
-        }, { status: candidates.length ? 200 : 502 });
+        }, { status: candidates.length > 0 && candidates.every(item => Number(item.rating) >= 5) ? 200 : 502 });
       } catch (error) {
         console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
