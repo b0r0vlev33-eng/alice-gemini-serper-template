@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -59,4 +59,20 @@ test("DARKSIDE catalog preserves Russian country metadata for discovery", () => 
 test("DARKSIDE parser reads Russian country from the surrounding band row", () => {
   const entries = parseDarksideBandEntries('<tr><td><a href="/band/77/">Abdication</a></td><td>Россия</td></tr>');
   assert.deepEqual(entries, [{ name: "Abdication", country: "Россия" }]);
+});
+
+
+test("Metal Underground parser imports Russian bands with city, year and reported status", () => {
+  const html = '<table><tr><td><a href="/bands/details.cfm?bandid=123">Wildways</a></td><td>2009</td><td>Moscow</td><td>Active</td><td>3</td></tr></table>';
+  const entries = parseMetalUndergroundRussianBands(html);
+  assert.deepEqual(entries, [{
+    name: "Wildways",
+    genres: [],
+    sources: ["Metal Underground"],
+    urls: ["https://www.metalunderground.com/bands/details.cfm?bandid=123"],
+    country: "Россия",
+    city: "Moscow",
+    formedYear: 2009,
+    status: "reported-active"
+  }]);
 });
