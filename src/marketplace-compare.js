@@ -276,13 +276,25 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
     if (wildberries?.ok && pricedWildberriesItems.length) {
       const wbItems = pricedWildberriesItems.slice(0, 3).map(item =>
         "• <b>" + escapeHtml(item.title) + "</b>" +
-        (item.price != null ? "\nЦена: " + money(item.price) : "\nЦена не получена") +
+        "\nЦена: " + money(item.price) +
         (item.rating != null ? " · рейтинг " + escapeHtml(item.rating) : "") +
         (item.reviewCount ? " · отзывов " + new Intl.NumberFormat("ru-RU").format(item.reviewCount) : "") +
         '\n<a href="' + escapeHtml(item.link) + '">Открыть на Wildberries</a>'
       ).join("\n\n");
+      const savedCoupons = (Array.isArray(coupons) ? coupons : []).slice(0, 10);
+      const wbCouponNote = savedCoupons.length
+        ? "\n\n<b>Сохранённые промокоды (не учтены в цене Wildberries):</b>\n" +
+          savedCoupons.map(item =>
+            "• <b>" + escapeHtml(item.code) + "</b>" +
+            (item.merchant ? " · " + escapeHtml(item.merchant) : " · площадка не указана") +
+            (item.expiresAt ? " · " + (item.expiryInferred ? "ориентировочно до " : "до ") + new Date(item.expiresAt).toLocaleDateString("ru-RU") : "") +
+            (item.source ? " · " + escapeHtml(item.source) : "") +
+            (item.sourceUrl ? ' · <a href="' + escapeHtml(item.sourceUrl) + '">пост</a>' : "")
+          ).join("\n") +
+          "\nПромокоды не применены и не вычтены из цен: проверь условия отдельно."
+        : "";
       return "<b>Ozon и Яндекс Маркет не вернули подтверждённые карточки.</b> Победителя между ними не определяю.\n\n" +
-        "<b>Альтернативные варианты на Wildberries:</b>\n" + wbItems +
+        "<b>Альтернативные варианты на Wildberries:</b>\n" + wbItems + wbCouponNote +
         "\n\nЭто отдельная площадка, а не сравнение цен с Ozon/Яндекс Маркет. Прямой поиск: " +
         '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
         '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
