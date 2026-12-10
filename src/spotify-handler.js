@@ -372,10 +372,24 @@ export function createMusicExclusionIndex({
   const feedback = recommendationState.feedback || {};
   const dislikedIds = new Set(Object.entries(feedback)
     .filter(([, vote]) => vote?.vote === "dislike").map(([id]) => String(id)));
-  const dislikedArtists = new Set(Object.values(feedback)
-    .filter(vote => vote?.vote === "dislike")
-    .map(vote => String(vote.primaryArtist || "").toLocaleLowerCase("ru").trim())
-    .filter(Boolean));
+  const dislikedArtistTracks = new Map();
+  for (const [id, vote] of Object.entries(feedback)) {
+    if (vote?.vote !== "dislike") continue;
+    const artist = String(vote.primaryArtist || "").toLocaleLowerCase("ru").trim();
+    if (!artist) continue;
+    const trackKey = recommendationTrackKey({
+      name: vote.name || vote.trackName,
+      artists: [{ name: vote.primaryArtist }]
+    }) || String(id);
+    const tracks = dislikedArtistTracks.get(artist) || new Set();
+    tracks.add(trackKey);
+    dislikedArtistTracks.set(artist, tracks);
+  }
+  // One disliked song excludes that song only. Avoid an entire artist only
+  // after the user has rejected at least two distinct tracks by that artist.
+  const dislikedArtists = new Set([...dislikedArtistTracks.entries()]
+    .filter(([, tracks]) => tracks.size >= 2)
+    .map(([artist]) => artist));
   const trackMeta = recommendationState.trackMeta || {};
   const dislikedKeys = new Set(Object.entries(feedback)
     .filter(([, vote]) => vote?.vote === "dislike")
