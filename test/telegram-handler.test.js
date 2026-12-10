@@ -1440,3 +1440,79 @@ test("Production Telegram self-test endpoint rejects requests without the existi
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Every one of the 25 inline menu actions reaches its command handler and sends a response in isolation", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let messageId = 0;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const payload = options.body ? JSON.parse(options.body) : {};
+    if (url.hostname === "api.telegram.org") {
+      const method = url.pathname.split("/").pop();
+      calls.push({ method, payload });
+      return Response.json({ ok: true, result: { message_id: ++messageId } });
+    }
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Тестовая публикация для изолированной проверки</title><link>https://news.example/test</link><description>Тестовый материал.</description><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+
+  const actions = [
+    "news", "top", "rostov", "rock", "music_today", "cinema_today",
+    "music_recommend", "music_profile", "music_ru", "music_foreign",
+    "similar", "familiar", "expand", "yandex_sync", "spotify_connect",
+    "film", "series", "recommend", "products", "compare", "coupons",
+    "digest", "profile", "link_alice", "forget"
+  ];
+
+  try {
+    for (const action of actions) {
+      const db = createProfileDb();
+      const secret = "isolated-menu-action-secret";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+      const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const before = calls.length;
+      const pending = [];
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-telegram-bot-api-secret-token": signature
+        },
+        body: JSON.stringify({
+          callback_query: {
+            id: "menu-action-" + action,
+            data: "mm:run:" + action,
+            from: { id: 123 },
+            message: { message_id: 50, chat: { id: 123, type: "private" } }
+          }
+        })
+      }), {
+        CRON_SECRET: secret,
+        TELEGRAM_BOT_TOKEN: "isolated-test-token",
+        TELEGRAM_CHAT_ID: "123",
+        PUBLIC_BASE_URL: "https://worker.example",
+        DB: db
+      }, { waitUntil(promise) { pending.push(promise); } });
+
+      assert.equal(response.status, 200, action + " callback should be accepted");
+      const payload = await response.json();
+      assert.equal(payload.menuAction, action);
+      assert.equal(payload.queued, true);
+      await Promise.all(pending);
+
+      const actionCalls = calls.slice(before);
+      assert.ok(actionCalls.some(call => call.method === "answerCallbackQuery"), action + " should acknowledge its button");
+      assert.ok(actionCalls.some(call => call.method === "sendMessage"), action + " should send a response");
+      assert.equal(
+        actionCalls.some(call => /Не удалось выполнить команду/.test(String(call.payload.text || ""))),
+        false,
+        action + " should not fall into the generic command-failure response"
+      );
+    }
+    assert.equal(actions.length, 25);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
