@@ -529,7 +529,7 @@ function errorForUser(error) {
   }
 }
 
-async function handler(req, res, env = {}) {
+async function handler(req, res, env = {}, executionCtx = null) {
   const startedAt = Date.now();
   if (req.method === "GET") {
     return res.status(200).json({
@@ -724,7 +724,7 @@ async function handler(req, res, env = {}) {
         ...env,
         USER_PROFILE_PREFERENCES: profilePreferences,
         USER_PROFILE_ID: linkedProfile?.id || ""
-      }, { fast: true });
+      }, { fast: true, executionCtx });
       let musicAnswer = "";
       let musicUserState = oldUserState;
       if (musicResult && typeof musicResult === "object" && Array.isArray(musicResult.messages)) {
@@ -885,7 +885,7 @@ function createResponseAdapter() {
   };
 }
 
-export async function handleAliceRequest(request, env = {}) {
+export async function handleAliceRequest(request, env = {}, executionCtx = null) {
   let body = {};
   if (request.method === "POST") {
     try { body = await request.json(); } catch { body = {}; }
@@ -896,6 +896,6 @@ export async function handleAliceRequest(request, env = {}) {
     body
   };
   const res = createResponseAdapter();
-  await handler(req, res, env);
+  await handler(req, res, env, executionCtx);
   return res.toResponse();
 }

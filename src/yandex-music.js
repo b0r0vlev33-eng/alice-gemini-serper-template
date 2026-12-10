@@ -317,11 +317,20 @@ export async function searchYandexMusicTracks(query, env, limit = 20) {
   return normalizeYandexSearchResults(result, limit);
 }
 
-export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000) {
+export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000, executionCtx = null) {
   try {
     const current = await getJson(env.DB, PROFILE_KEY, null);
     const updatedAt = Date.parse(current?.updatedAt || "");
     if (current && Number.isFinite(updatedAt) && Date.now() - updatedAt < maxAgeMs) return current;
+    // Alice can rank against the complete last-known snapshot immediately.
+    // Cloudflare waitUntil refreshes the same full profile after the response,
+    // so the voice request does not block on Yandex account/history/library APIs.
+    if (current && executionCtx && typeof executionCtx.waitUntil === "function") {
+      executionCtx.waitUntil(syncYandexMusicProfile(env).catch(error => {
+        console.warn("Yandex Music background refresh failed:", error?.name || "Error");
+      }));
+      return current;
+    }
     await syncYandexMusicProfile(env);
     return await getJson(env.DB, PROFILE_KEY, null);
   } catch (error) {
