@@ -263,7 +263,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
   }
   if (!ozon.length && !market.length) {
     if (!env.SERPER_API_KEY) {
-      return "Автоматический поиск карточек пока не настроен: SERPER_API_KEY отсутствует, а бесплатный резервный поиск временно недоступен. Открой прямую выдачу: " +
+      return "Не удалось подтвердить карточки в бесплатной резервной выдаче. SERPER_API_KEY не настроен. Открой прямую выдачу: " +
         '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
         '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
     }
