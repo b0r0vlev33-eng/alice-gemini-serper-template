@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, buildWeeklyCinemaDiscoverParams, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
+import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, buildWeeklyCinemaDiscoverParams, getWeeklyFreeCinemaSnapshot, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
 import worker from "../src/worker.js";
 
 test("free cinema availability includes only free and ad-supported providers", () => {
