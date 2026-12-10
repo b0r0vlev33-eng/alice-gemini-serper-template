@@ -716,12 +716,22 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
   return tracks.map((track, index) => {
     const artists = (track.artists || []).map(artist => artist.name).join(", ");
     const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
-    const trackUrl = track.external_urls?.spotify || track.external_urls?.yandex || (String(track.id || "").startsWith("yandex-")
-      ? "https://music.yandex.ru/"
-      : "https://open.spotify.com/track/" + track.id);
+    const source = track._catalogSource || (String(track.id || "").startsWith("yandex-") ? "yandex" : "spotify");
+    const trackUrl = source === "deezer"
+      ? track.external_urls?.deezer || track.external_urls?.spotify
+      : source === "yandex"
+        ? track.external_urls?.yandex || track.external_urls?.spotify
+        : track.external_urls?.spotify || track.external_urls?.deezer || track.external_urls?.yandex ||
+          "https://open.spotify.com/track/" + track.id;
+    const trackLinkLabel = source === "deezer" ? "Открыть в Deezer"
+      : source === "yandex" ? "Открыть в Яндекс Музыке" : "Открыть в Spotify";
     const youtubeSearchUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(primaryArtist + " " + track.name + " official audio");
     const album = track.album?.name || "Альбом не указан";
-    const albumUrl = track.album?.external_urls?.spotify;
+    const albumUrl = source === "deezer"
+      ? track.album?.external_urls?.deezer || track.album?.external_urls?.spotify
+      : source === "yandex"
+        ? track.album?.external_urls?.yandex || track.album?.external_urls?.spotify
+        : track.album?.external_urls?.spotify || track.album?.external_urls?.deezer || track.album?.external_urls?.yandex;
     const year = String(track.album?.release_date || "").slice(0, 4) || "год не указан";
     const genreInfo = track.genreInfo || { genres: [], sources: [], sourceCount: 0 };
     const genres = genreInfo.genres?.length
@@ -732,7 +742,7 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
       "\\nЖанры: " + escapeTelegram(genres) +
       "\\nИсточники жанров: " + escapeTelegram(sourceLine) +
       "\\nГод: " + escapeTelegram(year) +
-      '\\n<a href="' + escapeTelegram(trackUrl) + '">Открыть трек</a>' +
+      '\\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
       (albumUrl ? '\\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
       ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>';
     const heading = index === 0
