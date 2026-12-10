@@ -352,7 +352,7 @@ function isCinemaFeedbackExcluded(item, excludedKeys) {
   return recommendationTitleKeys(item).some(key => excludedKeys.has(key));
 }
 
-async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId = chatId, platform = "telegram") {
+export async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId = chatId, platform = "telegram") {
   const sharedProfile = await findUserProfile(db, platform, userId).catch(() => null);
   const stateKey = sharedProfile?.id || chatId;
   const pathname = "recommendations/chat-" + String(stateKey) + ".json";
