@@ -85,6 +85,17 @@ jobs:
             .integrations.scheduledDigests == true
           '
 
+      - name: Register grouped Telegram command menu without touching the webhook
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-menu)"
+          echo "$response" | jq '{ok, commandCount, menuButton}'
+          echo "$response" | jq -e '.ok == true and .commandCount == 7 and .menuButton == "commands"'
       - name: Verify the existing Telegram webhook was not changed
         env:
           # Legacy secret name; this is the live production bot credential.
