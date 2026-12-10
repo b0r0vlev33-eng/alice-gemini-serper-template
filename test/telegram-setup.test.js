@@ -47,7 +47,10 @@ test("Telegram setup registers webhook and persistent command menu", async () =>
     assert.ok(calls[2].url.endsWith("/setChatMenuButton"));
     assert.deepEqual(calls[2].body, { menu_button: { type: "commands" } });
     assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "news"));
-    assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "music_today"));
+    assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "menu"));
+    assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "music"));
+    assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "cinema"));
+    assert.ok(TELEGRAM_BOT_COMMANDS.some(item => item.command === "shop"));
   } finally {
     globalThis.fetch = originalFetch;
   }
