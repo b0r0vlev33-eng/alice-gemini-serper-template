@@ -152,15 +152,16 @@ function mergeArtists(...collections) {
   const map = new Map();
   for (const artist of collections.flat()) {
     const rawName = normalize(artist?.name);
-    const countryFromName = rawName.match(/\\[\\s*(Россия|Russia)\\s*\\]$/i) ? "Россия" : "";
-    const name = rawName.replace(/\\s*\\[\\s*(?:Россия|Russia)\\s*\\]$/i, "").trim();
+    const countryFromName = rawName.match(/\[\s*(Россия|Russia)\s*\]$/i) ? "Россия" : "";
+    const name = rawName.replace(/\s*\[\s*(?:Россия|Russia)\s*\]$/i, "").trim();
     if (!name) continue;
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName };
     for (const genre of artist.genres || []) if (genre && !current.genres.includes(genre)) current.genres.push(genre);
     for (const source of artist.sources || []) if (source && !current.sources.includes(source)) current.sources.push(source);
     for (const url of artist.urls || []) if (url && !current.urls.includes(url)) current.urls.push(url);
-    if (artist.status && !current.status) current.status = artist.status;\n    if ((artist.country || countryFromName) && !current.country) current.country = artist.country || countryFromName;
+    if (artist.status && !current.status) current.status = artist.status;
+    if ((artist.country || countryFromName) && !current.country) current.country = artist.country || countryFromName;
     map.set(key, current);
   }
   return [...map.values()];
