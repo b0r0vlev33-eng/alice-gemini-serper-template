@@ -76,6 +76,23 @@ test("Serper diagnostics expose sanitized provider errors without leaking API ke
   }
 });
 
+test("Serper credit exhaustion is reported separately from invalid credentials", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(
+    { message: "Not enough credits" },
+    { status: 400 }
+  );
+  try {
+    const result = await runIntegrationSmokeTest({ SERPER_API_KEY: "configured-key" });
+    assert.equal(result.checks.ozon.status, "quota_exhausted");
+    assert.equal(result.checks.kinopoisk.status, "quota_exhausted");
+    assert.equal(result.checks.ozon.httpStatus, 400);
+    assert.match(result.checks.ozon.error, /Not enough credits/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fallback", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -108,7 +125,7 @@ test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fal
     });
     assert.equal(result.checks.bingFallback.status, "ok");
     assert.equal(result.checks.bingFallback.provider, "bing_rss");
-    assert.equal(result.checks.bingFallback.ozonProductResults, 1);
+    assert.equal(result.checks.bingFallback.ozonSearchResults, 2);\n    assert.equal(result.checks.bingFallback.kinopoiskSearchResults, 2);\n    assert.equal(result.checks.bingFallback.ozonProductResults, 1);
     assert.equal(result.checks.bingFallback.kinopoiskCardFound, true);
     assert.equal(result.checks.bingFallback.kinopoiskRatingFound, true);
     assert.equal(calls.filter(url => url.includes("bing.com/search")).length, 2);
