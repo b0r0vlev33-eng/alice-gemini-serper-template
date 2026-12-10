@@ -120,5 +120,5 @@ test("morning digest renders a separate song of the day with its reason and YouT
   assert.match(message, /ПЕСНЯ ДНЯ/);
   assert.match(message, /New Band — New Track/);
   assert.match(message, /Подходит по жанру/);
-  assert.match(message, /youtube\\.com\\/watch\\?v=abc123/);
+  assert.ok(message.includes("youtube.com/watch?v=abc123"));
 });
