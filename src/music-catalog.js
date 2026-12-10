@@ -137,7 +137,11 @@ export function parseDarksideBandEntries(html) {
   const pattern = /<a\b[^>]*href=["'][^"']*(?:\/bands?\/|band\.(?:php|phtml)|bands\.php)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const raw = normalize(match[1]);
-    const countryMatch = raw.match(/\[\s*(Россия|Russia)\s*\]$/i);
+    const afterAnchor = String(html || "").slice(match.index, match.index + 900);
+    const rowEnd = afterAnchor.search(/<\\/(?:tr|li)>/i);
+    const rowContext = rowEnd >= 0 ? afterAnchor.slice(0, rowEnd) : afterAnchor.slice(0, 240);
+    const countryMatch = raw.match(/\[\s*(Россия|Russia)\s*\]$/i) ||
+      rowContext.match(/(?:Россия|Russia)/i);
     const country = countryMatch ? "Россия" : "";
     const name = raw.replace(/\s*\[\s*(?:Россия|Russia)\s*\]$/i, "").trim();
     if (!name || name.length > 100 || name.length < 2) continue;
