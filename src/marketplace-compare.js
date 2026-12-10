@@ -77,7 +77,7 @@ export function extractStructuredProductPrice(html) {
   return null;
 }
 
-async function fetchMarketplacePagePrice(url) {
+async function fetchMarketplacePagePrice(url, timeoutMs = 4500) {
   try {
     const response = await fetch(url, {
       headers: {
@@ -85,7 +85,7 @@ async function fetchMarketplacePagePrice(url) {
         "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
         "User-Agent": "Mozilla/5.0 (compatible; PersonalAssistant/1.0)"
       },
-      signal: AbortSignal.timeout(4500)
+      signal: AbortSignal.timeout(Math.max(100, Math.min(4500, Number(timeoutMs) || 4500)))
     });
     if (!response.ok) return null;
     const html = await response.text();
@@ -180,12 +180,12 @@ export function isMarketplaceCompareIntent(value) {
   return /^\/(?:compare|сравнить)(?:\s|$)/i.test(text) ||
     /^(?:сравни\s+(?:цены|товары|маркетплейсы|стоимость)|где\s+дешевле|сравнить\s+(?:цены|товары)|найди\s+(?:самую\s+низкую\s+цену|дешевле))(?:[\s:,-]|$)/iu.test(text);
 }
-async function serperSearch(query, apiKey) {
+async function serperSearch(query, apiKey, timeoutMs = 7000) {
   const response = await fetch(SERPER_ENDPOINT, {
     method: "POST",
     headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 10 }),
-    signal: AbortSignal.timeout(7000)
+    signal: AbortSignal.timeout(Math.max(100, Math.min(7000, Number(timeoutMs) || 7000)))
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -204,8 +204,10 @@ function formatMarketplace(item, name) {
   return "<b>" + name + ":</b> " + escapeHtml(item.title) + "\n" +
     regular + "\n" + card + "\n<a href=\"" + escapeHtml(item.link) + "\">Открыть товар</a>";
 }
-export async function compareMarketplacePrices(query, env = {}, coupons = []) {
+export async function compareMarketplacePrices(query, env = {}, coupons = [], timeoutMs = 7000) {
   const cleanQuery = String(query || "").trim().slice(0, 180);
+  const startedAt = Date.now();
+  const remainingMs = () => Math.max(100, Math.min(7000, Number(timeoutMs) - (Date.now() - startedAt)));
   if (!cleanQuery) return "Что сравнить? Напиши точную модель или название товара. Например: «Sony WH-1000XM5» или «робот-пылесос Roborock Q8 Max».";
   if (!env.SERPER_API_KEY) {
     return "Для автоматического сравнения карточек Ozon и Яндекс Маркета пока нужен SERPER_API_KEY в Cloudflare Worker.\n" +
@@ -223,8 +225,8 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       error?.name === "TimeoutError" || error?.name === "AbortError" ? "тайм-аут" : "ошибка сети";
   };
   const initialResults = await Promise.allSettled([
-    serperSearch("site:ozon.ru/product " + cleanQuery + " цена Ozon Карта", env.SERPER_API_KEY),
-    serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY)
+    serperSearch("site:ozon.ru/product " + cleanQuery + " цена Ozon Карта", env.SERPER_API_KEY, remainingMs()),
+    serperSearch("site:market.yandex.ru/product-- " + cleanQuery + " цена Яндекс Пэй зеленая цена", env.SERPER_API_KEY, remainingMs())
   ]);
   if (initialResults[0].status === "fulfilled") ozonData = initialResults[0].value;
   else ozonError = errorReason(initialResults[0].reason);
@@ -245,7 +247,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
     }
     return [...merged.values()].sort((a, b) => b.score - a.score || (a.price || Infinity) - (b.price || Infinity)).slice(0, MAX_RESULTS);
   };
-  if (!ozon.length || !market.length || !ozon.some(item => item.price) || !market.some(item => item.price)) {
+  if (remainingMs() > 350 && (!ozon.length || !market.length || !ozon.some(item => item.price) || !market.some(item => item.price))) {
     const fallbackQueries = [];
     if ((!ozon.length || !ozon.some(item => item.price)) && ozonData) {
       fallbackQueries.push(["ozon", "ozon.ru " + cleanQuery + " цена купить"]);
@@ -254,7 +256,7 @@ export async function compareMarketplacePrices(query, env = {}, coupons = []) {
       fallbackQueries.push(["yandex", "market.yandex.ru " + cleanQuery + " цена купить"]);
     }
     const fallbackResults = await Promise.allSettled(fallbackQueries.map(([, searchQuery]) =>
-      serperSearch(searchQuery, env.SERPER_API_KEY)
+      serperSearch(searchQuery, env.SERPER_API_KEY, remainingMs())
     ));
     for (let i = 0; i < fallbackResults.length; i += 1) {
       const marketplace = fallbackQueries[i][0];
