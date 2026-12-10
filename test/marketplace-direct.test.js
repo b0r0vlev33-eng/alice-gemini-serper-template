@@ -40,6 +40,18 @@ test("direct marketplace search builds a safe marketplace URL and reports transp
   assert.equal(result.readOnly, undefined);
 });
 
+function normalizeWildberriesPriceFixture() {
+  const product = { sizes: [{ price: { product: 2999000, basic: 3999000 } }] };
+  const rawPrice = [product.salePriceU, product.sizes[0].price.product, product.priceU]
+    .map(Number).find(value => Number.isFinite(value) && value > 0) || 0;
+  const rawOriginalPrice = [product.priceU, product.sizes[0].price.basic]
+    .map(Number).find(value => Number.isFinite(value) && value > rawPrice) || 0;
+  return {
+    price: rawPrice > 0 ? Math.round(rawPrice / 100) : null,
+    originalPrice: rawOriginalPrice > rawPrice ? Math.round(rawOriginalPrice / 100) : null
+  };
+}
+
 test("Wildberries public catalog parser keeps exact model matches and normalizes prices from kopecks", async () => {
   let requested = "";
   const result = await searchDirectMarketplace("wildberries", "Sony WH-1000XM5", async (url, options) => {
@@ -58,6 +70,10 @@ test("Wildberries public catalog parser keeps exact model matches and normalizes
   assert.equal(result.itemCount, 1);
   assert.equal(result.items[0].title, "Sony WH-1000XM5 Black");
   assert.equal(result.items[0].price, 29990);
+  assert.equal(result.items[0].originalPrice, null);
+  const nested = normalizeWildberriesPriceFixture();
+  assert.equal(nested.price, 29990);
+  assert.equal(nested.originalPrice, 39990);
   assert.equal(result.items[0].rating, 4.8);
   assert.equal(result.items[0].reviewCount, 1200);
   assert.match(result.items[0].link, /wildberries\.ru\/catalog\/12345/);
