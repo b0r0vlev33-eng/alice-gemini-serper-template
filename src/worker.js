@@ -140,6 +140,8 @@ export default {
           recommendationStateCommitted: false,
           kind,
           candidateCount: candidates.length,
+          minimumRating: 5,
+          allRatingsAtLeastMinimum: candidates.every(item => Number(item.rating) >= 5),
           youtubeEnabled: youtube.enabled,
           youtubeReviewCount: candidates.reduce((sum, item) => sum + item.youtubeReviews.length, 0),
           youtubeCuratedCount: youtube.curated.length,
