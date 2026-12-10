@@ -175,13 +175,13 @@ jobs:
         run: |
           if [[ -z "$TEST_CRON_SECRET" ]]; then
             echo "Skipped provider smoke test: TEST_CRON_SECRET is not configured in GitHub Actions."
-            echo "spotify_rate_limited=true" >> "$GITHUB_OUTPUT"
+            echo "spotify_ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             -H "Content-Type: application/json" \
-            --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true}' \
+            --data '{"skipSpotify":false,"skipGemini":true,"forceBing":true}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
             echo "$response" | jq '{readOnly, checks}'
           for provider in ozon kinopoisk; do
@@ -198,10 +198,12 @@ jobs:
             echo "::warning::Gemini is temporarily unavailable ($gemini_status); provider status is reported, but unrelated deployment checks continue."
           fi
           spotify_status="$(echo "$response" | jq -r '.checks.spotify.status // "unknown"')"
-          if [[ "$spotify_status" == "rate_limited" || "$spotify_status" == "skipped" ]]; then
-            echo "spotify_rate_limited=true" >> "$GITHUB_OUTPUT"
+          spotify_api_verified="$(echo "$response" | jq -r '.checks.spotify.apiVerified // false')"
+          if [[ "$spotify_status" == "ok" && "$spotify_api_verified" == "true" ]]; then
+            echo "spotify_ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "spotify_rate_limited=false" >> "$GITHUB_OUTPUT"
+            echo "spotify_ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Spotify live recommendation test skipped: provider status is $spotify_status."
           fi
           echo "$response" | jq -e '.ok == true and .readOnly == true and
             (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
@@ -210,7 +212,7 @@ jobs:
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
             ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
             (.checks.bingFallback.status == "ok" or .checks.bingFallback.status == "unreachable" or .checks.bingFallback.status == "no_relevant_results" or .checks.bingFallback.status == "error") and
-            ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped")'
+            ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped" or .checks.spotify.status == "not_configured")'
 
       - name: Probe free search providers individually in isolated Worker
         env:
@@ -224,11 +226,11 @@ jobs:
             echo "$response" | jq --arg provider "$provider" '.checks.freeSearchAlternatives.providers[$provider]'
           done
       - name: Allow Spotify rate-limit window to clear
-        if: steps.provider_smoke.outputs.spotify_rate_limited != 'true'
+        if: steps.provider_smoke.outputs.spotify_ready == 'true'
         run: sleep 35
 
       - name: Generate a real Spotify recommendation in isolated test mode
-        if: steps.provider_smoke.outputs.spotify_rate_limited != 'true'
+        if: steps.provider_smoke.outputs.spotify_ready == 'true'
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
