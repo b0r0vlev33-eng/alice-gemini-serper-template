@@ -43,8 +43,7 @@ const statements = [...byPath.values()].map(item => {
   const updated = sqlText(item.uploadedAt);
   return "INSERT INTO blob_objects (key, value, content_type, updated_at) VALUES (" +
     key + ", " + value + ", " + type + ", " + updated + ") " +
-    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, " +
-    "content_type = excluded.content_type, updated_at = excluded.updated_at;";
+    "ON CONFLICT(key) DO NOTHING;";
 });
 
 const chunkSize = 25;
