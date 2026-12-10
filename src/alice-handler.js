@@ -546,7 +546,8 @@ async function handler(req, res, env = {}) {
         aliceIdentityId,
         "alice"
       );
-      return res.status(200).json(aliceResponse(feedback.message, false, oldHistory, oldUserState));
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: feedback.message.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(feedback.message, false, history, oldUserState));
     }
 
     const cinemaKind = cinemaRecommendationIntent(text, oldUserState.last_cinema_kind || "all");
@@ -565,7 +566,8 @@ async function handler(req, res, env = {}) {
         last_cinema_kind: cinemaKind,
         last_cinema_recommendations: result.lastRecommendations || []
       };
-      return res.status(200).json(aliceResponse(answer, false, oldHistory, userState));
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
     if (isSavedCouponsIntent(text)) {
