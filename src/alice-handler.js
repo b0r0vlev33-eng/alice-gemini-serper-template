@@ -431,7 +431,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     Math.min(GEMINI_TIMEOUT_MS, budgetMs)
   );
 
-  const canFallback = fallbackModel !== model && timeoutMs >= 900;
+  const canFallback = env.GEMINI_DISABLE_FALLBACK !== "true" && fallbackModel !== model && timeoutMs >= 900;
   const fallbackReserveMs = canFallback
     ? Math.min(1400, Math.max(700, Math.floor(timeoutMs * 0.35)))
     : 0;
@@ -830,7 +830,7 @@ export async function diagnoseGemini(env = {}) {
   const inspectModel = async modelName => {
     try {
       // Pin both model settings to the same value so this probe tests exactly one model.
-      const diagnosticEnv = { ...env, GEMINI_MODEL: modelName, GEMINI_FALLBACK_MODEL: modelName };
+      const diagnosticEnv = { ...env, GEMINI_MODEL: modelName, GEMINI_FALLBACK_MODEL: modelName, GEMINI_DISABLE_FALLBACK: "true" };
       const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, diagnosticEnv);
       return { status: "ok", answer: answer.slice(0, 60) };
     } catch (error) {
@@ -847,10 +847,17 @@ export async function diagnoseGemini(env = {}) {
   const primary = await inspectModel(model);
   // Only spend a second request if the configured primary model is unavailable.
   const fallback = primary.status === "ok" ? { status: "not_tested" } : await inspectModel(fallbackModel);
+  if (primary.status === "ok" || primary.errorCode === "MISSING_GEMINI_KEY") {
+    return {
+      status: primary.status,
+      model,
+      ...(primary.answer ? { answer: primary.answer } : { errorCode: primary.errorCode })
+    };
+  }
   return {
     status: primary.status,
     model,
-    ...(primary.answer ? { answer: primary.answer } : { errorCode: primary.errorCode }),
+    errorCode: primary.errorCode,
     fallbackModel,
     fallbackStatus: fallback.status,
     ...(fallback.answer ? { fallbackAnswer: fallback.answer } : fallback.errorCode ? { fallbackErrorCode: fallback.errorCode } : {})
