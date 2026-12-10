@@ -318,7 +318,7 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{"userId":"6549773"}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/kinopoisk/profile-diagnostic)"
-          echo "$response" | jq '{readOnly, userId, status, httpStatus, pageTitle, hasListContainer, itemCount, sampleTitles, finalUrlHost}'
+          echo "$response" | jq '{readOnly, userId, status, httpStatus, pageTitle, hasListContainer, itemCount, sampleTitles, finalUrlHost, profilePageStatus, votesPageStatus, pagesChecked}'
           if ! echo "$response" | jq -e '.readOnly == true and .status == "ok" and .itemCount >= 1' >/dev/null; then
             echo "::warning::Kinopoisk public profile is not importable anonymously; diagnostic details above show whether it is blocked, private, or unavailable."
           fi
