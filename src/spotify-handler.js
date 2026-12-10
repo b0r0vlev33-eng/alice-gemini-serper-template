@@ -1241,12 +1241,23 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const deezerFallbackPromise = spotifyRateLimited ? (async () => {
     const timeoutMs = options.fast ? 3200 : 7000;
     const concurrency = options.fast ? 12 : 4;
+    // Explicit likes get a dedicated plain-name lookup as well as the
+    // quoted Deezer artist syntax. Deezer's public search sometimes treats
+    // the quoted form as a literal phrase and returns no exact artist match.
+    const likedArtistBatches = await searchInWaves(likedArtistNames.slice(0, 8), async name => {
+      const [quoted, plain] = await Promise.all([
+        searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
+        searchDeezerTracks(name, 30, timeoutMs).catch(() => [])
+      ]);
+      return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
+        String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
+    }, concurrency);
     const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     }, concurrency);
-    let tracks = uniqueTracks(deezerArtistBatches.flat());
+    let tracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     if (!tracks.length) {
       tracks = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
