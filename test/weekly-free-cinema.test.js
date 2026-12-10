@@ -206,7 +206,9 @@ test("weekly free cinema snapshot filters watched titles before availability loo
       return Response.json({ results: isMovie ? [
         { id: 680, title: "Криминальное чтиво", original_title: "Pulp Fiction", release_date: "1994-01-01", vote_average: 8.4, vote_count: 10000, genre_ids: [80,53], overview: "Crime investigation." },
         { id: 900001, title: "Новый детектив", original_title: "New Detective", release_date: "2025-01-01", vote_average: 6.4, vote_count: 500, genre_ids: [80,53], overview: "Crime investigation." }
-      ] : [] });
+      ] : [
+        { id: 900002, name: "Новый сериал", original_name: "New Series", first_air_date: "2024-01-01", vote_average: 8.9, vote_count: 9000, genre_ids: [80,9648], overview: "A detective investigates a crime." }
+      ] });
     }
     if (url.pathname.endsWith("/watch/providers")) {
       return Response.json({ results: { DE: { free: [{ provider_id: 1, provider_name: "ARD Mediathek" }] } } });
@@ -215,11 +217,14 @@ test("weekly free cinema snapshot filters watched titles before availability loo
   };
   try {
     const snapshot = await getWeeklyFreeCinemaSnapshot("tmdb-test", [], false, { maxCandidates: 10, maxResults: 7 });
-    assert.equal(snapshot.candidatesDiscovered, 2);
+    assert.equal(snapshot.candidatesDiscovered, 3);
     assert.equal(snapshot.watchedExcludedCount, 1);
-    assert.equal(snapshot.candidatesChecked, 1);
+    assert.equal(snapshot.candidatesChecked, 2);
     assert.equal(snapshot.items[0].title, "Новый детектив");
-    assert.equal(calls.filter(path => path.endsWith("/watch/providers")).length, 1);
+    assert.equal(snapshot.items[1].title, "Новый сериал");
+    assert.equal(snapshot.items[0].kind, "movie");
+    assert.equal(snapshot.items[1].kind, "tv");
+    assert.equal(calls.filter(path => path.endsWith("/watch/providers")).length, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
