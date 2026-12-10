@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, getSeedMusicCatalog } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -29,4 +29,17 @@ test("seed catalog is source-attributed and includes Russian metal acts", () => 
   assert.ok(amatory.genres.includes("Alternative Metal"));
   assert.ok(sumatra.genres.includes("Melodic Death Metal"));
   assert.ok(amatory.sources.includes("Altwall"));
+});
+
+
+test("Rostov rock encyclopedia parser marks its groups as historical catalog entries", () => {
+  const names = parseRostovRockGroups('<a href="/groups/30">Coda</a><a href="/groups/31">День и Вечер</a>');
+  assert.deepEqual(names, ["Coda", "День и Вечер"]);
+  const catalog = getSeedMusicCatalog();
+  const historic = catalog.find(item => item.name === "Coda");
+  const current = catalog.find(item => item.name === "Ядрица");
+  assert.equal(historic.status, "historical");
+  assert.ok(historic.sources.includes("RostovRock Archive"));
+  assert.ok(current.genres.includes("Folk Rock"));
+  assert.equal(current.status, "reported-current");
 });
