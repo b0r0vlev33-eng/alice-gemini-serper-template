@@ -43,7 +43,7 @@ test("Alice retries Gemini with the free fallback model when the primary model i
     assert.equal(data.response.text, "Ответ от резервной модели.");
     assert.equal(requestedModels.length, 2);
     assert.match(requestedModels[0], /gemini-3\.5-flash-lite/);
-    assert.match(requestedModels[1], /gemini-2\.5-flash-lite/);
+    assert.match(requestedModels[1], /gemini-3.1-flash-lite/);
   } finally {
     globalThis.fetch = originalFetch;
   }
