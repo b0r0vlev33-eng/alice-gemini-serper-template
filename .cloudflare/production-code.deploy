@@ -7,3 +7,4 @@ Yandex Music read-only Device Flow integration, encrypted token storage, history
 Yandex Music liked-track import fixed: resolve liked track IDs through POST /tracks in batches; verified by the full unit suite (148 tests) and isolated Cloudflare check.
 Telegram /yandex_sync routing fix validated by CI on commit debb386c77dd8b8529408c4e3a5f230a15934df0.
 Unified Spotify/Yandex recommendation exclusions, cross-catalog track identity, bounded Spotify library scan, and genre-mode history fix validated by unit tests and isolated Cloudflare access check (Spotify live recommendation smoke was skipped due to rate limiting).
+Music recommendation delivery updated: no hidden spoilers; each track is sent as its own message with its own like/dislike inline buttons directly below the track. Verified by full unit suite and isolated Cloudflare access check.
