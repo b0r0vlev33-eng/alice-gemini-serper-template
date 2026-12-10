@@ -188,5 +188,12 @@ export async function getMusicCatalogArtists(db, options = {}) {
   const filtered = wanted.size
     ? all.filter(artist => artist.genres.some(genre => wanted.has(genre.toLocaleLowerCase("ru"))))
     : all;
-  return filtered.slice(0, Math.max(1, Math.min(300, Number(options.limit) || 120)));
+  return filtered.slice(0, Math.max(1, Math.min(6000, Number(options.limit) || 120)));
+}
+
+export async function getMusicCatalogArtist(db, artistName) {
+  const wanted = normalize(artistName).toLocaleLowerCase("ru").replace(/ё/g, "е");
+  if (!wanted) return null;
+  const artists = await getMusicCatalogArtists(db, { limit: 6000 });
+  return artists.find(item => item.name.toLocaleLowerCase("ru").replace(/ё/g, "е") === wanted) || null;
 }
