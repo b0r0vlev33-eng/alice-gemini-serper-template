@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreCinemaCandidate } from "../src/recommendation-scoring.js";
+import { scoreCinemaCandidate, explainCinemaCandidate } from "../src/recommendation-scoring.js";
 
 test("cinema scoring reads TMDB rating fields and favors the preferred 6.5–7.5 band", () => {
   const preferred = scoreCinemaCandidate({
@@ -96,4 +96,57 @@ test("cinema scoring keeps grounded science-fiction thrillers eligible", () => {
   });
   assert.ok(groundedSciFi > fantasy);
   assert.ok(groundedSciFi > crime - 10);
+});
+
+
+test("cinema scoring preserves real Kinopoisk ratings for curated titles without vote counts", () => {
+  const higherRated = scoreCinemaCandidate({
+    type: "film", kpRating: 7.5, title: "Скандинавское расследование",
+    description: "Детектив расследует старое убийство.",
+    why: "Мрачный скандинавский нуар."
+  });
+  const lowerRated = scoreCinemaCandidate({
+    type: "film", kpRating: 6.2, title: "Скандинавское расследование",
+    description: "Детектив расследует старое убийство.",
+    why: "Мрачный скандинавский нуар."
+  });
+  assert.ok(higherRated > lowerRated);
+});
+
+test("cinema scoring uses explanations and descriptions to identify the user's preferred themes", () => {
+  const serialKiller = scoreCinemaCandidate({
+    type: "film", tmdbRating: 7.1, voteCount: 600, genreIds: [80, 53],
+    description: "A detective hunts a serial killer in a cold case investigation."
+  });
+  const generic = scoreCinemaCandidate({
+    type: "film", tmdbRating: 7.1, voteCount: 600, genreIds: [80, 53],
+    description: "A man returns to his hometown and meets old friends."
+  });
+  assert.ok(serialKiller > generic);
+  assert.match(explainCinemaCandidate({
+    type: "film", genreIds: [80, 53],
+    description: "A detective hunts a serial killer."
+  }), /серийного убийцу/);
+});
+
+test("cinema scoring favors films over series and strongly demotes fantasy, animation and supernatural plots", () => {
+  const film = scoreCinemaCandidate({
+    type: "film", tmdbRating: 7.1, voteCount: 800, genreIds: [80, 53],
+    overview: "A grounded police investigation."
+  });
+  const series = scoreCinemaCandidate({
+    type: "series", tmdbRating: 7.1, voteCount: 800, genreIds: [80, 53],
+    overview: "A grounded police investigation."
+  });
+  const supernatural = scoreCinemaCandidate({
+    type: "film", tmdbRating: 7.1, voteCount: 800, genreIds: [53, 14],
+    overview: "A detective investigates a murder caused by a demon curse."
+  });
+  const animation = scoreCinemaCandidate({
+    type: "film", tmdbRating: 7.1, voteCount: 800, genreIds: [16, 53],
+    overview: "An animated detective story."
+  });
+  assert.ok(film > series);
+  assert.ok(film > supernatural);
+  assert.ok(film > animation);
 });
