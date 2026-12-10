@@ -138,7 +138,7 @@ export function parseDarksideBandEntries(html) {
   for (const match of String(html || "").matchAll(pattern)) {
     const raw = normalize(match[1]);
     const afterAnchor = String(html || "").slice(match.index, match.index + 900);
-    const rowEnd = afterAnchor.search(/<\\/(?:tr|li)>/i);
+    const rowEnd = afterAnchor.search(/<\/(?:tr|li)>/i);
     const rowContext = rowEnd >= 0 ? afterAnchor.slice(0, rowEnd) : afterAnchor.slice(0, 240);
     const countryMatch = raw.match(/\[\s*(Россия|Russia)\s*\]$/i) ||
       rowContext.match(/(?:Россия|Russia)/i);
