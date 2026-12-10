@@ -27,3 +27,13 @@ Cinema Telegram pagination and YouTube discovery (validated source commit 6359eb
 - Full automated suite: 171/171 tests passed. Latest isolated Cloudflare access check passed.
 - YouTube comment-thread sentiment is not enabled; current integration uses indexed video titles/descriptions/snippets, not the full comment corpus.
 Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
+
+Morning music digest — YouTube song of the day (validated source commit e487419e823dc6036b2619f40e52efecb32f5968):
+- Add a dedicated «🎧 Песня дня» section to the existing 07:00 MSK daily digest, with exactly one song, direct YouTube video link, and an explanation of the recommendation.
+- Search YouTube through the existing SERPER_API_KEY for official metalcore, progressive-metal, deathcore, and Russian heavy-music videos/audio. Reject reviews, reactions, parody/comedy, covers, playlists, full albums, and generic fake track titles.
+- Parse artist/title and direct video URLs; prioritize official video/audio results, fresh releases, and familiar artists in the user's heavy-music range.
+- Exclude songs in saved Yandex Music recent/liked history and cached Spotify recent/saved/top-track profile when available, songs offered in the last 30 days, and tracks already present in the same digest.
+- Persist the song-of-day choice in the existing 30-day offer history.
+- Isolated live smoke check: 6 YouTube candidates; selected Bring Me The Horizon — Dehumanized from the official artist channel (official video). No Telegram delivery or production D1 access.
+- Automated tests: 175/175 passed. Latest isolated Cloudflare access check passed.
+Production deployment must preserve the existing Telegram webhook, secrets, schedules, and production D1 contents.
