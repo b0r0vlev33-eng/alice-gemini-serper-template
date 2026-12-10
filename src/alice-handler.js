@@ -1,6 +1,6 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
 import { getLatestSongOfDay } from "./daily-metal-trends.js";
-import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, clearRecommendationFeedback } from "./telegram-handler.js";
+import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, recordMusicFeedback, clearRecommendationFeedback } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
 import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons } from "./marketplace-compare.js";
@@ -169,6 +169,21 @@ export function cinemaFeedbackIntent(text) {
     /^(?:трет|3)/iu.test(token) ? 2 :
     /^(?:четв|4)/iu.test(token) ? 3 : 4;
   const vote = /смотрел|видел/iu.test(value) ? "watched" : "disliked";
+  return { index, vote };
+}
+
+export function musicFeedbackIntent(text) {
+  const value = String(text || "").trim().toLocaleLowerCase("ru");
+  if (!value || !/(?:нрав|понрав|не интересно|неинтересно|не подходит|пропусти)/iu.test(value)) return null;
+  const indexMatch = value.match(/(?:перв(?:ый|ую|ое)|1(?:-й|-ю)?|втор(?:ой|ую|ое)|2(?:-й|-ю)?|трет(?:ий|ью|ье)|3(?:-й|-ю)?|четв[её]рт(?:ый|ую|ое)|4(?:-й|-ю)?|(?:трек|песн[ауы]|вариант)\s*[1-4])/iu);
+  const hasTrackReference = /трек|песн|вариант|^(?:перв|втор|трет|четв|[1-4](?:\D|$))/iu.test(value);
+  if (!indexMatch && !hasTrackReference) return null;
+  const vote = /не\s*нрав|не\s*понрав|не\s*интерес|не\s*подходит|пропусти/iu.test(value) ? "dislike" : "like";
+  if (!indexMatch) return { needsIndex: true, vote };
+  const token = indexMatch[0];
+  const index = /^(?:перв|1)/iu.test(token) ? 0 :
+    /^(?:втор|2)/iu.test(token) ? 1 :
+    /^(?:трет|3)/iu.test(token) ? 2 : 3;
   return { index, vote };
 }
 
@@ -566,6 +581,37 @@ async function handler(req, res, env = {}) {
       return res.status(200).json(aliceResponse(message, false, oldHistory, oldUserState));
     }
 
+    const musicFeedback = musicFeedbackIntent(text);
+    if (musicFeedback && oldUserState.last_recommendation_type === "music" &&
+        Array.isArray(oldUserState.last_music_recommendations) && oldUserState.last_music_recommendations.length) {
+      if (!linkedProfile) {
+        return res.status(200).json(aliceResponse(
+          "Чтобы я запоминала оценки музыки и учитывала их в Telegram, сначала свяжи навык с Telegram командой /link_alice.",
+          false, oldHistory, oldUserState
+        ));
+      }
+      if (musicFeedback.needsIndex) {
+        return res.status(200).json(aliceResponse("Уточни номер трека: например, «первый нравится» или «второй не понравился».", false, oldHistory, oldUserState));
+      }
+      const selected = oldUserState.last_music_recommendations[musicFeedback.index];
+      if (!selected?.id) {
+        return res.status(200).json(aliceResponse("Не нашла этот номер в последней музыкальной подборке. Попроси подобрать музыку ещё раз.", false, oldHistory, oldUserState));
+      }
+      const feedback = await recordMusicFeedback(
+        linkedProfile.id,
+        selected.id,
+        musicFeedback.vote,
+        env.DB,
+        aliceIdentityId,
+        "alice"
+      );
+      const history = [...oldHistory,
+        { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
+        { role: "model", text: feedback.message.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
+      ].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(feedback.message, false, history, oldUserState));
+    }
+
     const intent = profileIntent(text);
     if (intent) {
       if (!aliceIdentityId) return res.status(200).json(aliceResponse("Не удалось определить твой аккаунт Алисы. Начни новый диалог с навыком и повтори команду.", false, oldHistory, oldUserState));
@@ -624,6 +670,7 @@ async function handler(req, res, env = {}) {
       if (result.items?.length) await commitRecommendationResult(result, env.DB);
       const userState = {
         ...oldUserState,
+        last_recommendation_type: "cinema",
         last_cinema_kind: cinemaKind,
         last_cinema_recommendations: result.lastRecommendations || []
       };
@@ -677,10 +724,18 @@ async function handler(req, res, env = {}) {
         USER_PROFILE_ID: linkedProfile?.id || ""
       });
       let musicAnswer = "";
+      let musicUserState = oldUserState;
       if (musicResult && typeof musicResult === "object" && Array.isArray(musicResult.messages)) {
         musicAnswer = String(musicResult.voiceText || musicResult.messages.slice(0, 4)
           .map(message => stripVoiceMarkup(message?.text || "")).join(" "));
         if (typeof musicResult.afterSend === "function") await musicResult.afterSend(4);
+        if (Array.isArray(musicResult.voiceRecommendations) && musicResult.voiceRecommendations.length) {
+          musicUserState = {
+            ...oldUserState,
+            last_recommendation_type: "music",
+            last_music_recommendations: musicResult.voiceRecommendations.slice(0, 4)
+          };
+        }
       } else {
         musicAnswer = stripVoiceMarkup(musicResult);
       }
@@ -689,7 +744,7 @@ async function handler(req, res, env = {}) {
         { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
         { role: "model", text: musicAnswer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }
       ].slice(-MAX_HISTORY_MESSAGES);
-      return res.status(200).json(aliceResponse(musicAnswer, false, history, oldUserState));
+      return res.status(200).json(aliceResponse(musicAnswer, false, history, musicUserState));
     }
 
     if (isDigestIntent(text)) {
@@ -783,7 +838,7 @@ export async function diagnoseGemini(env = {}) {
   }
 }
 
-export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, isSongOfDayIntent, profileIntent, renderAliceSongOfDay, safeHistory, updateDigestSeen };
+export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, isSongOfDayIntent, musicFeedbackIntent, profileIntent, renderAliceSongOfDay, safeHistory, updateDigestSeen };
 
 
 function createResponseAdapter() {
