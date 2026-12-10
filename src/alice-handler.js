@@ -178,7 +178,7 @@ export function musicFeedbackIntent(text) {
   const indexMatch = value.match(/(?:перв(?:ый|ую|ое)|1(?:-й|-ю)?|втор(?:ой|ую|ое)|2(?:-й|-ю)?|трет(?:ий|ью|ье)|3(?:-й|-ю)?|четв[её]рт(?:ый|ую|ое)|4(?:-й|-ю)?|(?:трек|песн[ауы]|вариант)\s*[1-4])/iu);
   const hasTrackReference = /трек|песн|вариант|^(?:перв|втор|трет|четв|[1-4](?:\D|$))/iu.test(value);
   if (!indexMatch && !hasTrackReference) return null;
-  const vote = /не\s*нрав|не\s*понрав|не\s*интерес|не\s*подходит|пропусти/iu.test(value) ? "dislike" : "like";
+  const vote = /(?:^|\s)не\s*(?:нрав|понрав|интерес|подходит)|неинтересно|пропусти/iu.test(value) ? "dislike" : "like";
   if (!indexMatch && /(?:эта\s+песня|этот\s+трек|последн[а-яё]*\s+(?:песн[ауы]|трек))/iu.test(value)) return { index: 0, vote };
   if (!indexMatch) return { needsIndex: true, vote };
   const token = indexMatch[0];
