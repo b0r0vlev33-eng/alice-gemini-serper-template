@@ -898,6 +898,7 @@ export function normalizeSharedMusicPreferences(preferences = []) {
 }
 
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new", options = {}) {
+  // Alice voice keeps the same profile signals and discovery breadth; only independent I/O is overlapped.
   const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
   const [cachedProfile, storedLimit] = await Promise.all([
     getJson(db, profileKey, null).catch(() => null),
