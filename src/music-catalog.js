@@ -160,6 +160,36 @@ export function parseMetalUndergroundRussianBands(html) {
   return [...entries.values()];
 }
 
+
+export function parseTheMetalNetRussianBands(html) {
+  const entries = new Map();
+  const pattern = /<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const rawHref = match[1].split("?")[0].replace(/\/+$/, "");
+    const segments = rawHref.split("/").filter(Boolean);
+    if (segments.length !== 2 || segments[0] !== "band") continue;
+    const name = normalize(match[2]);
+    if (!name || name.length < 2 || name.length > 100) continue;
+    if (/^(?:band|bands|image|coming soon)$/i.test(name)) continue;
+    const tailStart = match.index + match[0].length;
+    const nextBandIndex = String(html || "").indexOf("/band/", tailStart);
+    const tailEnd = nextBandIndex >= 0 ? nextBandIndex : Math.min(String(html || "").length, tailStart + 700);
+    const tail = String(html || "").slice(tailStart, tailEnd);
+    const genres = [...tail.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
+      .map(item => normalize(item[1])).filter(Boolean);
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    const href = match[1].startsWith("http") ? match[1] : "https://themetalnet.com" + match[1];
+    const current = entries.get(key) || {
+      name, genres: [], sources: ["TheMetalNet", "MusicBrainz"], urls: [],
+      country: "Россия"
+    };
+    for (const genre of genres) if (!current.genres.includes(genre)) current.genres.push(genre);
+    if (!current.urls.includes(href)) current.urls.push(href);
+    entries.set(key, current);
+  }
+  return [...entries.values()];
+}
+
 export function parseRostovRockGroups(html) {
   const groups = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -301,6 +331,18 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (bands.length) diagnostics.succeeded.push("MetalUnderground:" + bands.length);
   } catch (error) {
     diagnostics.failed.push("MetalUnderground:" + (error?.name || "Error"));
+  }
+
+  try {
+    diagnostics.attempted.push("TheMetalNet");
+    const response = await fetchWithTimeout("https://themetalnet.com/country/ru", timeoutMs);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bands = parseTheMetalNetRussianBands(await response.text());
+    artists = mergeArtists(artists, bands);
+    if (bands.length) diagnostics.succeeded.push("TheMetalNet:" + bands.length);
+    else diagnostics.failed.push("TheMetalNet:NoBandRecordsParsed");
+  } catch (error) {
+    diagnostics.failed.push("TheMetalNet:" + (error?.name || "Error"));
   }
 
   try {
