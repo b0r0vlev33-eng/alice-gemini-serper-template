@@ -6,7 +6,7 @@ const ALT_WALL_GENRES = [
   "Deathcore", "Melodic Death Metal", "Progressive Metalcore",
   "Post-Hardcore", "Mainstream Post-Hardcore", "Melodic Black Metal",
   "Black Metal", "Death Metal", "Progressive Metal", "Groove Metal",
-  "Industrial Metal", "Folk Metal", "Hardcore", "Alternative Rock"
+  "Industrial Metal", "Folk Metal", "Hardcore", "Alternative Rock", "Heavy Metal", "Power Metal", "Symphonic Metal",\n  "Thrash Metal", "Doom Metal", "Speed Metal", "Gothic Metal", "Sludge Metal",\n  "Technical Death Metal", "Progressive Death Metal", "Math Metal", "Melodic Hardcore",\n  "Folk Rock", "Post-Metal", "Modern Metal"
 ];
 const SEED_ARTISTS = [
   ["Stigmata", ["Melodic Metalcore"]],
@@ -196,8 +196,8 @@ export async function refreshMusicCatalog(db, options = {}) {
     const pages = [];
     // Read every configured metal/alternative subgenre, but cap concurrency
     // so the public catalog is not hit with a burst of simultaneous requests.
-    for (let offset = 0; offset < selected.length; offset += 4) {
-      const batch = await Promise.all(selected.slice(offset, offset + 4).map(async genre => {
+    for (let offset = 0; offset < selected.length; offset += 6) {
+      const batch = await Promise.all(selected.slice(offset, offset + 6).map(async genre => {
         try {
           const page = await fetchWithTimeout("https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id), timeoutMs);
           if (!page.ok) throw new Error("HTTP " + page.status);
@@ -255,11 +255,22 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics
   };
   if (db) await putJson(db, CATALOG_KEY, snapshot);
+  const genreCounts = new Map();
+  const sourceCounts = new Map();
+  for (const artist of snapshot.artists) {
+    for (const genre of artist.genres || []) genreCounts.set(genre, (genreCounts.get(genre) || 0) + 1);
+    for (const source of artist.sources || []) sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
+  }
   return {
     updatedAt: snapshot.updatedAt,
     artistCount: snapshot.artists.length,
     genreCount: snapshot.genres.length,
+    attributedArtistCount: snapshot.artists.filter(item => (item.genres || []).length).length,
+    russianArtistCount: snapshot.artists.filter(item => item.country === "Россия").length,
+    historicalRostovArtistCount: snapshot.artists.filter(item => item.status === "historical").length,
     newlyFoundArtists: Math.max(0, snapshot.artists.length - (previous.artists || []).length),
+    topGenres: [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, count]) => ({ name, count })),
+    sourceCounts: [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).map(([source, count]) => ({ source, count })),
     diagnostics
   };
 }
