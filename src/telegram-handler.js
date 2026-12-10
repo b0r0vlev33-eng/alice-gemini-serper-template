@@ -1048,7 +1048,8 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     const sharedProfile = await findUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
     return handleSpotifyCommand(originalText, sharedProfile?.id || chatId, {
       ...env,
-      USER_PROFILE_PREFERENCES: sharedProfile?.preferences || []
+      USER_PROFILE_PREFERENCES: sharedProfile?.preferences || [],
+      USER_PROFILE_ID: sharedProfile?.id || ""
     });
   }
   if (command === "spotify-connect") {
