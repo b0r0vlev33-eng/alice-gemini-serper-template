@@ -184,7 +184,7 @@ export async function syncMusicLibraryPreferences(db, profileId, libraries = {})
   const snapshots = [
     libraries.spotify,
     libraries.yandex
-  ].filter(items => Array.isArray(items) && items.length > 0);
+  ].filter(items => Array.isArray(items));
   if (!snapshots.length) return { updated: 0, preferences: null };
 
   const row = await loadProfileRow(db, id);
