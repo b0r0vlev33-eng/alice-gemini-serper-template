@@ -11,3 +11,10 @@ Telegram stability, shared learning, and voice feedback for music recommendation
 - Automated suite: 225/225 passed (run 48497124677).
 - Isolated Cloudflare access check passed (run 48497124701).
 - Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests. No paid upgrade or credential rotation.
+
+Telegram menu update (tested feature/telegram-menu-sections, merged as 2b4e738fe221f99793be922b7f78f6f51a2d7f5e):
+- Home screen contains only six top-level sections: News, Music, Cinema, Shopping, Profile, Settings & Help.
+- Profile submenu includes view profile, link Alice, and forget preferences actions.
+- Settings & Help submenu includes full digest and return to main menu; schedule details are informational.
+- New profile/settings callback routes are covered by automated tests.
+- Keep the existing @MyMetalAssistantBot webhook, secrets, production D1 data, and cron schedules unchanged.
