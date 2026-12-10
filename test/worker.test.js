@@ -424,3 +424,76 @@ test("direct marketplace catalog diagnostic is protected and isolated", async ()
   assert.equal(hidden.status, 404);
   assert.equal(db.rows.size, 0);
 });
+
+
+test("news digest spreads items across live RSS sources when multiple feeds are available", async () => {
+  const originalFetch = globalThis.fetch;
+  const feeds = {
+    rostovPrimary: [
+      "В Ростове открыли городской парк номер один",
+      "В Ростове обновили набережную номер два",
+      "В Таганроге запустили новый маршрут номер три"
+    ],
+    rostovSecondary: [
+      "В Ростове отремонтировали школу номер четыре",
+      "В Батайске построили спортивную площадку номер пять"
+    ],
+    russiaPrimary: [
+      "Правительство России утвердило федеральную программу номер один",
+      "Госдума приняла новый закон номер два",
+      "Центральный банк изменил ключевую ставку номер три"
+    ],
+    russiaSecondary: [
+      "Правительство расширило поддержку регионов номер четыре",
+      "Госдума обсудила новый проект номер пять"
+    ],
+    worldPrimary: [
+      "Международные переговоры по климату продолжатся номер один",
+      "В Европе представили новый доклад номер два",
+      "ООН обсудила гуманитарную программу номер три"
+    ],
+    worldSecondary: [
+      "В Германии приняли новый закон номер четыре",
+      "В Японии представили экономический прогноз номер пять"
+    ]
+  };
+  const makeXml = titles => `<?xml version="1.0"?><rss version="2.0"><channel>${titles.map((title, index) =>
+    `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${title}</description><pubDate>${new Date(Date.now() - index * 60000).toUTCString()}</pubDate></item>`
+  ).join("")}</channel></rss>`;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    let titles = [];
+    if (url.includes("161.ru/rss/type")) titles = feeds.rostovPrimary;
+    else if (url.includes("news161.ru")) titles = feeds.rostovSecondary;
+    else if (url.includes("lenta.ru")) titles = feeds.russiaPrimary;
+    else if (url.includes("ria.ru")) titles = feeds.russiaSecondary;
+    else if (url.includes("bbci.co.uk")) titles = feeds.worldPrimary;
+    else if (url.includes("rss.dw.com")) titles = feeds.worldSecondary;
+    return new Response(makeXml(titles), { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
+      method: "POST",
+      headers: { authorization: "Bearer right", "content-type": "application/json" },
+      body: "{}"
+    }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: fakeD1() });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.ok(body.availableSourceCounts.rostov >= 2);
+    assert.ok(body.availableSourceCounts.russia >= 2);
+    assert.ok(body.availableSourceCounts.world >= 2);
+    assert.ok(body.selectedSourceCounts.rostov >= 2);
+    assert.ok(body.selectedSourceCounts.russia >= 2);
+    assert.ok(body.selectedSourceCounts.world >= 2);
+    for (const group of ["Ростов и Ростовская область", "Россия", "Мир"]) {
+      const counts = new Map();
+      for (const item of body.items.filter(entry => entry.group === group)) {
+        counts.set(item.source, (counts.get(item.source) || 0) + 1);
+      }
+      assert.ok([...counts.values()].every(count => count <= 2), group + " should cap each source at two items when alternatives exist");
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
