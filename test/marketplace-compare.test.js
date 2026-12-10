@@ -86,6 +86,12 @@ test("marketplace parser filters unrelated domains and extracts separate card pr
     link: "https://www.ozon.ru/product/sony-wh-1000xm5-123/question/456/"
   }], "ozon");
   assert.equal(reviewSubpage.length, 0);
+  const wrongVariant = parseMarketplaceResults("Sony WH-1000XM5", [{
+    title: "Sony WF-1000XM5 серебро",
+    snippet: "Беспроводные наушники, цена 33 948 ₽",
+    link: "https://market.yandex.ru/product--sony-wf-1000xm5/12345"
+  }], "yandex");
+  assert.equal(wrongVariant.length, 0, "WF-1000XM5 must not match a request for WH-1000XM5");
 });
 
 test("comparison searches both marketplaces and reports a provisional winner", async () => {
