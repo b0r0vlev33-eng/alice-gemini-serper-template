@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aliceNewsCategory, cinemaFeedbackIntent, cinemaRecommendationIntent, diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, isMusicControlIntent, isSavedCouponsIntent, isSongOfDayIntent, profileIntent } from "../src/alice-handler.js";
-import { createProfileLinkCode } from "../src/user-profile.js";
+import { aliceNewsCategory, cinemaFeedbackIntent, cinemaRecommendationIntent, diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, isMusicControlIntent, isSavedCouponsIntent, isSongOfDayIntent, musicFeedbackIntent, profileIntent } from "../src/alice-handler.js";
+import { createProfileLinkCode, getUserProfile } from "../src/user-profile.js";
 import { saveCouponMessage } from "../src/marketplace-compare.js";
 import { createProfileDb } from "./helpers/profile-db.js";
 
@@ -221,10 +221,61 @@ test("Alice voice routing distinguishes cinema, news and shopping intents", () =
   assert.equal(cinemaRecommendationIntent("Ещё", "series"), "series");
   assert.deepEqual(cinemaFeedbackIntent("Первый уже смотрел"), { index: 0, vote: "watched" });
   assert.deepEqual(cinemaFeedbackIntent("Второй не интересно"), { index: 1, vote: "disliked" });
+  assert.deepEqual(musicFeedbackIntent("Первый нравится"), { index: 0, vote: "like" });
+  assert.deepEqual(musicFeedbackIntent("Второй не понравился"), { index: 1, vote: "dislike" });
+  assert.deepEqual(musicFeedbackIntent("Мне нравится эта песня"), { index: 0, vote: "like" });
+  assert.equal(musicFeedbackIntent("Люблю Gojira"), null);
   assert.equal(aliceNewsCategory("Что нового в музыке?"), "music_trends");
   assert.equal(aliceNewsCategory("Новости кино"), "cinema");
   assert.equal(aliceNewsCategory("Новости Ростова"), "rostov");
   assert.equal(isSavedCouponsIntent("Покажи мои промокоды"), true);
+});
+
+test("Alice saves spoken music feedback to the linked Telegram profile", async () => {
+  const db = createProfileDb();
+  const telegramLink = await createProfileLinkCode(db, "telegram", "456");
+  const session = {
+    user: { user_id: "alice-music-user" },
+    application: { application_id: "skill-music" },
+    session_id: "temporary-music-session"
+  };
+  const ask = async (command, userState = {}) => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command }, session, state: { session: { history: [] }, user: userState } })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const linked = await ask("Привяжи Telegram, код " + telegramLink.code);
+  assert.match(linked.response.text, /теперь используют один профиль/);
+  const profileId = db.identities.get("telegram:456").profile_id;
+  const key = "music-recommendations/chat-" + profileId + ".json";
+  db.objects.set(key, {
+    key,
+    value: JSON.stringify({
+      recentTrackIds: ["track-1"],
+      recentTrackKeys: [],
+      feedback: {},
+      trackMeta: {
+        "track-1": { name: "The Heaviest Matter", artists: "Gojira", primaryArtist: "Gojira" }
+      }
+    }),
+    content_type: "application/json"
+  });
+
+  const feedback = await ask("Первый нравится", {
+    last_recommendation_type: "music",
+    last_music_recommendations: [{ id: "track-1", title: "The Heaviest Matter", primaryArtist: "Gojira" }]
+  });
+  assert.match(feedback.response.text, /Учту/);
+  const profile = await getUserProfile(db, "telegram", "456");
+  assert.ok(profile.preferences.some(item =>
+    item.category === "music" && item.sentiment === "like" && item.text === "Исполнитель: Gojira"
+  ));
+  assert.ok(db.events.some(event => event.platform === "alice" && event.event_type === "music_feedback"));
 });
 
 test("Alice shares cinema recommendations and watched feedback with the linked Telegram profile", async () => {
