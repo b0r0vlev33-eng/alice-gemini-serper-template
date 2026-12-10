@@ -46,7 +46,7 @@ test("daily music radar ignores malformed offer-history entries", () => {
 test("daily music radar fills all eight slots by searching deeper than the first four chart positions", () => {
   const groups = [
     [track("A"), track("B"), track("C"), track("D"), track("E"), track("F"), track("G"), track("H")],
-    [track("A"), track("B"), track("C"), track("D"), track("I"), track("J"), track("K"), track("L")]
+    [track("A"), track("B"), track("C"), track("D")]
   ];
   const result = selectDailyTrendTracks(groups, 8);
   assert.equal(result.length, 8);
