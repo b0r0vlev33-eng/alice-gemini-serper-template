@@ -8,3 +8,13 @@ Telegram stability + shared profile foundation (tested source commit 62a3a0dde65
 - Isolated Cloudflare access check passed: test D1 separation and migration, Worker health, Telegram/Alice route protection, live cinema recommendations, YouTube song of the day, marketplace comparison, Alice Gemini/fallback response, and protected scheduled routes.
 - Spotify provider responded rate-limited; live recommendation smoke was skipped rather than treating the rate limit as a failure.
 Production rollout must preserve the existing @MyMetalAssistantBot webhook, secrets, production data, and scheduled digests.
+
+Shared self-learning profile and Alice memory (validated source commit 62a3a0dd):
+- Add a shared D1 learning profile across Telegram and the existing Yandex Alice skill, with separate platform identities linked through a one-time hashed code that expires after 10 minutes.
+- Telegram profile controls: /profile, /remember, /forget, and /link_alice; main menu includes profile and Alice-link shortcuts.
+- Explicit preference phrases are stored by category (music, cinema, news, shopping, general). Concise phrases such as «Люблю Gojira» and «Не люблю фильмы с мистикой» are recognized in both Telegram and Alice.
+- Music likes/dislikes from Telegram feedback and cinema watched/disliked actions are recorded as interaction events; learned artist/genre preferences influence music recommendations, and learned cinema preferences influence recommendation ranking. Alice's Gemini responses receive the linked profile context.
+- Forgetting preferences by category also removes the matching learning events, including feedback-only history.
+- Additive migration 0003 creates shared identity links and expiring one-time link-code storage. The production deploy workflow now applies pending D1 migrations and verifies the new tables before deploying code; it does not delete or overwrite existing user data.
+- Verification: **201/201 automated tests passed**; latest isolated Cloudflare access check passed, including remote test-D1 migrations, Worker health, route protections, live cinema, YouTube song of the day, marketplace comparison, Alice fallback, and scheduled-route protection.
+Production rollout must preserve the existing Telegram webhook, secrets, Cron Triggers, and existing production D1 records.
