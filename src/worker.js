@@ -325,7 +325,8 @@ export default {
         skipSpotify: diagnosticOptions.skipSpotify === true,
         skipGemini: diagnosticOptions.skipGemini === true,
         forceBing: diagnosticOptions.forceBing === true,
-        forceAlternativeSearch: diagnosticOptions.forceAlternativeSearch === true
+        forceAlternativeSearch: diagnosticOptions.forceAlternativeSearch === true,
+        alternativeSearchProviders: Array.isArray(diagnosticOptions.alternativeSearchProviders) ? diagnosticOptions.alternativeSearchProviders : undefined
       });
       return Response.json(result);
     }

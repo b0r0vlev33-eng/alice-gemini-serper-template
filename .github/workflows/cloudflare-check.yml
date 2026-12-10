@@ -180,7 +180,7 @@ jobs:
           response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             -H "Content-Type: application/json" \
-            --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true,"forceAlternativeSearch":true}' \
+            --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
             echo "$response" | jq '{readOnly, checks}'
           for provider in ozon kinopoisk; do
@@ -211,6 +211,17 @@ jobs:
             (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonRawResultCount >= 1 and .checks.bingFallback.kinopoiskRawResultCount >= 1 and .checks.bingFallback.provider == "bing_rss") and
             ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped")'
 
+      - name: Probe free search providers individually in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          for provider in duckduckgo mojeek yahoo google startpage aol; do
+            echo "Testing free search provider: $provider"
+            printf -v payload '{"skipSpotify":true,"skipGemini":true,"forceAlternativeSearch":true,"alternativeSearchProviders":["%s"]}' "$provider"
+            response="$(curl --silent --show-error --max-time 35 -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" -H "Content-Type: application/json" --data "$payload" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+            echo "$response" | jq --arg provider "$provider" '.checks.freeSearchAlternatives.providers[$provider]'
+          done
       - name: Allow Spotify rate-limit window to clear
         if: steps.provider_smoke.outputs.spotify_rate_limited != 'true'
         run: sleep 35
