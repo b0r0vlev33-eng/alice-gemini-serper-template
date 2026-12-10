@@ -1,4 +1,4 @@
-const SERPER_ENDPOINT = "https://google.serper.dev/search";
+import { searchWebResults } from "./search-provider.js";
 const MAX_RESULTS = 5;
 
 function escapeHtml(value) {
@@ -96,18 +96,7 @@ export function parseOzonProductResults(query, organic = [], reviewOrganic = [])
 }
 
 async function serperSearch(query, apiKey, timeoutMs = 7000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
-  try {
-    const response = await fetch(SERPER_ENDPOINT, {
-      method: "POST",
-      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 5 }),
-      signal: controller.signal
-    });
-    if (!response.ok) throw new Error("Serper search returned HTTP " + response.status);
-    return await response.json();
-  } finally { clearTimeout(timer); }
+  return searchWebResults(query, apiKey, { gl: "ru", hl: "ru", num: 5, timeoutMs });
 }
 
 export function buildOzonSearchUrl(query) {
@@ -142,9 +131,6 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
   const searchUrl = buildOzonSearchUrl(cleanQuery);
   const startedAt = Date.now();
   const remainingMs = () => Math.max(100, Math.min(7000, Number(timeoutMs) - (Date.now() - startedAt)));
-  if (!env.SERPER_API_KEY) {
-    return "Поиск по карточкам Ozon пока не подключён: в Cloudflare Worker отсутствует SERPER_API_KEY. Пока можно открыть прямую выдачу Ozon:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
-  }
   let primary;
   let reviewSearch;
   try {
