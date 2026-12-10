@@ -179,8 +179,8 @@ export function parseTheMetalNetRussianBands(html) {
     const genres = [...tail.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
       .map(item => normalize(item[1])).filter(Boolean);
     const tailText = normalize(tail);
-    const cityYearMatch = tailText.match(/^([A-Za-zА-ЯЁё][A-Za-zА-ЯЁё .'-]{1,60}),\s*((?:19|20)\d{2})\b/);
-    const yearOnlyMatch = tailText.match(/^\s*((?:19|20)\d{2})\b/);
+    const cityYearMatch = tailText.match(/([A-Za-zА-ЯЁё][A-Za-zА-ЯЁё .'-]{1,60}),\s*((?:19|20)\d{2})\b/);
+    const yearOnlyMatch = tailText.match(/\b((?:19|20)\d{2})\b/);
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const href = match[1].startsWith("http") ? match[1] : "https://themetalnet.com" + match[1];
     const current = entries.get(key) || {
