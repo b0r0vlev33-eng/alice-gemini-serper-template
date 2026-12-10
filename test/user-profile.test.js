@@ -5,6 +5,7 @@ import {
   consumeProfileLinkCode,
   createProfileLinkCode,
   ensureUserProfile,
+  findLinkedPlatformUserId,
   getUserProfile,
   getUserProfileContext,
   recordProfileEvent,
@@ -26,6 +27,10 @@ function fakeD1() {
       return {
         bind(...values) { args = values; return this; },
         async first() {
+          if (sql.includes("FROM user_identity_links") && sql.includes("WHERE profile_id")) {
+            const match = [...identities.entries()].find(([key, row]) => row.profile_id === args[0] && key.startsWith(args[1] + ":"));
+            return match ? { platform_user_id: match[0].slice(args[1].length + 1) } : null;
+          }
           if (sql.includes("FROM user_identity_links")) {
             return identities.get(identityKey(args[0], args[1])) || null;
           }
@@ -210,4 +215,13 @@ test("forgetting a category also clears feedback events even without a saved pre
   assert.equal(result.removed, 0);
   assert.equal(db.events.some(event => event.event_type === "music_feedback"), false);
   assert.ok(db.events.some(event => event.event_type === "preferences_removed"));
+});
+
+test("shared profile can resolve its linked Telegram identity", async () => {
+  const db = fakeD1();
+  const telegram = await ensureUserProfile(db, "telegram", "user-42");
+  await db.prepare("INSERT OR IGNORE INTO user_identity_links (platform, platform_user_id, profile_id) VALUES (?1, ?2, ?3)")
+    .bind("alice", "skill:user-99", telegram.id).run();
+  assert.equal(await findLinkedPlatformUserId(db, telegram.id, "telegram"), "user-42");
+  assert.equal(await findLinkedPlatformUserId(db, telegram.id, "alice"), "skill:user-99");
 });
