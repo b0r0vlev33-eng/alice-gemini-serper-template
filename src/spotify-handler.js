@@ -896,7 +896,7 @@ export function normalizeSharedMusicPreferences(preferences = []) {
   return result;
 }
 
-async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
+async function personalizedMusic(accessToken, chatId, db, env, mode = "new", options = {}) {
   const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
   const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
   const storedLimit = await getJson(db, SPOTIFY_RATE_LIMIT_KEY, null).catch(() => null);
@@ -1042,7 +1042,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
-      const artistSearchLimit = 6;
+      const artistSearchLimit = options.fast ? 4 : 6;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
@@ -1080,7 +1080,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, mode === "russian" ? 8 : 6)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, 9);
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? 5 : 9);
   try {
     const yandexBatches = await searchInWaves(yandexQueries, async query => {
       try { return await searchYandexMusicTracks(query, env, 20); }
@@ -1115,7 +1115,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
 
   // Keep the list consistently useful: aim for ten distinct tracks, while
   // preserving listening history, feedback, language, and artist diversity.
-  const recommendationTarget = 10;
+  const recommendationTarget = options.fast ? 4 : 10;
   const artistCounts = new Map();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
@@ -1333,7 +1333,7 @@ export function classifySpotifyRecommendationResult(result) {
   };
 }
 
-export async function handleSpotifyCommand(text, chatId, env = {}) {
+export async function handleSpotifyCommand(text, chatId, env = {}, options = {}) {
   try {
     const value = String(text || "").trim();
     if (/^(?:синхронизируй|обнови)\s+(?:историю\s+)?яндекс\s+музык(?:и|у)|^\/yandex_sync$/i.test(value)) {
@@ -1351,7 +1351,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       try { accessToken = await getAccessToken(env); }
       catch (error) { console.warn("Spotify unavailable; continuing with alternate music catalog:", error?.name || "Error"); }
       const mode = expandedMatch ? "adjacent" : familiarMatch ? "familiar" : russianMatch ? "russian" : foreignMatch ? "foreign" : "new";
-      return await personalizedMusic(accessToken, chatId, env.DB, env, mode);
+      return await personalizedMusic(accessToken, chatId, env.DB, env, mode, options);
     }
     const accessToken = await getAccessToken(env);
 
@@ -1359,19 +1359,19 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       return renderMusicProfile(await getMusicProfile(accessToken, env));
     }
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
-      return await personalizedMusic(accessToken, chatId, env.DB, env);
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "new", options);
     }
     if (/^(?:расширь поиск|расширь жанры|смежные жанры|\/expand)$/i.test(value)) {
-      return await personalizedMusic(accessToken, chatId, env.DB, env, "adjacent");
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "adjacent", options);
     }
     if (/^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\/familiar)$/i.test(value)) {
-      return await personalizedMusic(accessToken, chatId, env.DB, env, "familiar");
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "familiar", options);
     }
     if (/^(?:русская музыка|российская музыка|русский рок|русский металл|русская подборка|\/music_ru)$/i.test(value)) {
-      return await personalizedMusic(accessToken, chatId, env.DB, env, "russian");
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "russian", options);
     }
     if (/^(?:зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|\/music_foreign)$/i.test(value)) {
-      return await personalizedMusic(accessToken, chatId, env.DB, env, "foreign");
+      return await personalizedMusic(accessToken, chatId, env.DB, env, "foreign", options);
     }
     if (/^(?:ещ[её]|ещ[её] рекомендаци(?:и|й)|ещ[её] музыку|другие варианты|следующ(?:ие|ую) подборк(?:у|и))$/i.test(value)) {
       return await personalizedMusic(accessToken, chatId, env.DB, env);
