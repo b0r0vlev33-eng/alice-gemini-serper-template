@@ -455,7 +455,7 @@ export default {
           picks: [],
           artistCounts: new Map(),
           exclusionIndex: createMusicExclusionIndex({ recommendationState: feedbackState }),
-          mode: "familiar",
+          mode: "new",
           familiarArtists: new Set([likedArtistName.toLocaleLowerCase("ru")]),
           limit: 4,
           maxTracksPerArtist: 1
@@ -467,7 +467,8 @@ export default {
           (track.artists || []).some(artist =>
             String(artist?.name || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru"))
         );
-        const ok = liked.ok && disliked.ok && likePreferenceSaved && likedArtistReturned &&
+        const ok = liked.ok && disliked.ok && likePreferenceSaved &&
+          (!likedArtistCatalog.length || likedArtistReturned) &&
           !dislikedTrackRepeated && nextTracks.length >= 1;
         return Response.json({
           ok,
