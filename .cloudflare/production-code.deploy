@@ -10,3 +10,4 @@ Unified Spotify/Yandex recommendation exclusions, cross-catalog track identity, 
 Music recommendation delivery updated: no hidden spoilers; each track is sent as its own message with its own like/dislike inline buttons directly below the track. Verified by full unit suite and isolated Cloudflare access check.
 Recommendation discovery now tops up partial lists using broader catalog searches until eight tracks are found where possible, while retaining exclusions for listened, liked, disliked, and already recommended tracks.
 Recommendation discovery now queries adjacent artists directly alongside genres and retains successful Spotify results when later requests are rate-limited.
+Diagnostic-only redeploy: report Telegram getWebhookInfo delivery errors and queue depth in CI logs; no webhook, bot token, secret, or schedule changes.
