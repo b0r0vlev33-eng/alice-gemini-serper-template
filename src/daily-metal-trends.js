@@ -603,6 +603,17 @@ async function handler(req, res, env = {}) {
     // Commit the comparison snapshot only after Telegram confirms delivery.
     await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     await saveOfferedTracks(env.DB, offeredHistory, songOfDay ? [...freshTracks, songOfDay] : freshTracks);
+    if (songOfDay && env.DB) {
+      await putJson(env.DB, "music-trends/song-of-day/latest.json", {
+        dateKey,
+        title: songOfDay.title,
+        artists: (songOfDay.artists || []).map(artist => ({ name: artist.name })),
+        url: songOfDay.url || "",
+        source: songOfDay.source || "",
+        recommendationReason: songOfDay.recommendationReason || buildSongOfDayReason(songOfDay),
+        updatedAt: new Date().toISOString()
+      });
+    }
     const audioMatches = await loadTelegramAudioMatches(chatId, freshTracks, env.DB);
     let audioSent = 0;
     for (const match of audioMatches) {
@@ -634,6 +645,11 @@ function createResponseAdapter() {
     end(value = "") { body = String(value ?? ""); return this; },
     toResponse() { return new Response(body, { status: statusCode, headers }); }
   };
+}
+
+export async function getLatestSongOfDay(db) {
+  if (!db) return null;
+  return getJson(db, "music-trends/song-of-day/latest.json", null).catch(() => null);
 }
 
 export async function handleDailyMetalTrends(request, env) {
