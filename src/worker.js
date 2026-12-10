@@ -307,7 +307,8 @@ export default {
       try { diagnosticOptions = await request.json(); } catch {}
       const result = await runIntegrationSmokeTest(env, {
         skipSpotify: diagnosticOptions.skipSpotify === true,
-        skipGemini: diagnosticOptions.skipGemini === true
+        skipGemini: diagnosticOptions.skipGemini === true,
+        forceBing: diagnosticOptions.forceBing === true
       });
       return Response.json(result);
     }
