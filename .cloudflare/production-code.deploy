@@ -77,3 +77,11 @@ Music metadata and reserve-search correction (PR #24, squash merge 33307fab7fd35
 - Preserve all exclusion, feedback, language, and artist-diversity rules; do not weaken quality filters to force a count.
 - Validation: GitHub Actions run 48513867996 passed the complete test suite, including seven-artist enrichment and The Ghost Inside fallback regression tests.
 - Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
+
+
+Recommendation source-link UX correction (PR #25, squash merge 1cec84e2bf9db2b0de0d0a064fdcf071b00cbaa0):
+- Open Deezer fallback tracks and albums directly in Deezer, not via a Spotify search URL.
+- Open Yandex Music fallback tracks and albums directly in Yandex Music.
+- Make the track link label identify the destination service (Spotify, Deezer, or Yandex Music).
+- Validation: 234/234 automated tests passed (run 48514169666).
+- Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
