@@ -816,7 +816,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   };
   const candidates = [];
   const candidateProfileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
-  const familiarArtists = new Set(profileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const familiarArtists = new Set(candidateProfileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
