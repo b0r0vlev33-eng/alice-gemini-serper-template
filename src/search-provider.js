@@ -14,8 +14,15 @@ function decodeXml(value) {
 }
 
 function xmlTag(block, tag) {
-  const match = String(block || "").match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
-  return decodeXml(match?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const opening = "<" + tag + ">";
+  const closing = "</" + tag + ">";
+  const lower = String(block || "").toLowerCase();
+  const start = lower.indexOf(opening.toLowerCase());
+  if (start < 0) return "";
+  const contentStart = start + opening.length;
+  const end = lower.indexOf(closing.toLowerCase(), contentStart);
+  if (end < 0) return "";
+  return decodeXml(String(block).slice(contentStart, end)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function unwrapBingLink(value) {
