@@ -33,7 +33,7 @@ Use `wrangler.toml` only for production resources. Use `wrangler.test.toml` only
 
 Vercel is no longer the active runtime for Telegram, Alice, storage, or scheduled digests. Its previous deployment is retained temporarily as a rollback/reference only while Cloudflare scheduled delivery is verified. Do not configure production webhooks or Cron Jobs on Vercel.
 
-The `@vercel/blob` dependency and `scripts/import-vercel-blob-to-d1.js` are retained only for the one-time, read-only export of legacy private Blob state into D1. The importer must not delete source Blob objects. Do not remove this migration utility until the legacy data import has been verified and the rollback window has ended.
+The one-time legacy Blob import has completed. Its script and dependency remain only as a migration audit/recovery utility; they are not imported by the Cloudflare Worker runtime. Source Blob objects remain untouched until the rollback window has ended.
 
 ## Security
 
