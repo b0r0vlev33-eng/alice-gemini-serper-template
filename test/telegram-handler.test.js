@@ -1012,7 +1012,7 @@ test("Telegram command list exposes only main sections, not a long flat command 
   assert.ok(TELEGRAM_BOT_COMMANDS.every(item => item.description.length <= 32));
 });
 
-test("Telegram /menu shows four main blocks and a full-digest shortcut with inline buttons", async () => {
+test("Telegram /menu shows the four main blocks, profile controls and a full-digest shortcut", async () => {
   const originalFetch = globalThis.fetch;
   let sentPayload;
   globalThis.fetch = async (url, options = {}) => {
@@ -1032,7 +1032,7 @@ test("Telegram /menu shows four main blocks and a full-digest shortcut with inli
     assert.match(sentPayload.text, /Главное меню/);
     const buttons = sentPayload.reply_markup.inline_keyboard.flat();
     assert.deepEqual(buttons.map(button => button.text), [
-      "📰 Новости", "🎸 Музыка", "🎬 Кино", "🛒 Покупки", "📅 Полный дайджест"
+      "📰 Новости", "🎸 Музыка", "🎬 Кино", "🛒 Покупки", "📅 Полный дайджест", "👤 Мой профиль", "🔗 Связать Алису"
     ]);
     assert.deepEqual(sentPayload.reply_markup.inline_keyboard[0][0], { text: "📰 Новости", callback_data: "mm:news" });
   } finally {
