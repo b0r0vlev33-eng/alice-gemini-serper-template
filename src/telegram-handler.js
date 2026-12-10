@@ -23,8 +23,7 @@ const COMMAND_MENU_SECTIONS = {
     rows: [
       [{ text: "📰 Новости", callback_data: "mm:news" }, { text: "🎸 Музыка", callback_data: "mm:music" }],
       [{ text: "🎬 Кино", callback_data: "mm:cinema" }, { text: "🛒 Покупки", callback_data: "mm:shop" }],
-      [{ text: "📅 Полный дайджест", callback_data: "mm:run:digest" }],
-      [{ text: "👤 Мой профиль", callback_data: "mm:run:profile" }, { text: "🔗 Связать Алису", callback_data: "mm:run:link_alice" }]
+      [{ text: "👤 Мой профиль", callback_data: "mm:profile" }, { text: "⚙️ Настройки и помощь", callback_data: "mm:settings" }]
     ]
   },
   news: {
@@ -67,6 +66,24 @@ const COMMAND_MENU_SECTIONS = {
       [{ text: "Сравнить Ozon и Маркет", callback_data: "mm:run:compare" }, { text: "Мои купоны", callback_data: "mm:run:coupons" }],
       [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
     ]
+  },
+  profile: {
+    title: "👤 Мой профиль",
+    intro: "Общие предпочтения ассистента. Профиль используется в Telegram и после привязки — в навыке Алисы.",
+    rows: [
+      [{ text: "Посмотреть мой профиль", callback_data: "mm:run:profile" }],
+      [{ text: "Связать Telegram и Алису", callback_data: "mm:run:link_alice" }],
+      [{ text: "Забыть мои предпочтения", callback_data: "mm:run:forget" }],
+      [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
+    ]
+  },
+  settings: {
+    title: "⚙️ Настройки и помощь",
+    intro: "Ежедневный дайджест — около 07:00, музыкальный обзор по пятницам — около 19:00 (время Москвы). Здесь собраны общие действия и переход к справке.",
+    rows: [
+      [{ text: "Полный дайджест", callback_data: "mm:run:digest" }],
+      [{ text: "Показать главное меню", callback_data: "mm:home" }]
+    ]
   }
 };
 
@@ -94,7 +111,8 @@ const COMMAND_MENU_ACTIONS = {
   coupons: { command: "coupons", text: "/coupons" },
   digest: { command: "all", text: "/digest" },
   profile: { command: "profile", text: "/profile" },
-  link_alice: { command: "link_alice", text: "/link_alice" }
+  link_alice: { command: "link_alice", text: "/link_alice" },
+  forget: { command: "forget", text: "/forget" }
 };
 
 function renderCommandMenu(sectionKey = "home") {
@@ -1161,7 +1179,7 @@ async function handler(req, res, env = {}) {
     const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9_-]+)$/);
     const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
     const moreCinemaMatch = callbackData.match(/^cf:m:(f|s)$/);
-    const menuSectionMatch = callbackData.match(/^mm:(home|news|music|cinema|shop)$/);
+    const menuSectionMatch = callbackData.match(/^mm:(home|news|music|cinema|shop|profile|settings)$/);
     const menuActionMatch = callbackData.match(/^mm:run:([a-z_]+)$/);
     if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
