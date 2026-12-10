@@ -1,65 +1,10 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Morning music digest improvement (commit f5253dc0a173a3757d119c616a96933510dd1bfe):
-- Filter recent repeats before selecting tracks, not after selecting the first few chart positions.
-- Search all available positions in each source chart until eight unique tracks are selected.
-- Deduplicate across Yandex Music Russia/world, YouTube Charts Russia/global, and Deezer.
-- Suppress repeats for 30 days, then allow older chart tracks to reappear; retain offer history for 90 days for audit/rotation.
-- Preserve the existing 07:00 Moscow scheduled digest and Telegram delivery destination.
-Verification: 158 automated tests passed. Isolated Cloudflare access check passed for the same Worker source changes (commit 0ea7d5fbfa88be5782d4ecb199974ef8de2fe8bd); final commit only corrected the chart-depth test expectation.
-Production deployment must preserve existing Telegram webhook, secrets, and schedules.
-
-Cinema recommendation expansion (tested code commit 035b401154f636086f9dfa1474dcb01fff4b5984; source changes are included in this branch):
-- Expand TMDB discovery to 11 progressive lanes, including popularity/recent/crime/psychological/underseen plus serial-killer, missing-person, cold-case, Nordic-noir and grounded dystopian keyword lanes.
-- Rotate lanes progressively instead of exhausting the first lane; accept 40+ votes for underseen candidates and 100+ for standard lanes.
-- Rank against the user's stated dark crime/investigation/psychological/Nordic preferences, favor films over series, center rating fit near 7.0, and demote supernatural/fantasy/animation.
-- Deduplicate across static and TMDB sources by localized/original title + year, preserving Kinopoisk metadata and borrowing TMDB details.
-- Keep Kinopoisk rating/card enrichment through existing Serper search, with explicit TMDB fallback when a verified Kinopoisk result is unavailable.
-- Add a protected live smoke endpoint only on MIGRATION_TEST_MODE; it does not send Telegram messages or commit recommendation history.
-Verification: 165/165 automated tests passed. Isolated Cloudflare access check succeeded, including a live film recommendation smoke test (5 ranked candidates, 14 unique TMDB-backed candidates and 18 static candidates after cross-source merging). The test used the isolated test D1 only.
-Production deployment must preserve the existing Telegram webhook, secrets, and schedules; do not modify production D1 data.
-
-Cinema Telegram pagination and YouTube discovery (validated source commit 6359eb0cccd06b6d2b6c42e4c14abc078b7afd28):
-- Add an inline «Ещё фильмы» button after the last film card; the callback sends the next unseen batch, retains the per-film «Уже смотрел» / «Не интересно» buttons, and saves recommendation history only after delivery.
-- Add an inline «Ещё сериалы» button for series batches.
-- Use the existing SERPER_API_KEY to search public YouTube review/analysis videos for the first three candidates in each batch and attach matching video links plus short indexed snippets. Cache review results for 14 days.
-- Search for themed YouTube film-list videos, reject single-film uploads and misleading titles, revalidate cached results, and cache valid curated lists for 7 days. A verified Russian-language psychological-thriller list was returned in the latest isolated live check.
-- Latest isolated live recommendation smoke check returned 5 film candidates, 3 matching YouTube review videos and 1 valid curated YouTube list. No Telegram message was sent and no production D1 state was touched.
-- Full automated suite: 171/171 tests passed. Latest isolated Cloudflare access check passed.
-- YouTube comment-thread sentiment is not enabled; current integration uses indexed video titles/descriptions/snippets, not the full comment corpus.
-Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
-
-Morning music digest — YouTube song of the day (validated source commit e487419e823dc6036b2619f40e52efecb32f5968):
-- Add a dedicated «🎧 Песня дня» section to the existing 07:00 MSK daily digest, with exactly one song, direct YouTube video link, and an explanation of the recommendation.
-- Search YouTube through the existing SERPER_API_KEY for official metalcore, progressive-metal, deathcore, and Russian heavy-music videos/audio. Reject reviews, reactions, parody/comedy, covers, playlists, full albums, and generic fake track titles.
-- Parse artist/title and direct video URLs; prioritize official video/audio results, fresh releases, and familiar artists in the user's heavy-music range.
-- Exclude songs in saved Yandex Music recent/liked history and cached Spotify recent/saved/top-track profile when available, songs offered in the last 30 days, and tracks already present in the same digest.
-- Persist the song-of-day choice in the existing 30-day offer history.
-- Isolated live smoke check: 6 YouTube candidates; selected Bring Me The Horizon — Dehumanized from the official artist channel (official video). No Telegram delivery or production D1 access.
-- Automated tests: 175/175 passed. Latest isolated Cloudflare access check passed.
-Production deployment must preserve the existing Telegram webhook, secrets, schedules, and production D1 contents.
-
-Hierarchical Telegram command menu (validated source commit 2a634e864e49f20ebc1f29129304885e6e82dabd):
-- Replace the long flat Bot API command list with seven concise root commands: /start, /menu, /help, /news, /music, /cinema, /shop.
-- Add an inline main menu with four primary blocks: News, Music, Cinema, Shopping, plus a one-tap full daily digest.
-- Add detailed inline submenus: news feeds and Rostov rock agenda; Spotify/Yandex music profile, recommendations and discovery; film/series recommendations; Ozon search, marketplace comparison and saved coupons.
-- Add back-to-main navigation and direct callback execution so users can launch actions without typing slash commands.
-- Keep the bottom reply keyboard removed; navigation uses compact inline buttons inside the message.
-- Add authenticated menu-only registration endpoint and deploy step to update Telegram commands without calling setWebhook.
-- Validation: 181/181 tests passed; isolated Cloudflare access check passed, with separate test D1 and production D1 preserved.
-Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
-
-Telegram command-menu rollout follow-up:
-- Production Worker already received the hierarchical menu code in the prior deploy, but its first menu-registration step was skipped because the production deploy workflow does not store CRON_SECRET as a GitHub secret.
-- Menu-only endpoint now authenticates with the existing production Telegram bot token, already available to the deploy workflow; it only calls setMyCommands and setChatMenuButton, never setWebhook.
-- Updated production deploy step uses the existing TEST_TELEGRAM_BOT_TOKEN GitHub secret (legacy name for the live bot token), then verifies the existing webhook remains unchanged.
-- Latest full automated suite: 181/181 passed. Latest source-specific isolated Cloudflare access check succeeded on the same Worker implementation; a later broad provider smoke was blocked by a transient Ozon unreachable response, unrelated to menu code.
-
-Final menu authentication fix (validated source commit cdc014fdff4241edbf788fb2cf1b79f83ab5812f):
-- Normalize both supplied and configured Telegram token forms (bare token, "bot" prefix, or Bot API URL) before comparing. The production workflow uses the existing live bot token secret whose legacy GitHub name is TEST_TELEGRAM_BOT_TOKEN.
-- Automated tests: 181/181 passed. Latest isolated Cloudflare access check passed on the same implementation before the final bearer-prefix parsing correction; local regression test covers the exact normalization path.
-
-Gemini diagnostics correctness fix (tested source commit d0844e51e51fcdd149da8ef9ac2ff3230e8ba2e8):
-- Gemini diagnostics now probe the configured primary model directly instead of silently retrying via a fallback model; temporary upstream 5xx failures remain correctly classified as temporary.
-- Full automated suite: 183/183 passed.
-- Latest isolated Cloudflare access check passed: test D1 separation, health/integration readiness, provider smoke tests, D1 read/write/delete, Telegram and Alice routes, live cinema recommendations, YouTube song of the day, marketplace comparison, Gemini webhook, and protected schedule routes all succeeded.
-- Deploy production code while preserving the existing Telegram webhook, secrets, production D1 data, and scheduled digests.
+Telegram stability + shared profile foundation (tested source commit 62a3a0dde656813c90fafadcc5216e33cf8d5d5e):
+- Keep the existing hierarchical Telegram menu and inline navigation.
+- Add a shared preference profile foundation: /profile, /remember, /link_alice, one-time expiring link codes, and cross-channel identity mapping.
+- Learn from explicit music and cinema feedback and pass saved preferences into Alice recommendations.
+- Add additive D1 migration 0003_shared_learning_profiles.sql; production deploy workflow applies and verifies pending migrations before deploying code.
+- Automated suite: 200/200 passed.
+- Isolated Cloudflare access check passed: test D1 separation and migration, Worker health, Telegram/Alice route protection, live cinema recommendations, YouTube song of the day, marketplace comparison, Alice Gemini/fallback response, and protected scheduled routes.
+- Spotify provider responded rate-limited; live recommendation smoke was skipped rather than treating the rate limit as a failure.
+Production rollout must preserve the existing @MyMetalAssistantBot webhook, secrets, production data, and scheduled digests.
