@@ -10,6 +10,7 @@ test("direct Ozon and Yandex Market parser accepts only marketplace product link
   assert.equal(ozon.status, "usable_results");
   assert.equal(ozon.itemCount, 1);
   assert.equal(ozon.items[0].title, "Sony WH-1000XM5 Black");
+  assert.equal(ozon.items[0].price, null, "price outside the product anchor must not be attributed to this card");
   const market = parseDirectMarketplaceSearch(
     '<a href="/product--sony-wh-1000xm5/123456" title="Sony WH-1000XM5">Sony WH-1000XM5</a><span>31 490 ₽</span>',
     "yandex", "Sony WH-1000XM5", 200
