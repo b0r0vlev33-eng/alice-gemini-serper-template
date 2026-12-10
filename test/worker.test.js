@@ -247,3 +247,71 @@ test("marketplace comparison smoke route performs real-shaped searches without e
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("cinema recommendation smoke endpoint is isolated and protected", async () => {
+  const hidden = await worker.fetch(new Request("https://worker.test/api/cinema/recommendation-test", {
+    method: "POST", headers: { authorization: "Bearer right" }
+  }), { CRON_SECRET: "right" });
+  assert.equal(hidden.status, 404);
+
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/cinema/recommendation-test", {
+    method: "POST"
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right" });
+  assert.equal(unauthorized.status, 401);
+
+  const wrongMethod = await worker.fetch(new Request("https://worker.test/api/cinema/recommendation-test"), {
+    MIGRATION_TEST_MODE: "true", CRON_SECRET: "right"
+  });
+  assert.equal(wrongMethod.status, 405);
+
+  const missingConfig = await worker.fetch(new Request("https://worker.test/api/cinema/recommendation-test", {
+    method: "POST", headers: { authorization: "Bearer right" }
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: fakeD1() });
+  assert.equal(missingConfig.status, 503);
+});
+
+test("cinema recommendation smoke endpoint returns live-shaped candidates without Telegram delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    assert.match(String(url), /api\.themoviedb\.org\/3\/discover\/movie/);
+    return Response.json({
+      page: 1, total_pages: 1,
+      results: Array.from({ length: 5 }, (_, index) => ({
+        id: 8800 + index,
+        title: "Тестовый детектив " + index,
+        original_title: "Test Detective " + index,
+        release_date: "2021-01-01",
+        vote_average: 7.1,
+        vote_count: 600,
+        popularity: 22 + index,
+        genre_ids: [80, 53],
+        overview: "A detective investigates a serial killer and a cold case."
+      }))
+    });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/cinema/recommendation-test", {
+      method: "POST",
+      headers: { authorization: "Bearer right", "content-type": "application/json" },
+      body: JSON.stringify({ kind: "film" })
+    }), {
+      MIGRATION_TEST_MODE: "true",
+      CRON_SECRET: "right",
+      TMDB_API_KEY: "tmdb-secret",
+      DB: fakeD1()
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.testOnly, true);
+    assert.equal(body.telegramDelivery, false);
+    assert.equal(body.recommendationStateCommitted, false);
+    assert.equal(body.dynamicCount, 5);
+    assert.equal(body.candidates.length, 5);
+    assert.match(body.candidates[0].why, /темам/);
+    assert.equal(JSON.stringify(body).includes("tmdb-secret"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
