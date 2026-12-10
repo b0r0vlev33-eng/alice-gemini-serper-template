@@ -175,6 +175,10 @@ export default {
           currentDayCount: snapshot.currentDayCount,
           recentFallbackCount: snapshot.recentFallbackCount,
           sourceCount: snapshot.sourceCount,
+          availableItemCounts: snapshot.availableItemCounts,
+          availableSourceCounts: snapshot.availableSourceCounts,
+          sourceAvailability: snapshot.sourceAvailability,
+          selectedSourceCounts: snapshot.selectedSourceCounts,
           items: snapshot.items.map(item => ({
             group: item.newsGroup,
             title: item.title,
