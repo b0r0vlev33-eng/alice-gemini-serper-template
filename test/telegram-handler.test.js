@@ -975,7 +975,12 @@ test("Film recommendation batch has an inline More button and callback sends the
     assert.ok(moreButton, "the last film card must contain an inline More button");
     assert.equal(moreButton.callback_data, "cf:m:f");
 
-    const firstTitles = firstBatch.map(payload => payload.text.match(/<b>([^<]+)<\/b> \(\d{4}\)/)?.[1]).filter(Boolean);
+    const extractCardTitle = payload => {
+      const match = payload.text.match(/\d+\. <b>/);
+      if (!match) return "";
+      const start = match.index + match[0].length;
+      return payload.text.slice(start, payload.text.indexOf("</b>", start));
+    };
     const second = await post({
       callback_query: {
         id: "more-films-callback",
@@ -986,7 +991,7 @@ test("Film recommendation batch has an inline More button and callback sends the
     assert.equal(second.status, 200);
     const secondBatch = sent.slice(firstBatch.length);
     assert.ok(secondBatch.length >= 1, "callback must send another recommendation batch");
-    const secondTitles = secondBatch.map(payload => payload.text.match(/<b>([^<]+)<\/b> \(\d{4}\)/)?.[1]).filter(Boolean);
+    const secondTitles = secondBatch.map(extractCardTitle).filter(Boolean);
     assert.ok(secondTitles.length >= 1);
     assert.ok(secondTitles.every(title => !firstTitles.includes(title)), "next batch must not repeat the first batch");
     assert.ok(callbackAnswers.some(answer => /следующую подборку/i.test(answer)));
@@ -996,3 +1001,4 @@ test("Film recommendation batch has an inline More button and callback sends the
     globalThis.fetch = originalFetch;
   }
 });
+    const firstTitles = firstBatch.map(extractCardTitle).filter(Boolean);
