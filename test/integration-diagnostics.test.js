@@ -213,10 +213,8 @@ test("deployment diagnostics can skip live Gemini and Spotify calls to preserve 
 test("free search alternative diagnostics run both DuckDuckGo and Mojeek from the Worker", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
-  const ddg = \`<html><a class="result__a" href="https://www.ozon.ru/product/robot-123/">Робот-пылесос Ozon</a>
-    <a class="result__a" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>\`;
-  const mojeek = \`<html><a class="ob" href="https://www.ozon.ru/product/robot-456/">Робот-пылесос Ozon</a>
-    <a class="ob" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>\`;
+  const ddg = '<html><a class="result__a" href="https://www.ozon.ru/product/robot-123/">Робот-пылесос Ozon</a><a class="result__a" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>';
+  const mojeek = '<html><a class="ob" href="https://www.ozon.ru/product/robot-456/">Робот-пылесос Ozon</a><a class="ob" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>';
   globalThis.fetch = async url => {
     const target = String(url);
     calls.push(target);
