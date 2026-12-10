@@ -98,3 +98,7 @@ Telegram self-test workflow command continuation correction (commit 2f16d1b9b593
 - Fix the one-time deployment workflow shell line continuation so the authenticated production self-test endpoint is called correctly.
 - The Worker endpoint was already deployed successfully in the previous run; this marker triggers the final one-time report delivery only for this marked deployment.
 - Preserve the existing bot, webhook, D1 data, secrets, and schedules.
+
+Telegram self-test workflow command simplification (commit 99cc1971d842317b5d9d6b9f4e0da7a80eb37e6a):
+- Put the authenticated self-test curl invocation on one shell line to avoid YAML continuation parsing errors.
+- The Worker endpoint and tests remain unchanged; this marker is only to complete the one-time production message delivery.
