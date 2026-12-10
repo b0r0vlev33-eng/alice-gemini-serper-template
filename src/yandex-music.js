@@ -235,7 +235,13 @@ export async function syncYandexMusicProfile(env) {
       yandex: profile.saved || []
     }).catch(error => console.warn("Shared music library preference sync failed:", error?.name || "Error"));
   }
-  return { connected: true, historyCount: profile.recent.length, likedCount: profile.saved.length, stale: false };
+  return {
+    connected: true,
+    historyCount: profile.recent.length,
+    likedCount: profile.saved.length,
+    stale: false,
+    likesStale: !likesSnapshotAvailable && Boolean(old?.saved?.length)
+  };
 }
 export async function handleYandexConnect(request, env) {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
