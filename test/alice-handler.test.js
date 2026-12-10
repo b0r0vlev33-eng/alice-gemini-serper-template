@@ -75,6 +75,36 @@ test("Alice reports the primary quota when the Gemini fallback request itself fa
   }
 });
 
+test("Alice retries Gemini with the free fallback model when the primary request times out", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedModels = [];
+  globalThis.fetch = async url => {
+    requestedModels.push(String(url));
+    if (requestedModels.length === 1) {
+      const error = new Error("primary request timed out");
+      error.name = "AbortError";
+      throw error;
+    }
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "Ответ от резервной модели после тайм-аута." }] } }]
+    });
+  };
+  try {
+    const response = await handleAliceRequest(new Request("https://example.com/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command: "Привет" }, state: { session: { history: [] }, user: {} } })
+    }), { GEMINI_API_KEY: "test-key" });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.response.text, "Ответ от резервной модели после тайм-аута.");
+    assert.equal(requestedModels.length, 2);
+    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Alice retries Gemini with the free fallback model when the primary model rejects the request", async () => {
   const originalFetch = globalThis.fetch;
   const requestedModels = [];
