@@ -329,7 +329,7 @@ test("music recommendations show visible details and feedback buttons under each
   assert.match(messages[0].text, /The Ghost Inside — Engine 45/);
   assert.match(messages[0].text, /Альбом: Get What You Give/);
   assert.match(messages[0].text, /Жанры: Metalcore/);
-  assert.match(messages[0].text, /Открыть трек/);
+  assert.match(messages[0].text, /Открыть в Spotify/);
   assert.match(messages[0].text, /Поиск на YouTube/);
   assert.match(messages[0].text, /youtube\.com\/results\?search_query=/);
   assert.doesNotMatch(messages[0].text, /tg-spoiler/);
