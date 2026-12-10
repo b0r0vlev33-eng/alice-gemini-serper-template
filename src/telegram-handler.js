@@ -283,7 +283,7 @@ async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
   await putJson(db, pathname, state);
   try {
     await recordProfileEvent(db, "telegram", userId, "music_feedback", {
-      vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
+      category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
     });
     const artist = String(meta.primaryArtist || "").trim();
     if (artist) await addUserPreference(db, "telegram", userId, {
@@ -366,7 +366,7 @@ async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId =
   await putJson(db, pathname, state);
   try {
     await recordProfileEvent(db, "telegram", userId, "cinema_feedback", {
-      vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
+      category: "cinema", vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
     });
     if (vote === "disliked") await addUserPreference(db, "telegram", userId, {
       category: "cinema", sentiment: "avoid",
