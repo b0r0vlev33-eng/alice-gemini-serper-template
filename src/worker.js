@@ -366,6 +366,43 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/music/source-probe-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const targets = [
+        { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
+        { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
+        { name: "VK public alias", url: "https://vk.com/rocknrostov" },
+        { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" }
+      ];
+      const results = await Promise.all(targets.map(async target => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 9000);
+        try {
+          const response = await fetch(target.url, {
+            redirect: "follow",
+            headers: { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
+            signal: controller.signal
+          });
+          const body = await response.text();
+          const title = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() || "";
+          return {
+            name: target.name, status: response.status, finalUrl: response.url,
+            contentType: response.headers.get("content-type") || "",
+            bytes: body.length, title: title.slice(0, 160),
+            hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
+            loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
+          };
+        } catch (error) {
+          return { name: target.name, error: error?.name || "Error" };
+        } finally { clearTimeout(timer); }
+      }));
+      return Response.json({ ok: true, testOnly: true, telegramDelivery: false, results });
+    }
+
     if (url.pathname === "/api/spotify/catalog-diagnostic") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
