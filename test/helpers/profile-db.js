@@ -12,6 +12,10 @@ export function createProfileDb() {
       return {
         bind(...values) { args = values; return this; },
         async first() {
+          if (sql.includes("FROM user_identity_links") && sql.includes("WHERE profile_id")) {
+            const match = [...identities.entries()].find(([key, row]) => row.profile_id === args[0] && key.startsWith(args[1] + ":"));
+            return match ? { platform_user_id: match[0].slice(args[1].length + 1) } : null;
+          }
           if (sql.includes("FROM user_identity_links")) {
             return identities.get(identityKey(args[0], args[1])) || null;
           }
