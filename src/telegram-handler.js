@@ -1385,8 +1385,9 @@ async function handler(req, res, env = {}, executionContext = null) {
     const moreCinemaMatch = callbackData.match(/^cf:m:(f|s)$/);
     const menuSectionMatch = callbackData.match(/^mm:(home|news|music|cinema|shop|profile|settings)$/);
     const menuActionMatch = callbackData.match(/^mm:run:([a-z_]+)$/);
+    const forgetMatch = callbackData.match(/^pf:forget:(confirm|cancel)$/);
     const selfTestPing = callbackData === "st:ping";
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch && !selfTestPing)) {
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch && !forgetMatch && !selfTestPing)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
@@ -1400,6 +1401,19 @@ async function handler(req, res, env = {}, executionContext = null) {
         await answerTelegramCallback(botToken, callback.id, "Кнопка работает.");
         await sendTelegram(botToken, callbackChatId, "✅ Проверка пройдена: Telegram передал нажатие, а Worker обработал callback.");
         return res.status(200).json({ ok: true, selfTestCallback: true });
+      }
+      if (forgetMatch) {
+        if (forgetMatch[1] === "cancel") {
+          await answerTelegramCallback(botToken, callback.id, "Удаление отменено.");
+          await sendTelegram(botToken, callbackChatId, "Удаление предпочтений отменено. Ничего не изменено.");
+          return res.status(200).json({ ok: true, preferencesDeleted: false, cancelled: true });
+        }
+        await answerTelegramCallback(botToken, callback.id, "Удаляю предпочтения…");
+        const reply = await handleCommand("forget", callbackChatId, "/forget", {
+          ...env, PROFILE_USER_ID: callback.from?.id || callbackChatId
+        });
+        const sent = await sendTelegram(botToken, callbackChatId, reply);
+        return res.status(200).json({ ok: sent, preferencesDeleted: sent });
       }
       if (menuSectionMatch) {
         const menu = renderCommandMenu(menuSectionMatch[1]);
@@ -1426,6 +1440,18 @@ async function handler(req, res, env = {}, executionContext = null) {
         await answerTelegramCallback(botToken, callback.id, "Готовлю ответ…");
         const menuActionTask = (async () => {
           try {
+            if (menuActionMatch[1] === "forget") {
+              const sent = await sendTelegram(botToken, callbackChatId, {
+                text: "<b>Удалить все сохранённые предпочтения?</b>\nЭто очистит персональные настройки рекомендаций и связанные с ними оценки. Действие нельзя отменить.",
+                reply_markup: {
+                  inline_keyboard: [[
+                    { text: "Да, удалить", callback_data: "pf:forget:confirm" },
+                    { text: "Отмена", callback_data: "pf:forget:cancel" }
+                  ]]
+                }
+              });
+              return sent;
+            }
             const reply = await handleCommand(action.command, callbackChatId, action.text, { ...env, PROFILE_USER_ID: callback.from?.id || callbackChatId });
             let sent = false;
             if (Array.isArray(reply?.messages)) {

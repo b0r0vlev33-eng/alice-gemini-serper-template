@@ -1554,6 +1554,33 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
     "film", "series", "recommend", "products", "compare", "coupons",
     "digest", "profile", "link_alice", "forget"
   ];
+  const expectedContent = {
+    news: /Новости сегодня/i,
+    top: /Топ-10 новостей/i,
+    rostov: /Новости Ростова|не нашёл подтверждённых новостей/i,
+    rock: /Рок-афиша Ростова/i,
+    music_today: /Тяжёлая музыка/i,
+    cinema_today: /Кино/i,
+    music_recommend: /Spotify|музык|подбор|трек/i,
+    music_profile: /Spotify|музык|профил/i,
+    music_ru: /Spotify|музык|подбор|трек/i,
+    music_foreign: /Spotify|музык|подбор|трек/i,
+    similar: /исполнител|трек|Spotify/i,
+    familiar: /Spotify|музык|подбор|трек/i,
+    expand: /Spotify|музык|подбор|трек/i,
+    yandex_sync: /Яндекс Музык|Spotify|подключ/i,
+    spotify_connect: /Подключение Spotify/i,
+    film: /Подборка|Фильм|Кино/i,
+    series: /Подборка|Сериал|Кино/i,
+    recommend: /Подборка|Фильм|Сериал|Кино/i,
+    products: /Ozon|товар/i,
+    compare: /сравнить|товар|Ozon/i,
+    coupons: /промокод|купон/i,
+    digest: /Дайджест дня/i,
+    profile: /профиль/i,
+    link_alice: /Связь Telegram и Алисы/i,
+    forget: /Удалить все сохранённые предпочтения/i
+  };
 
   try {
     for (const action of actions) {
@@ -1593,7 +1620,13 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
 
       const actionCalls = calls.slice(before);
       assert.ok(actionCalls.some(call => call.method === "answerCallbackQuery"), action + " should acknowledge its button");
-      assert.ok(actionCalls.some(call => call.method === "sendMessage"), action + " should send a response");
+      const responseMessage = actionCalls.filter(call => call.method === "sendMessage").at(-1)?.payload || {};
+      assert.ok(typeof responseMessage.text === "string" && responseMessage.text.trim().length >= 20, action + " should return useful text, not an empty acknowledgement");
+      assert.match(responseMessage.text, expectedContent[action], action + " should return content matching its menu label");
+      if (action === "forget") {
+        assert.equal(responseMessage.reply_markup.inline_keyboard[0][0].callback_data, "pf:forget:confirm");
+        assert.equal(responseMessage.reply_markup.inline_keyboard[0][1].callback_data, "pf:forget:cancel");
+      }
       assert.equal(
         actionCalls.some(call => /Не удалось выполнить команду/.test(String(call.payload.text || ""))),
         false,
@@ -1642,6 +1675,65 @@ test("TMDB cinema discovery accepts ratings from 5.0 and rejects lower-rated or 
     const result = await getTmdbPageCandidates("film", 1, { TMDB_API_KEY: "tmdb-test-key" }, db, "crime");
     assert.equal(new URL(requested[0]).searchParams.get("vote_average.gte"), "5.0");
     assert.deepEqual(result.items.map(item => item.tmdbId), ["501"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Telegram menu asks for confirmation before deleting saved preferences", async () => {
+  const originalFetch = globalThis.fetch;
+  const db = createProfileDb();
+  const sent = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const payload = JSON.parse(options.body || "{}");
+    if (url.pathname.endsWith("/answerCallbackQuery")) return Response.json({ ok: true, result: true });
+    sent.push(payload);
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  };
+  const secret = "menu-forget-confirmation-secret";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const request = (update, context = null) => handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+    body: JSON.stringify(update)
+  }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db }, context);
+  const callback = data => ({
+    callback_query: {
+      id: "forget-" + data,
+      data,
+      from: { id: 456 },
+      message: { message_id: 90, chat: { id: 456, type: "private" } }
+    }
+  });
+
+  try {
+    await request({ message: { chat: { id: 456, type: "private" }, from: { id: 456 }, text: "/remember люблю мрачные детективы без мистики" } });
+    assert.ok(db.events.some(event => event.event_type === "preference_updated"));
+
+    const pending = [];
+    const menuResponse = await request(callback("mm:run:forget"), { waitUntil(promise) { pending.push(promise); } });
+    assert.equal(menuResponse.status, 200);
+    await Promise.all(pending);
+    const confirmation = sent.at(-1);
+    assert.match(confirmation.text, /Удалить все сохранённые предпочтения/);
+    assert.equal(confirmation.reply_markup.inline_keyboard[0][0].callback_data, "pf:forget:confirm");
+    assert.equal(confirmation.reply_markup.inline_keyboard[0][1].callback_data, "pf:forget:cancel");
+    assert.equal(db.events.some(event => event.event_type === "preferences_removed"), false);
+
+    const cancel = await request(callback("pf:forget:cancel"));
+    assert.deepEqual(await cancel.json(), { ok: true, preferencesDeleted: false, cancelled: true });
+    assert.equal(db.events.some(event => event.event_type === "preferences_removed"), false);
+
+    const pendingAgain = [];
+    await request(callback("mm:run:forget"), { waitUntil(promise) { pendingAgain.push(promise); } });
+    await Promise.all(pendingAgain);
+    const confirm = await request(callback("pf:forget:confirm"));
+    assert.deepEqual(await confirm.json(), { ok: true, preferencesDeleted: true });
+    assert.ok(db.events.some(event => event.event_type === "preferences_removed"));
+    assert.match(sent.at(-1).text, /Удалил 1/);
   } finally {
     globalThis.fetch = originalFetch;
   }
