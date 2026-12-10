@@ -1298,6 +1298,18 @@ async function genreMusic(accessToken, query, chatId, db, env) {
   return renderTrackList(accessToken, "Подборка: "+q,tracks.slice(0,8),"Новые варианты без уже предложенных треков.",chatId,db,env,state);
 }
 
+export function extractSpotifyRecommendationText(result) {
+  if (typeof result === "string") return result;
+  if (Array.isArray(result?.messages)) {
+    return result.messages.map(message =>
+      typeof message === "string" ? message : String(message?.text || "")
+    ).filter(Boolean).join("\\n\\n");
+  }
+  if (typeof result?.text === "string") return result.text;
+  if (typeof result?.voiceText === "string") return result.voiceText;
+  return "";
+}
+
 export async function handleSpotifyCommand(text, chatId, env = {}) {
   try {
     const value = String(text || "").trim();
