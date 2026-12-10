@@ -142,7 +142,7 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
     console.warn("Ozon search unavailable:", error?.name || "Error");
     if (!env.SERPER_API_KEY) {
       return "Поиск по карточкам Ozon пока не подключён: SERPER_API_KEY отсутствует, а бесплатный резервный поиск временно недоступен. Прямая выдача Ozon:\n" +
-        '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
+        '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
     }
     return "Не удалось получить выдачу Ozon через поисковые сервисы. Прямая ссылка на поиск:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
@@ -165,6 +165,10 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
     }
   }
   if (!products.length) {
+    if (!env.SERPER_API_KEY) {
+      return "В бесплатной резервной выдаче не нашёл подтверждённых карточек Ozon. SERPER_API_KEY не настроен; можно открыть поиск напрямую:\\n" +
+        '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
+    }
     return "В открытой поисковой выдаче не нашёл подтверждённых карточек Ozon по этому запросу. Попробуй уточнить модель или открыть поиск напрямую:\\n" +
       '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
