@@ -173,7 +173,7 @@ export async function recordProfileEvent(db, platform, platformUserId, eventType
 
 function normalizedMusicArtistPreference(value) {
   return normalizePreferenceText(value)
-    .replace(/^(?:исполнитель|artist):\\s*/iu, "")
+    .replace(/^(?:исполнитель|artist):\s*/iu, "")
     .toLocaleLowerCase("ru");
 }
 
