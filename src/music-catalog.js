@@ -154,7 +154,8 @@ export function parseMetalUndergroundRussianBands(html) {
       country: "Россия",
       city: cells[2] || "",
       formedYear: formedYearMatch ? Number(formedYearMatch[1]) : null,
-      status
+      status,
+      artistType: "group"
     });
   }
   return [...entries.values()];
@@ -186,6 +187,7 @@ export function parseTheMetalNetRussianBands(html) {
     const current = entries.get(key) || {
       name, genres: [], sources: ["TheMetalNet", "MusicBrainz"], urls: [],
       country: "Россия",
+      artistType: "group",
       city: cityYearMatch ? cityYearMatch[1].trim() : "",
       formedYear: cityYearMatch ? Number(cityYearMatch[2]) : (yearOnlyMatch ? Number(yearOnlyMatch[1]) : null)
     };
@@ -216,7 +218,7 @@ export function parseImudbRussianGenreBands(html, genreName, genrePageUrl = "") 
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const current = entries.get(key) || {
       name, genres: [], sources: ["IMUDB"], urls: [], country: "Россия",
-      artistType: /Group\s*·\s*RU/i.test(rawLabel) ? "group" : (/Person\s*·\s*RU/i.test(rawLabel) ? "person" : "")
+      artistType: /Person\s*·\s*RU/i.test(rawLabel) ? "person" : (/Group\s*·\s*RU|\bband\b/i.test(rawLabel) ? "group" : "")
     };
     if (genreName && !current.genres.includes(genreName)) current.genres.push(genreName);
     if (!current.urls.includes(href)) current.urls.push(href);
@@ -388,7 +390,13 @@ export async function refreshMusicCatalog(db, options = {}) {
     ["death-metal", "Death Metal"],
     ["black-metal", "Black Metal"],
     ["doom-metal", "Doom Metal"],
-    ["heavy-metal", "Heavy Metal"]
+    ["heavy-metal", "Heavy Metal"],
+    ["metalcore", "Metalcore"],
+    ["deathcore", "Deathcore"],
+    ["progressive-metal", "Progressive Metal"],
+    ["folk-metal", "Folk Metal"],
+    ["thrash-metal", "Thrash Metal"],
+    ["power-metal", "Power Metal"]
   ];
   try {
     diagnostics.attempted.push("IMUDB");
