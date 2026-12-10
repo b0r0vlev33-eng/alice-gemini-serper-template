@@ -1,5 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
-import { handleTelegramWebhook, getRecommendations } from "./telegram-handler.js";
+import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
@@ -198,6 +198,22 @@ export default {
       } catch (error) {
         console.error("Telegram command menu update failed:", error?.name || "Error");
         return Response.json({ ok: false, error: "Telegram command menu update failed" }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === "/api/telegram-selftest") {
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      const expectedToken = String(env.TELEGRAM_BOT_TOKEN || "");
+      const providedToken = String(request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      if (!expectedToken || !providedToken || providedToken !== expectedToken) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      try {
+        const result = await triggerTelegramSelfTest(env);
+        return Response.json(result, { status: result.ok ? 200 : 503 });
+      } catch (error) {
+        console.error("Telegram self-test failed:", error?.name || "Error");
+        return Response.json({ ok: false, error: "Telegram self-test failed" }, { status: 502 });
       }
     }
 
