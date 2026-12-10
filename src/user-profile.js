@@ -216,7 +216,7 @@ export async function syncMusicLibraryPreferences(db, profileId, libraries = {})
   const inferred = [...counts.entries()]
     .filter(([key, item]) => item.count >= 2 && !protectedArtists.has(key))
     .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name, "ru"))
-    .slice(0, 12)
+    .slice(0, Math.min(12, Math.max(0, MAX_PREFERENCES - protectedPreferences.length)))
     .map(([key, item]) => ({
       id: "library-" + key,
       category: "music",
@@ -227,7 +227,7 @@ export async function syncMusicLibraryPreferences(db, profileId, libraries = {})
       updatedAt: new Date().toISOString()
     }));
 
-  const preferences = [...protectedPreferences, ...inferred].slice(-MAX_PREFERENCES);
+  const preferences = [...protectedPreferences, ...inferred];
   const unchanged = JSON.stringify(preferences) === JSON.stringify(current.preferences);
   if (!unchanged) await saveUserProfile(db, id, { preferences });
   return { updated: inferred.length, preferences: unchanged ? current.preferences : preferences };
