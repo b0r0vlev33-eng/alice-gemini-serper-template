@@ -908,6 +908,15 @@ const LEARNED_MUSIC_GENRES = [
   "doom metal", "technical death metal", "alternative metal", "industrial metal",
   "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal"
 ];
+export function prependLikedArtistCandidates(candidates = [], likedArtists = []) {
+  const result = [...candidates];
+  for (const name of likedArtists) {
+    const artist = String(name || "").trim();
+    if (artist && !result.includes(artist)) result.unshift(artist);
+  }
+  return result;
+}
+
 export function normalizeSharedMusicPreferences(preferences = []) {
   const result = { likedArtists: [], avoidedArtists: [], likedGenres: [], avoidedGenres: [] };
   for (const item of Array.isArray(preferences) ? preferences : []) {
@@ -1054,12 +1063,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       }
     }
   }
-  for (const name of likedArtistNames) {
-    // Explicit likes are a discovery signal, not merely a familiar-artist flag.
-    // Always search liked artists directly, even when they were just added to
-    // candidateProfileArtists above.
-    if (!candidates.includes(name)) candidates.unshift(name);
-  }
+  // Explicit likes are a discovery signal, not merely a familiar-artist flag.
+  candidates.splice(0, candidates.length, ...prependLikedArtistCandidates(candidates, likedArtistNames));
   const defaults = mode === "russian" ? [] : ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
   for (const name of defaults) {
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
