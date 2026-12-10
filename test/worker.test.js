@@ -386,12 +386,20 @@ test("live news digest diagnostic is protected, read-only, and groups current-da
     ["Правительство объявило о федеральной программе поддержки", "Правительство России утвердило новую программу."],
     ["Международные переговоры продолжатся на следующей неделе", "Участники международных переговоров подтвердили продолжение диалога."]
   ];
-  const xml = `<?xml version="1.0"?><rss version="2.0"><channel>${entries.map(([title, description]) =>
+  const buildXml = selected => `<?xml version="1.0"?><rss version="2.0"><channel>${selected.map(([title, description]) =>
     `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${description}</description><pubDate>${new Date().toUTCString()}</pubDate></item>`
   ).join("")}</channel></rss>`;
-  globalThis.fetch = async () => new Response(xml, {
-    status: 200, headers: { "content-type": "application/rss+xml" }
-  });
+  globalThis.fetch = async input => {
+    const target = String(input);
+    const selected = target.includes("161.ru") || target.includes("Ростов")
+      ? entries.slice(0, 1)
+      : target.includes("lenta.ru") || target.includes("ria.ru")
+        ? entries.slice(1, 2)
+        : entries.slice(2, 3);
+    return new Response(buildXml(selected), {
+      status: 200, headers: { "content-type": "application/rss+xml" }
+    });
+  };
   try {
     const response = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
       method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" }, body: "{}"
