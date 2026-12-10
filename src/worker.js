@@ -376,7 +376,10 @@ export default {
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
-        { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },\n        { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },\n        { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },\n        { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" }
+        { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
+        { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
+        { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
+        { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" }
       ];
       const results = await Promise.all(targets.map(async target => {
         const controller = new AbortController();
@@ -393,9 +396,9 @@ export default {
             name: target.name, status: response.status, finalUrl: response.url,
             contentType: response.headers.get("content-type") || "",
             bytes: body.length, title: title.slice(0, 160),
-            bandLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:band|group)[^"']*["']/gi) || []).length,
-            genreLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
-            sampleText: body.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\\s+/g, " ").trim().slice(0, 280),
+            bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group)[^"']*["']/gi) || []).length,
+            genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
+            sampleText: body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 280),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
             loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
           };
