@@ -1,0 +1,2 @@
+IMPORT_LEGACY_BLOB_STATE_INTO_PRODUCTION_D1
+One-time additive migration of the approved private Vercel Blob prefixes into production Cloudflare D1. Existing D1 keys are preserved; source Blob objects are read-only and are not deleted.
