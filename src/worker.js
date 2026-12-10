@@ -351,6 +351,21 @@ export default {
       return handleTelegramWebhook(request, env, ctx);
     }
 
+    if (url.pathname === "/api/music/catalog-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
+      try {
+        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 6500 });
+        return Response.json({ ok: true, testOnly: true, telegramDelivery: false, ...result });
+      } catch (error) {
+        return Response.json({ ok: false, testOnly: true, error: String(error?.message || error).slice(0, 180) }, { status: 502 });
+      }
+    }
+
     if (url.pathname === "/api/spotify/catalog-diagnostic") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
