@@ -44,6 +44,15 @@ async function checkTelegram(env) {
   }
 }
 
+function providerFailureStatus(result) {
+  const detail = safeProviderError(result?.data).toLocaleLowerCase("en");
+  if (Number(result?.status) === 429) return "rate_limited";
+  if (Number(result?.status) === 402 || /not enough credits|insufficient credits|credit balance|out of credits|quota exceeded/.test(detail)) {
+    return "quota_exhausted";
+  }
+  return "rejected";
+}
+
 function safeProviderError(data) {
   const value = data?.message || data?.error?.message || data?.error_description ||
     data?.error?.code || data?.error || data?.detail || "";
@@ -71,7 +80,7 @@ async function checkSerper(env) {
     ]);
     if (!primary.ok) {
       const error = safeProviderError(primary.data);
-      return { status: "rejected", httpStatus: primary.status, ...(error ? { error } : {}) };
+      return { status: providerFailureStatus(primary), httpStatus: primary.status, ...(error ? { error } : {}) };
     }
     const products = parseOzonProductResults("робот-пылесос", primary.data?.organic, reviews.ok ? reviews.data?.organic : []);
     return {
@@ -95,7 +104,7 @@ async function checkKinopoisk(env) {
     });
     if (!result.ok) {
       const error = safeProviderError(result.data);
-      return { status: "rejected", httpStatus: result.status, ...(error ? { error } : {}) };
+      return { status: providerFailureStatus(result), httpStatus: result.status, ...(error ? { error } : {}) };
     }
     const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.data?.organic);
     return { status: "ok", cardFound: Boolean(match?.kinopoiskUrl), ratingFound: Boolean(match?.kpRating) };
