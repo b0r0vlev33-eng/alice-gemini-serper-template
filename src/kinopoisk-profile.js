@@ -1,3 +1,4 @@
+// Read-only public-page probe; no account cookies or credentials are requested.
 const KINOPOISK_PROFILE_ORIGIN = "https://www.kinopoisk.ru";
 
 function decodeHtml(value) {
