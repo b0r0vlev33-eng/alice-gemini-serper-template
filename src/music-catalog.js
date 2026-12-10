@@ -231,11 +231,12 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.attempted.push("DARKSIDE");
     const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 10000));
     if (!response.ok) throw new Error("HTTP " + response.status);
-    const names = parseDarksideBandNames(await response.text());
-    artists = mergeArtists(artists, names.map(name => ({
-      name, genres: [], sources: ["DARKSIDE"], urls: ["https://www.darkside.ru/bands/"]
+    const darksideEntries = parseDarksideBandEntries(await response.text());
+    artists = mergeArtists(artists, darksideEntries.map(item => ({
+      ...item, genres: [], sources: ["DARKSIDE"], urls: ["https://www.darkside.ru/bands/"]
     })));
-    diagnostics.succeeded.push("DARKSIDE:" + names.length);
+    diagnostics.succeeded.push("DARKSIDE:" + darksideEntries.length +
+      ":russian=" + darksideEntries.filter(item => item.country === "Россия").length);
   } catch (error) {
     diagnostics.failed.push("DARKSIDE:" + (error?.name || "Error"));
   }
