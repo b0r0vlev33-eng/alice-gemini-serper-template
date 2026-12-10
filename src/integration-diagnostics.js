@@ -151,7 +151,7 @@ function decodeSearchHtml(value) {
 function unwrapSearchLink(value, provider) {
   const raw = decodeSearchHtml(value);
   try {
-    const url = new URL(raw, provider === "duckduckgo" ? "https://html.duckduckgo.com" : "https://search.yahoo.com");
+    const url = new URL(raw, provider === "duckduckgo" ? "https://html.duckduckgo.com" : provider === "google" ? "https://www.google.com" : "https://search.yahoo.com");
     if (provider === "duckduckgo" && url.hostname.endsWith("duckduckgo.com")) {
       const target = url.searchParams.get("uddg");
       if (target && /^https?:\/\//i.test(target)) return target;
