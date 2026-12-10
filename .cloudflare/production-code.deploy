@@ -119,3 +119,11 @@ Cinema recommendation quality update (PR #43, squash merge 5bb323f6312f082581ee4
 - Add a dedicated isolated live series smoke test and assert all film and series results have a rating of at least 5.0.
 - Validation: 245/245 automated tests passed (run 48531030679); isolated Cloudflare access check passed (run 48531123091), including five live film candidates and five live series candidates, all rated 5.0 or higher.
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
+
+
+News and weekly cinema correction (PR #44, squash merge 779af32796d9c232ca6342916b5b9eaa98ddf93b):
+- The /news command now groups and prioritizes Rostov/region first, major national Russia items second, and world news third; it deduplicates titles and caps the digest at ten items.
+- News summaries are displayed inline with source names and links, without expandable/hidden blocks.
+- Weekly free-cinema discovery now accepts ratings from 5.0 upward without the previous 7.5 ceiling; minimum vote count and genre exclusions remain.
+- Validation: 247/247 automated tests passed (run 48532719007); isolated Cloudflare access check passed (run 48532868298).
+- Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
