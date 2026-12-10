@@ -230,7 +230,7 @@ jobs:
         run: sleep 35
 
       - name: Generate a real Spotify recommendation in isolated test mode
-        if: steps.provider_smoke.outputs.spotify_rate_limited != 'true'
+        if: steps.provider_smoke.outputs.spotify_ready == 'true'
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
