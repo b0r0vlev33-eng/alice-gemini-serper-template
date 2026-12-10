@@ -1381,3 +1381,57 @@ test("Telegram self-test button callback is owner-only and confirms callback del
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Authenticated production Telegram self-test sends a report to the existing owner chat", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const method = url.pathname.split("/").pop();
+    calls.push({ method, payload: options.body ? JSON.parse(options.body) : null });
+    if (method === "getMe") return Response.json({ ok: true, result: { id: 777, username: "MyMetalAssistantBot" } });
+    if (method === "getWebhookInfo") return Response.json({
+      ok: true,
+      result: { url: "https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook", pending_update_count: 0 }
+    });
+    if (method === "sendMessage") return Response.json({ ok: true, result: { message_id: 91 } });
+    return Response.json({ ok: false, description: "unexpected method" }, { status: 404 });
+  };
+  const db = { prepare() { return { async first() { return { ok: 1 }; } }; } };
+  try {
+    const response = await worker.fetch(new Request("https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-selftest", {
+      method: "POST",
+      headers: { authorization: "Bearer production-bot-token" }
+    }), {
+      TELEGRAM_BOT_TOKEN: "production-bot-token",
+      TELEGRAM_CHAT_ID: "123",
+      DB: db
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, sent: true });
+    assert.deepEqual(calls.map(call => call.method), ["getMe", "getWebhookInfo", "sendMessage"]);
+    assert.match(calls[2].payload.text, /4 из 4/);
+    assert.equal(calls[2].payload.chat_id, "123");
+    assert.equal(calls[2].payload.reply_markup.inline_keyboard[0][0].callback_data, "st:ping");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Production Telegram self-test endpoint rejects requests without the existing bot token", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({ ok: true }); };
+  try {
+    const response = await worker.fetch(new Request("https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-selftest", {
+      method: "POST",
+      headers: { authorization: "Bearer wrong-token" }
+    }), { TELEGRAM_BOT_TOKEN: "production-bot-token" });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { ok: false, error: "Unauthorized" });
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
