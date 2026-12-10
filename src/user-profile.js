@@ -150,6 +150,18 @@ export async function recordProfileEvent(db, platform, platformUserId, eventType
   return { profileId: current.id };
 }
 
+export async function findUserProfile(db, platform, platformUserId) {
+  assertDb(db);
+  const who = identity(platform, platformUserId);
+  const link = await db.prepare(
+    "SELECT profile_id FROM user_identity_links WHERE platform = ?1 AND platform_user_id = ?2"
+  ).bind(who.platform, who.platformUserId).first();
+  if (!link?.profile_id) return null;
+  const row = await loadProfileRow(db, link.profile_id);
+  if (!row) return null;
+  return { id: row.id, ...parseProfile(row.profile_json), updatedAt: row.updated_at || null };
+}
+
 export async function getUserProfile(db, platform, platformUserId) {
   const current = await ensureUserProfile(db, platform, platformUserId);
   return { id: current.id, ...current.profile };
@@ -173,6 +185,29 @@ export function summarizeUserProfile(profile) {
 export async function getUserProfileContext(db, platform, platformUserId) {
   const profile = await getUserProfile(db, platform, platformUserId);
   return summarizeUserProfile(profile);
+}
+
+export async function getUserProfileContextIfExists(db, platform, platformUserId) {
+  const profile = await findUserProfile(db, platform, platformUserId);
+  return profile ? summarizeUserProfile(profile) : "";
+}
+
+export function parsePreferenceUtterance(value) {
+  let text = String(value || "").trim();
+  if (!text) return null;
+  text = text.replace(/^\/remember\s*/i, "запомни ");
+  const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нравится|я люблю|мне не нравится|я не люблю|не предлагай мне)\s+(.+)$/iu);
+  if (!prefix) return null;
+  let preference = normalizePreferenceText(prefix[1]).replace(/[.!?]+$/, "").trim();
+  if (preference.length < 2) return null;
+  const source = "explicit";
+  let sentiment = "like";
+  if (/^(?:мне не нравится|я не люблю|не предлагай мне)\b/iu.test(text)) sentiment = "avoid";
+  const category = /музык|метал|metal|групп|исполнител|альбом|трек|песн|вокал|гитар/iu.test(preference) ? "music" :
+    /кино|фильм|сериал|детектив|триллер|ужас|хоррор|режисс[её]р/iu.test(preference) ? "cinema" :
+    /новост|политик|наук|технолог|экономик|спорт/iu.test(preference) ? "news" :
+    /товар|покуп|бренд|магазин|цен|бюджет|техник/iu.test(preference) ? "shopping" : "general";
+  return { category, sentiment, text: preference, source };
 }
 
 async function hashLinkCode(code) {
