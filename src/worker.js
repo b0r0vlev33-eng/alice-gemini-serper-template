@@ -438,8 +438,12 @@ export default {
         const dislikedTrackRepeated = after.tracks.some(track =>
           String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
         );
-        const ok = liked.ok && disliked.ok && likePreferenceSaved && !dislikedTrackRepeated &&
-          after.summary.ok && after.tracks.length >= 1;
+        const likedArtistReturned = after.tracks.some(track =>
+          String(track.primaryArtist || "").toLocaleLowerCase("ru") ===
+          String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru")
+        );
+        const ok = liked.ok && disliked.ok && likePreferenceSaved && likedArtistReturned &&
+          !dislikedTrackRepeated && after.summary.ok && after.tracks.length >= 1;
         return Response.json({
           ok,
           testOnly: true,
@@ -449,7 +453,8 @@ export default {
             accepted: liked.ok,
             track: likedTrack.title,
             artist: likedTrack.primaryArtist,
-            preferenceSaved: likePreferenceSaved
+            preferenceSaved: likePreferenceSaved,
+            likedArtistReturnedInNextBatch: likedArtistReturned
           },
           dislike: {
             accepted: disliked.ok,
