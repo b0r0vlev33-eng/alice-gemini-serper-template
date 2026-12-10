@@ -36,7 +36,7 @@ test("search falls back to free Bing RSS when Serper has no credits", async () =
       gl: "ru", hl: "ru", num: 5
     });
     assert.equal(result.provider, "bing_rss");
-    assert.equal(result.providerError, "Not enough credits");
+    assert.equal(result.providerError, "Serper HTTP 400: Not enough credits");
     assert.equal(result.organic.length, 1);
     assert.equal(calls.length, 2);
     assert.ok(calls[1].includes("format=rss"));
