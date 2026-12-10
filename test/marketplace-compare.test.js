@@ -298,14 +298,24 @@ test("comparison offers verified Wildberries cards when Ozon and Yandex Market a
   globalThis.fetch = async (url, options = {}) => {
     if (String(url).includes("search.wb.ru")) {
       return Response.json({
-        products: [{
-          id: 465472665,
-          brand: "Sony",
-          name: "WH-1000XM5 Black",
-          sizes: [{ price: { product: 2435800, basic: 2999000 } }],
-          reviewRating: 4.8,
-          feedbacks: 1200
-        }]
+        products: [
+          {
+            id: 465472665,
+            brand: "Sony",
+            name: "WH-1000XM5 Black",
+            sizes: [{ price: { product: 2435800, basic: 2999000 } }],
+            reviewRating: 4.8,
+            feedbacks: 1200
+          },
+          {
+            id: 465472666,
+            brand: "Sony",
+            name: "WH-1000XM5 Silver",
+            sizes: [{ price: { product: 1800000, basic: 2400000 } }],
+            reviewRating: 4.9,
+            feedbacks: 15
+          }
+        ]
       });
     }
     return new Response("search unavailable", { status: 400 });
@@ -314,8 +324,11 @@ test("comparison offers verified Wildberries cards when Ozon and Yandex Market a
     const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
     assert.match(result, /Ozon и Яндекс Маркет не вернули подтверждённые карточки/);
     assert.match(result, /Альтернативные варианты на Wildberries/);
+    assert.match(result, /18\s*000\s*₽/);
     assert.match(result, /24\s*358\s*₽/);
+    assert.ok(result.indexOf("18 000") < result.indexOf("24 358"), "cheapest confirmed Wildberries price should appear first");
     assert.match(result, /wildberries\.ru\/catalog\/465472665/);
+    assert.match(result, /wildberries\.ru\/catalog\/465472666/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
   } finally {
     globalThis.fetch = originalFetch;
