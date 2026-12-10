@@ -810,3 +810,29 @@ test("Telegram routes /yandex_sync to the music handler instead of the unsupport
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Telegram webhook retries one transient send failure instead of returning 500", async () => {
+  const originalFetch = globalThis.fetch;
+  const secret = "test-only-secret";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  let attempts = 0;
+  globalThis.fetch = async () => {
+    attempts += 1;
+    if (attempts === 1) throw new TypeError("simulated network failure");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { text: "/start", chat: { id: 123, type: "private" } } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).ok, true);
+    assert.equal(attempts, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
