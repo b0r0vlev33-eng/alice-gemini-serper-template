@@ -988,7 +988,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     }
   }
   if (spotifyRateLimited && ((!p.artists.length && !yandexArtists.length) || (!p.recent.length && !p.saved.length && !p.tracks.length && !yandexTracks.length))) {
-    return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
+    return accessToken
+      ? "Spotify временно ограничил доступ, а история Spotify и Яндекс Музыки сейчас недоступна. Не буду подбирать треки вслепую."
+      : "Spotify сейчас не подключён или недоступен, а профиль Яндекс Музыки пока не найден. Проверь подключение Яндекс Музыки или повтори синхронизацию.";
   }
   let yandexCatalog = [];
   const yandexQueries = [...new Set([
