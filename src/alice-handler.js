@@ -673,7 +673,8 @@ async function handler(req, res, env = {}) {
     if (isMusicControlIntent(text)) {
       const musicResult = await handleSpotifyCommand(text, linkedProfile?.id || aliceIdentityId || body?.session?.session_id || "alice-user", {
         ...env,
-        USER_PROFILE_PREFERENCES: profilePreferences
+        USER_PROFILE_PREFERENCES: profilePreferences,
+        USER_PROFILE_ID: linkedProfile?.id || ""
       });
       let musicAnswer = "";
       if (musicResult && typeof musicResult === "object" && Array.isArray(musicResult.messages)) {
