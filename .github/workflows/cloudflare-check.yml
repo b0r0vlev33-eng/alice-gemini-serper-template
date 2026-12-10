@@ -183,6 +183,15 @@ jobs:
             --data '{"skipSpotify":true,"skipGemini":true,"forceBing":true}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
             echo "$response" | jq '{readOnly, checks}'
+          for provider in ozon kinopoisk; do
+            provider_status="$(echo "$response" | jq -r ".checks.$provider.status // \"unknown\"")"
+            if [[ "$provider_status" == "quota_exhausted" ]]; then
+              echo "::warning::$provider search provider is configured but its Serper credit quota is exhausted; Bing RSS fallback is checked separately."
+            fi
+          done
+          if ! echo "$response" | jq -e '(.checks.bingFallback.ozonProductResults >= 1) and (.checks.bingFallback.kinopoiskCardFound == true) and (.checks.bingFallback.kinopoiskRatingFound == true)' >/dev/null; then
+            echo "::warning::Bing RSS is reachable, but it did not return enough verified marketplace/cinema cards; user-facing search links remain available as a fallback."
+          fi
           gemini_status="$(echo "$response" | jq -r '.checks.gemini.status // "unknown"')"
           if [[ "$gemini_status" == "temporary_error" || "$gemini_status" == "rate_limited" ]]; then
             echo "::warning::Gemini is temporarily unavailable ($gemini_status); provider status is reported, but unrelated deployment checks continue."
@@ -199,7 +208,7 @@ jobs:
             ((.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") or .checks.ozon.httpStatus == 400) and
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
             ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
-            (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonRawResultCount >= 1 and .checks.bingFallback.kinopoiskRawResultCount >= 1 and .checks.bingFallback.provider == "bing_rss") and
+            (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonSearchResults >= 1 and .checks.bingFallback.kinopoiskSearchResults >= 1 and .checks.bingFallback.provider == "bing_rss") and
             ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped")'
 
       - name: Allow Spotify rate-limit window to clear
