@@ -3,7 +3,7 @@ import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest, get
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
-import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
+import { handleSpotifyCommand, diagnoseSpotifyCatalog, extractSpotifyRecommendationText } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends, getSongOfDayCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
@@ -359,7 +359,7 @@ export default {
       const command = commands[mode];
       if (!command) return Response.json({ ok: false, error: "Unknown test mode" }, { status: 400 });
       const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
-      const recommendationText = typeof result === "string" ? result : String(result?.text || "");
+      const recommendationText = extractSpotifyRecommendationText(result);
       const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
       return Response.json({
         ok: trackCount > 0,
