@@ -395,7 +395,8 @@ test("live news digest diagnostic is protected, read-only, and groups current-da
     const query = (parsed.searchParams.get("q") || "").toLocaleLowerCase("ru");
     const selected = target.includes("161.ru") || query.includes("ростов")
       ? entries.slice(0, 1)
-      : target.includes("lenta.ru") || target.includes("ria.ru") || query.includes("россия")
+      : target.includes("lenta.ru") || target.includes("ria.ru") || target.includes("vesti.ru") ||
+        target.includes("gazeta.ru") || target.includes("rg.ru") || query.includes("россия")
         ? entries.slice(1, 2)
         : entries.slice(2, 3);
     return new Response(buildXml(selected), {
