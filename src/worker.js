@@ -30,7 +30,7 @@ export default {
     await handleOzonEmail(message, env);
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api" || url.pathname === "/api/alice") {
@@ -202,7 +202,7 @@ export default {
     }
 
     if (url.pathname === "/api/telegram-webhook") {
-      return handleTelegramWebhook(request, env);
+      return handleTelegramWebhook(request, env, ctx);
     }
 
     if (url.pathname === "/api/spotify/catalog-diagnostic") {
