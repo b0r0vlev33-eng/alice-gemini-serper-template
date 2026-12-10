@@ -130,7 +130,7 @@ export function cinemaRecommendationIntent(text, previousKind = "all") {
     return ["film", "series", "all"].includes(previousKind) ? previousKind : "all";
   }
   if (/^(?:ещ[её]\s+)?(?:сериалы|сериал)(?:\s+на\s+вечер)?[.!?]*$/iu.test(value) ||
-      /^(?:посоветуй|подбери|найди)\s+(?:мне\s+)?сериал(?:ы)?\b/iu.test(value) ||
+      /^(?:посоветуй|подбери|найди)\s+(?:мне\s+)?сериал(?:ы)?/iu.test(value) ||
       /сериал\s+(?:про|о|об)\s+(?:расследован|детектив|убийц|преступлен)/iu.test(value)) return "series";
   if (/^(?:ещ[её]\s+)?(?:фильмы|фильм)(?:\s+на\s+вечер)?[.!?]*$/iu.test(value) ||
       /^(?:посоветуй|подбери|найди)\s+(?:мне\s+)?(?:фильм|кино)\b/iu.test(value) ||
