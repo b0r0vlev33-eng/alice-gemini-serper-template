@@ -14,7 +14,9 @@ test("Altwall genre parser attributes discovered artists to the selected genre",
   const html = '<a href="/groups.php?show=stigmata">Stigmata</a><a href="/groups.php?show=rashamba">Rashamba</a>';
   const artists = parseAltwallGenreArtists(html, "Melodic Metalcore");
   assert.equal(artists.length, 2);
-  assert.deepEqual(artists[0], { name: "Stigmata", genres: ["Melodic Metalcore"], sources: ["Altwall"] });
+  assert.deepEqual(artists[0], { name: "Stigmata", genres: ["Melodic Metalcore"], sources: ["Altwall"], urls: [] });
+  const linked = parseAltwallGenreArtists(html, "Melodic Metalcore", "https://altwall.net/genres.php?show=50");
+  assert.deepEqual(linked[0].urls, ["https://altwall.net/genres.php?show=50"]);
 });
 
 test("DARKSIDE parser extracts band names without inventing genre metadata", () => {
