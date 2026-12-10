@@ -221,22 +221,23 @@ async function getMusicProfile(accessToken, env = {}, options = {}) {
     return Array.isArray(data?.items) ? data.items : [];
   }));
   const [artists, recentRaw] = results;
-  // Spotify may return an empty or unavailable top-tracks collection even when
-  // the account has listening history. Try all supported periods before fallback.
-  let tracksRaw = [];
-  const topTrackRanges = options.lightweight ? ["medium_term"] : ["medium_term", "long_term", "short_term"];
-  for (const range of topTrackRanges) {
-    const { response, data } = await spotifyRequest(
-      "/me/top/tracks?time_range=" + range + "&limit=20",
-      accessToken
-    );
-    if (response.ok && Array.isArray(data?.items) && data.items.length) {
-      tracksRaw = data.items;
-      break;
-    }
-  }
-  const savedTrackItems = await getPagedLibrary(accessToken, "/me/tracks", options.lightweight ? 1 : 3);
-  const savedAlbumItems = options.lightweight ? [] : await getPagedLibrary(accessToken, "/me/albums");
+  // Top tracks and library pages are independent Spotify endpoints. Fetch them
+  // concurrently while preserving the same range fallback and library depth.
+  const [tracksRaw, savedTrackItems, savedAlbumItems] = await Promise.all([
+    (async () => {
+      const topTrackRanges = options.lightweight ? ["medium_term"] : ["medium_term", "long_term", "short_term"];
+      for (const range of topTrackRanges) {
+        const { response, data } = await spotifyRequest(
+          "/me/top/tracks?time_range=" + range + "&limit=20",
+          accessToken
+        );
+        if (response.ok && Array.isArray(data?.items) && data.items.length) return data.items;
+      }
+      return [];
+    })(),
+    getPagedLibrary(accessToken, "/me/tracks", options.lightweight ? 1 : 3),
+    options.lightweight ? Promise.resolve([]) : getPagedLibrary(accessToken, "/me/albums")
+  ]);
   const recent = recentRaw.map(x => x.track).filter(Boolean);
   const saved = savedTrackItems.map(x => x.track).filter(Boolean);
   const topTracksAvailable = tracksRaw.length > 0;
@@ -898,18 +899,24 @@ export function normalizeSharedMusicPreferences(preferences = []) {
 
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new", options = {}) {
   const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
-  const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
-  const storedLimit = await getJson(db, SPOTIFY_RATE_LIMIT_KEY, null).catch(() => null);
+  const [cachedProfile, storedLimit] = await Promise.all([
+    getJson(db, profileKey, null).catch(() => null),
+    getJson(db, SPOTIFY_RATE_LIMIT_KEY, null).catch(() => null)
+  ]);
   const storedUntil = Number(storedLimit?.until || 0);
   spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, storedUntil);
-  let liveProfile = null;
   const cachedProfileFresh = isMusicProfileFresh(cachedProfile);
-  if (accessToken && !cachedProfileFresh && Date.now() >= spotifyRateLimitedUntil) {
-    try { liveProfile = await getMusicProfile(accessToken, env, { lightweight: true }); }
-    catch (error) {
-      if (error?.status !== 429) console.warn("Spotify profile refresh failed:", error?.name || "Error");
-    }
-  }
+  // Refresh both listening sources concurrently. The Spotify snapshot is not
+  // replaced by a reduced profile: the same artists, history and library data
+  // are merged with the cached snapshot after both refreshes settle.
+  const liveProfilePromise = accessToken && !cachedProfileFresh && Date.now() >= spotifyRateLimitedUntil
+    ? getMusicProfile(accessToken, env, { lightweight: true }).catch(error => {
+        if (error?.status !== 429) console.warn("Spotify profile refresh failed:", error?.name || "Error");
+        return null;
+      })
+    : Promise.resolve(null);
+  const yandexProfilePromise = maybeSyncYandexMusicProfile(env);
+  const [liveProfile, yandexProfile] = await Promise.all([liveProfilePromise, yandexProfilePromise]);
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
@@ -921,7 +928,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   p.libraryArtists = Array.isArray(p.libraryArtists) ? p.libraryArtists : [];
   p.genres = Array.isArray(p.genres) ? p.genres : [];
   p.primaryGenres = Array.isArray(p.primaryGenres) ? p.primaryGenres : [];
-  p.yandexMusic = await maybeSyncYandexMusicProfile(env);
+  p.yandexMusic = yandexProfile;
   const libraryLearning = env.USER_PROFILE_ID
     ? await syncMusicLibraryPreferences(db, env.USER_PROFILE_ID, {
         spotify: p.saved || [],
@@ -1042,7 +1049,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
-      const artistSearchLimit = options.fast ? 4 : 6;
+      const artistSearchLimit = 6;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
@@ -1080,19 +1087,26 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, mode === "russian" ? 8 : 6)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? 5 : 9);
-  try {
-    const yandexBatches = await searchInWaves(yandexQueries, async query => {
-      try { return await searchYandexMusicTracks(query, env, 20); }
-      catch (error) {
-        console.warn("Yandex Music catalog search failed:", error?.name || "Error");
-        return [];
-      }
-    }, 4);
-    yandexCatalog = uniqueTracks(yandexBatches.flat());
-  } catch (error) {
-    console.warn("Yandex Music catalog unavailable:", error?.name || "Error");
-  }
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, 9);
+  // Start the full Yandex catalog pass before waiting for Spotify's searches.
+  // Both catalogs use the same profile-derived terms and are ranked together.
+  const yandexCatalogPromise = (async () => {
+    try {
+      const yandexBatches = await searchInWaves(yandexQueries, async query => {
+        try { return await searchYandexMusicTracks(query, env, 20); }
+        catch (error) {
+          console.warn("Yandex Music catalog search failed:", error?.name || "Error");
+          return [];
+        }
+      }, 4);
+      return uniqueTracks(yandexBatches.flat());
+    } catch (error) {
+      console.warn("Yandex Music catalog unavailable:", error?.name || "Error");
+      return [];
+    }
+  })();
+  let yandexCatalog = [];
+  yandexCatalog = await yandexCatalogPromise;
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
