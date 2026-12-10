@@ -608,40 +608,59 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     return { ...track, genreInfo: await cache.get(key) };
   }));
 }
-async function renderTrackList(accessToken, title, tracks, note="", chatId, db, env, stateOverride = null) {
-  if(!tracks.length)return "Не удалось найти подходящие треки в Spotify.";
+export function buildTrackRecommendationMessages(title, tracks, note = "") {
+  return tracks.map((track, index) => {
+    const artists = (track.artists || []).map(artist => artist.name).join(", ");
+    const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
+    const trackUrl = track.external_urls?.spotify || "https://open.spotify.com/track/" + track.id;
+    const album = track.album?.name || "Альбом не указан";
+    const albumUrl = track.album?.external_urls?.spotify;
+    const year = String(track.album?.release_date || "").slice(0, 4) || "год не указан";
+    const genreInfo = track.genreInfo || { genres: [], sources: [], sourceCount: 0 };
+    const genres = genreInfo.genres?.length
+      ? genreInfo.genres.map(genre => genre.name).join(", ")
+      : "не подтверждены";
+    const sourceLine = genreInfo.sources?.length ? genreInfo.sources.join(", ") : "нет данных";
+    const details = "Альбом: " + escapeTelegram(album) +
+      "\\nЖанры: " + escapeTelegram(genres) +
+      "\\nИсточники жанров: " + escapeTelegram(sourceLine) +
+      "\\nГод: " + escapeTelegram(year) +
+      '\\n<a href="' + escapeTelegram(trackUrl) + '">Открыть трек</a>' +
+      (albumUrl ? ' · <a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "");
+    const heading = index === 0
+      ? "<b>" + escapeTelegram(title) + "</b>" + (note ? "\\n" + escapeTelegram(note) : "") + "\\n\\n"
+      : "";
+    return {
+      text: heading + (index + 1) + ". <b>" + escapeTelegram(primaryArtist) + " — " +
+        escapeTelegram(track.name) + "</b>\\n" + details,
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "👍 Нравится", callback_data: "mf:l:" + String(track.id) },
+          { text: "👎 Не нравится", callback_data: "mf:d:" + String(track.id) }
+        ]]
+      }
+    };
+  });
+}
+
+async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null) {
+  if (!tracks.length) return "Не удалось найти подходящие треки в Spotify.";
   const enriched = await enrichTrackMetadata(accessToken, tracks, env);
   let state = null;
   if (chatId) {
     const loaded = stateOverride || await loadMusicRecommendationState(chatId, db);
     state = { ...loaded, trackMeta: { ...(loaded.trackMeta || {}) } };
   }
-  const keyboard = [];
-  const rendered = enriched.map((t,i)=>{
-    const artists=(t.artists||[]).map(a=>a.name).join(", ");
-    const primaryArtist=(t.artists||[])[0]?.name || "Исполнитель не указан";
-    const trackUrl=t.external_urls?.spotify||"https://open.spotify.com/track/"+t.id;
-    const album=t.album?.name || "Альбом не указан";
-    const albumUrl=t.album?.external_urls?.spotify;
-    const year=String(t.album?.release_date||"").slice(0,4) || "год не указан";
-    const genreInfo = t.genreInfo || { genres: [], sources: [], sourceCount: 0 };
-    const genres = genreInfo.genres.length ? genreInfo.genres.map(g => g.name + " (" + g.count + ")").join(", ") : "не подтверждены";
-    const sourceLine = genreInfo.sources.length ? genreInfo.sources.join(", ") : "нет данных";
-    const details = 'Альбом: '+escapeTelegram(album)+'\nЖанры: '+escapeTelegram(genres)+'\nИсточники: '+escapeTelegram(sourceLine)+'\nГод: '+escapeTelegram(year)+'\n<a href="'+escapeTelegram(trackUrl)+'">Открыть трек</a>'+(albumUrl?' · <a href="'+escapeTelegram(albumUrl)+'">Альбом</a>':'');
-    if (chatId && t.id) {
-      keyboard.push([
-        { text: "👍 Нравится", callback_data: "mf:l:" + String(t.id) },
-        { text: "👎 Не нравится", callback_data: "mf:d:" + String(t.id) }
-      ]);
-      state.trackMeta[String(t.id)] = { name: t.name, artists, primaryArtist };
-    }
-    return (i+1)+". <b>"+escapeTelegram(primaryArtist)+" — "+escapeTelegram(t.name)+"</b>\n<tg-spoiler>"+details+"</tg-spoiler>";
-  });
-  const message = "<b>"+escapeTelegram(title)+"</b>"+(note ? "\n"+escapeTelegram(note) : "")+"\n\n"+rendered.join("\n\n");
-  if (!chatId) return message;
+  const messages = buildTrackRecommendationMessages(title, enriched, note);
+  if (!chatId) return messages.map(message => message.text).join("\\n\\n");
+  for (const track of enriched) {
+    if (!track.id) continue;
+    const artists = (track.artists || []).map(artist => artist.name).join(", ");
+    const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
+    state.trackMeta[String(track.id)] = { name: track.name, artists, primaryArtist };
+  }
   return {
-    text: message,
-    reply_markup: { inline_keyboard: keyboard },
+    messages,
     afterSend: () => saveMusicRecommendationState(chatId, {
       ...state,
       recentTrackIds: [...new Set([...(state.recentTrackIds || []), ...enriched.map(track => String(track.id)).filter(Boolean)])],
