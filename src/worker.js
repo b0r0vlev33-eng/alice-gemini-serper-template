@@ -204,7 +204,7 @@ export default {
     if (url.pathname === "/api/telegram-selftest") {
       if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
       const expectedToken = String(env.TELEGRAM_BOT_TOKEN || "");
-      const providedToken = String(request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+      const providedToken = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       if (!expectedToken || !providedToken || providedToken !== expectedToken) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
