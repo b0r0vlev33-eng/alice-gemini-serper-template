@@ -273,14 +273,14 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
     if (wildberries?.ok && Array.isArray(wildberries.items) && wildberries.items.length) {
       const wbItems = wildberries.items.slice(0, 3).map(item =>
         "• <b>" + escapeHtml(item.title) + "</b>" +
-        (item.price != null ? "\\nЦена: " + money(item.price) : "\\nЦена не получена") +
+        (item.price != null ? "\nЦена: " + money(item.price) : "\nЦена не получена") +
         (item.rating != null ? " · рейтинг " + escapeHtml(item.rating) : "") +
         (item.reviewCount ? " · отзывов " + new Intl.NumberFormat("ru-RU").format(item.reviewCount) : "") +
-        '\\n<a href="' + escapeHtml(item.link) + '">Открыть на Wildberries</a>'
-      ).join("\\n\\n");
-      return "<b>Ozon и Яндекс Маркет не вернули подтверждённые карточки.</b> Победителя между ними не определяю.\\n\\n" +
-        "<b>Альтернативные варианты на Wildberries:</b>\\n" + wbItems +
-        "\\n\\nЭто отдельная площадка, а не сравнение цен с Ozon/Яндекс Маркет. Прямой поиск: " +
+        '\n<a href="' + escapeHtml(item.link) + '">Открыть на Wildberries</a>'
+      ).join("\n\n");
+      return "<b>Ozon и Яндекс Маркет не вернули подтверждённые карточки.</b> Победителя между ними не определяю.\n\n" +
+        "<b>Альтернативные варианты на Wildberries:</b>\n" + wbItems +
+        "\n\nЭто отдельная площадка, а не сравнение цен с Ozon/Яндекс Маркет. Прямой поиск: " +
         '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
         '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
     }
