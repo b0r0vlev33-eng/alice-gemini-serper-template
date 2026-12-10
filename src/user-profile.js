@@ -299,7 +299,11 @@ export function summarizeUserProfile(profile) {
   const grouped = new Map();
   for (const item of preferences.slice(-MAX_PREFERENCES)) {
     const list = grouped.get(item.category) || [];
-    list.push((item.sentiment === "avoid" || item.sentiment === "dislike" ? "не нравится: " : item.sentiment === "note" ? "" : "нравится: ") + item.text);
+    const prefix = item.source === "music_library"
+      ? "по избранному: "
+      : item.sentiment === "avoid" || item.sentiment === "dislike" ? "не нравится: "
+        : item.sentiment === "note" ? "" : "нравится: ";
+    list.push(prefix + item.text);
     grouped.set(item.category, list);
   }
   return [...grouped.entries()].map(([category, items]) =>
