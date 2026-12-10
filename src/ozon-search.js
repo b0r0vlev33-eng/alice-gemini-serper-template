@@ -95,7 +95,7 @@ export function parseOzonProductResults(query, organic = [], reviewOrganic = [])
   ).slice(0, MAX_RESULTS);
 }
 
-async function serperSearch(query, apiKey) {
+async function serperSearch(query, apiKey, timeoutMs = 7000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6500);
   try {
@@ -136,10 +136,12 @@ export function extractOzonQuery(value) {
     .trim().slice(0, 180);
 }
 
-export async function searchOzonProducts(query, env = {}) {
+export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
   const cleanQuery = String(query || "").trim().slice(0, 180);
   if (!cleanQuery) return "Опиши товар, бюджет и важные характеристики. Например: «робот-пылесос для квартиры до 15000 рублей».";
   const searchUrl = buildOzonSearchUrl(cleanQuery);
+  const startedAt = Date.now();
+  const remainingMs = () => Math.max(100, Math.min(7000, Number(timeoutMs) - (Date.now() - startedAt)));
   if (!env.SERPER_API_KEY) {
     return "Поиск по карточкам Ozon пока не подключён: в Cloudflare Worker отсутствует SERPER_API_KEY. Пока можно открыть прямую выдачу Ozon:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
   }
@@ -147,8 +149,8 @@ export async function searchOzonProducts(query, env = {}) {
   let reviewSearch;
   try {
     [primary, reviewSearch] = await Promise.all([
-      serperSearch("site:ozon.ru/product " + cleanQuery, env.SERPER_API_KEY),
-      serperSearch("site:ozon.ru/product " + cleanQuery + " отзывы достоинства недостатки", env.SERPER_API_KEY)
+      serperSearch("site:ozon.ru/product " + cleanQuery, env.SERPER_API_KEY, remainingMs()),
+      serperSearch("site:ozon.ru/product " + cleanQuery + " отзывы достоинства недостатки", env.SERPER_API_KEY, remainingMs())
     ]);
   } catch (error) {
     console.warn("Ozon search unavailable:", error?.name || "Error");
@@ -157,13 +159,14 @@ export async function searchOzonProducts(query, env = {}) {
   let products = parseOzonProductResults(cleanQuery, primary?.organic, reviewSearch?.organic);
   // Strict product-path searches can miss indexed Ozon cards. Retry with a broader
   // domain query only when the first pass produced no verified product URLs.
-  if (!products.length) {
+  if (!products.length && remainingMs() > 350) {
     for (const fallbackQuery of [
       "ozon.ru " + cleanQuery + " цена купить",
       "site:ozon.ru " + cleanQuery + " купить"
     ]) {
+      if (remainingMs() <= 350) break;
       try {
-        const fallback = await serperSearch(fallbackQuery, env.SERPER_API_KEY);
+        const fallback = await serperSearch(fallbackQuery, env.SERPER_API_KEY, remainingMs());
         products = parseOzonProductResults(cleanQuery, fallback?.organic, reviewSearch?.organic);
         if (products.length) break;
       } catch (error) {
