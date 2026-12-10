@@ -148,12 +148,21 @@ function decodeSearchHtml(value) {
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(parseInt(code, 10)));
 }
 
-function unwrapDuckDuckGoLink(value) {
+function unwrapSearchLink(value, provider) {
   const raw = decodeSearchHtml(value);
   try {
-    const url = new URL(raw, "https://html.duckduckgo.com");
-    if (url.hostname.endsWith("duckduckgo.com")) {
+    const url = new URL(raw, provider === "duckduckgo" ? "https://html.duckduckgo.com" : "https://search.yahoo.com");
+    if (provider === "duckduckgo" && url.hostname.endsWith("duckduckgo.com")) {
       const target = url.searchParams.get("uddg");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+    if (provider === "google" && url.hostname.endsWith("google.com")) {
+      const target = url.searchParams.get("q") || url.searchParams.get("url");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+    if (provider === "yahoo" && url.hostname.endsWith("yahoo.com")) {
+      const pathTarget = url.pathname.match(/\/RU=([^/]+)/i)?.[1];
+      const target = url.searchParams.get("RU") || url.searchParams.get("url") || (pathTarget ? decodeURIComponent(pathTarget) : "");
       if (target && /^https?:\/\//i.test(target)) return target;
     }
     return url.href;
@@ -168,10 +177,12 @@ function parseSearchHtml(html, provider, limit = 10) {
     const attrs = match[1] + " " + match[4];
     const isResult = provider === "duckduckgo"
       ? /class=["'][^"']*\bresult__a\b/i.test(attrs)
-      : /class=["'][^"']*\bob\b/i.test(attrs);
+      : provider === "mojeek"
+        ? /class=["'][^"']*\bob\b/i.test(attrs)
+        : true;
     if (!isResult) continue;
     const title = decodeSearchHtml(match[5].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
-    const link = provider === "duckduckgo" ? unwrapDuckDuckGoLink(match[3]) : decodeSearchHtml(match[3]);
+    const link = unwrapSearchLink(match[3], provider);
     if (!title || !/^https?:\/\//i.test(link)) continue;
     let host = "";
     try { host = new URL(link).hostname; } catch {}
@@ -183,9 +194,15 @@ function parseSearchHtml(html, provider, limit = 10) {
 }
 
 async function fetchFreeSearch(provider, query) {
-  const endpoint = provider === "duckduckgo" ? "https://html.duckduckgo.com/html/" : "https://www.mojeek.com/search";
-  const url = new URL(endpoint);
-  url.searchParams.set("q", String(query || "").slice(0, 300));
+  const endpoints = {
+    duckduckgo: "https://html.duckduckgo.com/html/",
+    mojeek: "https://www.mojeek.com/search",
+    yahoo: "https://search.yahoo.com/search",
+    google: "https://www.google.com/search"
+  };
+  const url = new URL(endpoints[provider]);
+  url.searchParams.set(provider === "yahoo" ? "p" : "q", String(query || "").slice(0, 300));
+  if (provider === "google") url.searchParams.set("num", "10");
   const response = await fetch(url.toString(), {
     headers: {
       "Accept": "text/html,application/xhtml+xml",
@@ -208,7 +225,7 @@ async function checkFreeSearchAlternatives() {
     kinopoisk: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг'
   };
   const output = {};
-  for (const provider of ["duckduckgo", "mojeek"]) {
+  for (const provider of ["duckduckgo", "mojeek", "yahoo", "google"]) {
     try {
       const [ozon, kinopoisk] = await Promise.all([
         fetchFreeSearch(provider, queries.ozon),
