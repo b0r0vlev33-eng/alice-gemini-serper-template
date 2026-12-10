@@ -403,6 +403,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
   let response;
   let data;
   let primaryError = null;
+  let fallbackAttempted = false;
   try {
     ({ response, data } = await requestModel(model, primaryBudgetMs));
   } catch (error) {
@@ -418,6 +419,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
   if (canFallback && (primaryError || (response && !response.ok && retryablePrimaryStatus))) {
     const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
     if (remainingMs >= 300) {
+      fallbackAttempted = true;
       console.warn("Gemini primary model is temporarily unavailable; trying " + fallbackModel + ".");
       ({ response, data } = await requestModel(fallbackModel, remainingMs));
     } else if (primaryError) {
