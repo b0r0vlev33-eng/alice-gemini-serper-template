@@ -1,5 +1,6 @@
 import { searchWebResults } from "./search-provider.js";
 import { getJson, putJson } from "./d1-store.js";
+import { searchDirectMarketplace } from "./marketplace-direct.js";
 
 const MAX_RESULTS = 5;
 
@@ -262,6 +263,27 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
     }
   }
   if (!ozon.length && !market.length) {
+    let wildberries = null;
+    try {
+      const wbTimeout = Math.max(250, Math.min(3500, Number(timeoutMs) || 3500));
+      wildberries = await searchDirectMarketplace("wildberries", cleanQuery, (url, options = {}) =>
+        fetch(url, { ...options, signal: AbortSignal.timeout(wbTimeout) })
+      );
+    } catch { wildberries = null; }
+    if (wildberries?.ok && Array.isArray(wildberries.items) && wildberries.items.length) {
+      const wbItems = wildberries.items.slice(0, 3).map(item =>
+        "• <b>" + escapeHtml(item.title) + "</b>" +
+        (item.price != null ? "\nЦена: " + money(item.price) : "\nЦена не получена") +
+        (item.rating != null ? " · рейтинг " + escapeHtml(item.rating) : "") +
+        (item.reviewCount ? " · отзывов " + new Intl.NumberFormat("ru-RU").format(item.reviewCount) : "") +
+        '\n<a href="' + escapeHtml(item.link) + '">Открыть на Wildberries</a>'
+      ).join("\n\n");
+      return "<b>Ozon и Яндекс Маркет не вернули подтверждённые карточки.</b> Победителя между ними не определяю.\n\n" +
+        "<b>Альтернативные варианты на Wildberries:</b>\n" + wbItems +
+        "\n\nЭто отдельная площадка, а не сравнение цен с Ozon/Яндекс Маркет. Прямой поиск: " +
+        '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
+        '<a href="https://market.yandex.ru/search?text=' + encodeURIComponent(cleanQuery) + '">Яндекс Маркет</a>';
+    }
     if (!env.SERPER_API_KEY) {
       return "Не удалось подтвердить карточки в бесплатной резервной выдаче. SERPER_API_KEY не настроен. Открой прямую выдачу: " +
         '<a href="https://www.ozon.ru/search/?text=' + encodeURIComponent(cleanQuery) + '">Ozon</a> · ' +
