@@ -178,11 +178,16 @@ export function parseTheMetalNetRussianBands(html) {
     const tail = String(html || "").slice(tailStart, tailEnd);
     const genres = [...tail.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
       .map(item => normalize(item[1])).filter(Boolean);
+    const tailText = normalize(tail);
+    const cityYearMatch = tailText.match(/^([A-Za-zА-ЯЁё][A-Za-zА-ЯЁё .'-]{1,60}),\s*((?:19|20)\d{2})\b/);
+    const yearOnlyMatch = tailText.match(/^\s*((?:19|20)\d{2})\b/);
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const href = match[1].startsWith("http") ? match[1] : "https://themetalnet.com" + match[1];
     const current = entries.get(key) || {
       name, genres: [], sources: ["TheMetalNet", "MusicBrainz"], urls: [],
-      country: "Россия"
+      country: "Россия",
+      city: cityYearMatch ? cityYearMatch[1].trim() : "",
+      formedYear: cityYearMatch ? Number(cityYearMatch[2]) : (yearOnlyMatch ? Number(yearOnlyMatch[1]) : null)
     };
     for (const genre of genres) if (!current.genres.includes(genre)) current.genres.push(genre);
     if (!current.urls.includes(href)) current.urls.push(href);
@@ -267,7 +272,7 @@ function mergeArtists(...collections) {
     const name = rawName.replace(/\s*\[\s*(?:Россия|Russia)\s*\]$/i, "").trim();
     if (!name) continue;
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
-    const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName, city: artist.city || "", formedYear: artist.formedYear || null };
+    const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName, city: artist.city || "", formedYear: artist.formedYear || null, artistType: artist.artistType || "" };
     for (const genre of artist.genres || []) if (genre && !current.genres.includes(genre)) current.genres.push(genre);
     for (const source of artist.sources || []) if (source && !current.sources.includes(source)) current.sources.push(source);
     for (const url of artist.urls || []) if (url && !current.urls.includes(url)) current.urls.push(url);
@@ -275,6 +280,7 @@ function mergeArtists(...collections) {
     if ((artist.country || countryFromName) && !current.country) current.country = artist.country || countryFromName;
     if (artist.city && !current.city) current.city = artist.city;
     if (artist.formedYear && !current.formedYear) current.formedYear = artist.formedYear;
+    if (artist.artistType && !current.artistType) current.artistType = artist.artistType;
     map.set(key, current);
   }
   return [...map.values()];
@@ -408,7 +414,14 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.attempted.push("DARKSIDE");
     const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 18000));
     if (!response.ok) throw new Error("HTTP " + response.status);
-    const darksideEntries = parseDarksideBandEntries(await response.text());
+    const darksideBytes = await response.arrayBuffer();
+    let darksideHtml;
+    try {
+      darksideHtml = new TextDecoder("windows-1251").decode(darksideBytes);
+    } catch {
+      darksideHtml = new TextDecoder().decode(darksideBytes);
+    }
+    const darksideEntries = parseDarksideBandEntries(darksideHtml);
     artists = mergeArtists(artists, darksideEntries.map(item => ({
       ...item, genres: [], sources: ["DARKSIDE"], urls: ["https://www.darkside.ru/bands/"]
     })));
@@ -431,9 +444,11 @@ export async function refreshMusicCatalog(db, options = {}) {
   if (db) await putJson(db, CATALOG_KEY, snapshot);
   const genreCounts = new Map();
   const sourceCounts = new Map();
+  const cityCounts = new Map();
   for (const artist of snapshot.artists) {
     for (const genre of artist.genres || []) genreCounts.set(genre, (genreCounts.get(genre) || 0) + 1);
     for (const source of artist.sources || []) sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
+    if (artist.city) cityCounts.set(artist.city, (cityCounts.get(artist.city) || 0) + 1);
   }
   return {
     updatedAt: snapshot.updatedAt,
@@ -445,6 +460,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     newlyFoundArtists: Math.max(0, snapshot.artists.length - (previous.artists || []).length),
     topGenres: [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, count]) => ({ name, count })),
     sourceCounts: [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).map(([source, count]) => ({ source, count })),
+    topCities: [...cityCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([city, count]) => ({ city, count })),
     diagnostics
   };
 }
@@ -457,8 +473,12 @@ export async function getMusicCatalogArtists(db, options = {}) {
   const countryFiltered = country
     ? all.filter(artist => String(artist.country || "").toLocaleLowerCase("ru") === country)
     : all;
+  const requestedCity = String(options.city || "").trim().toLocaleLowerCase("ru").replace(/ростов-на-дону/g, "rostov-on-don");
+  const cityFiltered = requestedCity
+    ? countryFiltered.filter(artist => String(artist.city || "").toLocaleLowerCase("ru").replace(/ростов-на-дону/g, "rostov-on-don").includes(requestedCity))
+    : countryFiltered;
   const filtered = wanted.size
-    ? countryFiltered.filter(artist => artist.genres.some(genre => {
+    ? cityFiltered.filter(artist => artist.genres.some(genre => {
         const candidate = genre.toLocaleLowerCase("ru").replace(/ё/g, "е");
         return [...wanted].some(term => {
           const wantedTerm = term.replace(/ё/g, "е");
@@ -467,7 +487,7 @@ export async function getMusicCatalogArtists(db, options = {}) {
             (candidate.length >= 5 && wantedTerm.includes(candidate));
         });
       }))
-    : countryFiltered;
+    : cityFiltered;
   return filtered.slice(0, Math.max(1, Math.min(6000, Number(options.limit) || 120)));
 }
 
