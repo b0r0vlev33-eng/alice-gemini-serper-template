@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -160,7 +160,6 @@ test("Russian discovery recognizes additional Russian heavy acts", () => {
 
 
 test("Alice voice summary includes genre labels when verified metadata is available", () => {
-  const { buildVoiceTrackSummary } = require("../src/spotify-handler.js");
   const text = buildVoiceTrackSummary("Русская музыка", [{
     name: "Track", artists: [{ name: "AMATORY" }],
     genreInfo: { genres: [{ name: "Alternative Metal" }, { name: "Modern Metal" }] }
