@@ -1266,3 +1266,118 @@ test("Telegram profile commands save explicit preferences and issue a one-time A
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Telegram owner-only self-test reports bot API, production webhook, D1 and music menu routing", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const payload = JSON.parse(options.body || "{}");
+    calls.push({ method: url.pathname.split("/").pop(), payload });
+    if (url.pathname.endsWith("/getMe")) {
+      return Response.json({ ok: true, result: { id: 777, username: "MyMetalAssistantBot" } });
+    }
+    if (url.pathname.endsWith("/getWebhookInfo")) {
+      return Response.json({
+        ok: true,
+        result: {
+          url: "https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook",
+          pending_update_count: 0
+        }
+      });
+    }
+    if (url.pathname.endsWith("/sendMessage")) {
+      return Response.json({ ok: true, result: { message_id: 55 } });
+    }
+    return Response.json({ ok: false, description: "unexpected method" }, { status: 404 });
+  };
+  const db = { prepare() { return { async first() { return { ok: 1 }; } }; } };
+  try {
+    const secret = "telegram-selftest-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        message: { chat: { id: 123, type: "private" }, from: { id: 123 }, text: "/selftest" }
+      })
+    }), {
+      CRON_SECRET: secret,
+      TELEGRAM_BOT_TOKEN: "test-token",
+      TELEGRAM_CHAT_ID: "123",
+      DB: db
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, selfTest: "sent" });
+    assert.deepEqual(calls.map(call => call.method), ["getMe", "getWebhookInfo", "sendMessage"]);
+    assert.match(calls[2].payload.text, /4 из 4/);
+    assert.match(calls[2].payload.text, /Production webhook/);
+    assert.equal(calls[2].payload.reply_markup.inline_keyboard[0][0].callback_data, "st:ping");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram self-test command is denied to chats other than the configured owner", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    sentPayload = JSON.parse(options.body || "{}");
+    assert.ok(url.pathname.endsWith("/sendMessage"));
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "telegram-selftest-denied-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        message: { chat: { id: 456, type: "private" }, from: { id: 456 }, text: "/selftest" }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_CHAT_ID: "123" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, selfTest: "forbidden" });
+    assert.match(sentPayload.text, /только владельцу/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram self-test button callback is owner-only and confirms callback delivery", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    const payload = JSON.parse(options.body || "{}");
+    calls.push({ method: url.pathname.split("/").pop(), payload });
+    return Response.json({ ok: true, result: { message_id: 2 } });
+  };
+  try {
+    const secret = "telegram-selftest-callback-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "selftest-callback",
+          data: "st:ping",
+          from: { id: 123 },
+          message: { chat: { id: 123, type: "private" }, message_id: 50 }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", TELEGRAM_CHAT_ID: "123" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, selfTestCallback: true });
+    assert.deepEqual(calls.map(call => call.method), ["answerCallbackQuery", "sendMessage"]);
+    assert.match(calls[1].payload.text, /callback/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
