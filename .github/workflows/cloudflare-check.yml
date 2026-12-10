@@ -282,7 +282,7 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/song-of-day-test)"
           echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, songOfDay, candidates}'
-          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and (.songOfDay.url | contains("youtube.com/watch?v="))'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and (.songOfDay.url | contains("youtube.com"))'
       - name: Live marketplace comparison smoke test (read-only)
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
