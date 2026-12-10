@@ -359,7 +359,7 @@ export default {
       }
       if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
       try {
-        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 6500 });
+        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 8500 });
         return Response.json({ ok: true, testOnly: true, telegramDelivery: false, ...result });
       } catch (error) {
         return Response.json({ ok: false, testOnly: true, error: String(error?.message || error).slice(0, 180) }, { status: 502 });
@@ -785,7 +785,7 @@ export default {
         const body = await response.text();
         if (!response.ok) console.error("Daily music radar failed", { status: response.status, body });
         else console.log("Daily music radar completed", { result: body });
-        await newsSnapshotPromise;
+        await Promise.all([newsSnapshotPromise, musicCatalogPromise]);
         return;
       }
 
