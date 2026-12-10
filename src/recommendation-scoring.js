@@ -45,7 +45,7 @@ export function scoreCinemaCandidate(item) {
   const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4 : 0) +
     (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 1.25 : 0);
   const supernaturalPenalty = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим/iu.test(overview) ? 5 : 0;
-  const sciFiPenalty = genres.has(878) || genres.has(14) || genres.has(10765) ? 8 : 0;
+  const sciFiPenalty = genres.has(14) ? 8 : (genres.has(878) || genres.has(10765) ? 1.25 : 0);
   const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
   // User's preferred rating band is roughly 6.5–7.5: reward the middle,
   // but keep stronger titles eligible instead of applying a hard cutoff.
