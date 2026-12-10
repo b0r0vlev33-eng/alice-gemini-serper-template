@@ -257,8 +257,11 @@ async function answerTelegramCallback(botToken, callbackQueryId, message) {
     console.warn("Telegram callback acknowledgement failed:", error?.name || "Error");
   }
 }
-function isTelegramOwner(env, chatId, userId) {
-  const configured = String(env.TELEGRAM_ADMIN_USER_ID || env.TELEGRAM_CHAT_ID || "").trim();
+async function isTelegramOwner(env, chatId, userId) {
+  let configured = String(env.TELEGRAM_ADMIN_USER_ID || env.TELEGRAM_CHAT_ID || "").trim();
+  if (!configured && env.DB) {
+    try { configured = String(await getJson(env.DB, "ozon:telegram-chat-id", "") || "").trim(); } catch {}
+  }
   return /^-?\d+$/.test(configured) &&
     configured === String(chatId || "") &&
     configured === String(userId || "");
@@ -350,6 +353,20 @@ async function runTelegramSelfTest(botToken, chatId, env) {
   };
   const sent = await sendTelegramDetailed(botToken, chatId, message);
   return Boolean(sent);
+}
+
+export async function triggerTelegramSelfTest(env = {}) {
+  const botToken = String(env.TELEGRAM_BOT_TOKEN || "").trim();
+  let chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
+  if (!/^-?\d+$/.test(chatId) && env.DB) {
+    try { chatId = String(await getJson(env.DB, "ozon:telegram-chat-id", "") || "").trim(); } catch {}
+  }
+  if (!botToken || !/^-?\d+$/.test(chatId)) {
+    return { ok: false, error: "telegram_destination_unavailable" };
+  }
+  const runtimeEnv = { ...env, TELEGRAM_CHAT_ID: chatId };
+  const sent = await runTelegramSelfTest(botToken, chatId, runtimeEnv);
+  return { ok: sent, sent };
 }
 
 async function rememberTelegramAudio(chatId, audio, db) {
@@ -1283,7 +1300,7 @@ async function handler(req, res, env = {}, executionContext = null) {
     try {
       if (selfTestPing) {
         const callbackUserId = callback.from?.id || "";
-        if (!isTelegramOwner(env, callbackChatId, callbackUserId)) {
+        if (!await isTelegramOwner(env, callbackChatId, callbackUserId)) {
           await answerTelegramCallback(botToken, callback.id, "Недоступно.");
           return res.status(200).json({ ok: true, ignored: true });
         }
@@ -1382,7 +1399,7 @@ async function handler(req, res, env = {}, executionContext = null) {
   if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
   const incomingText = String(message?.text || "").trim();
   if (/^\/selftest(?:@\w+)?$/i.test(incomingText)) {
-    if (!isTelegramOwner(env, chatId, telegramUserId)) {
+    if (!await isTelegramOwner(env, chatId, telegramUserId)) {
       await sendTelegram(botToken, chatId, "Команда самопроверки доступна только владельцу бота.");
       return res.status(200).json({ ok: true, selfTest: "forbidden" });
     }
