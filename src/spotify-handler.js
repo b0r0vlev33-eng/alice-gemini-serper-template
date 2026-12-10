@@ -815,7 +815,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     "jinjer": ["Spiritbox", "Unprocessed", "Twelve Foot Ninja", "VOLA", "Sicksense", "Tesseract"]
   };
   const candidates = [];
-  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
+  const candidateProfileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
   const familiarArtists = new Set(profileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
@@ -826,12 +826,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (mode === "russian") {
     candidates.push(...russianArtists);
   } else if (mode === "familiar") {
-    for (const artist of profileArtists) {
+    for (const artist of candidateProfileArtists) {
       const name = String(artist.name || "").trim();
       if (name && !candidates.includes(name)) candidates.push(name);
     }
   } else {
-    for (const artist of profileArtists) {
+    for (const artist of candidateProfileArtists) {
       const key = String(artist.name || "").toLocaleLowerCase("ru");
       for (const name of neighbors[key] || []) {
         if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
