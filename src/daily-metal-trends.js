@@ -236,9 +236,132 @@ async function saveSnapshot(dateKey, tracks, db) {
     });
   } catch (error) { console.warn("Trend snapshot could not be saved:", error?.name || "Error"); }
 }
+
 function trackKey(track) {
-  return normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
+  const title = track?.title || track?.name || "";
+  const artists = Array.isArray(track?.artists) ? track.artists.map(a => typeof a === "string" ? a : a?.name || "").filter(Boolean) : [];
+  return normalize(title) + "|" + normalize(artists.join(" "));
 }
+
+function youtubeVideoUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (!/(^|\.)youtube\.com$/i.test(url.hostname) && !/(^|\.)youtu\.be$/i.test(url.hostname)) return "";
+    const id = url.hostname.endsWith("youtu.be") ? url.pathname.split("/").filter(Boolean)[0] : url.searchParams.get("v");
+    return id ? "https://www.youtube.com/watch?v=" + encodeURIComponent(id) : "";
+  } catch { return ""; }
+}
+
+export function parseYouTubeSongResults(organic = []) {
+  const excluded = /reaction|review|обзор|реакци|interview|интервью|live session|live performance|concert|концерт|cover|кавер|full album|полный альбом|playlist|плейлист|tutorial|разбор|shorts/i;
+  const output = [];
+  for (const [index, item] of (Array.isArray(organic) ? organic : []).entries()) {
+    const url = youtubeVideoUrl(item?.link);
+    const rawTitle = String(item?.title || "").trim();
+    if (!url || !rawTitle || excluded.test(rawTitle)) continue;
+    const officialMatch = rawTitle.match(/official music video|official video|official audio|lyric video|official lyric video|visualizer|official visualizer/i);
+    if (!officialMatch) continue;
+    let clean = rawTitle
+      .replace(/\s*[|｜]\s*YouTube\s*$/i, "")
+      .replace(/\s*[\[(]\s*(?:official|lyric|visualizer)[^\])]*[\])]/ig, "")
+      .replace(/\s+(?:official music video|official video|official audio|official lyric video|lyric video|official visualizer|visualizer)\s*$/i, "")
+      .replace(/\s*[-–—|:]\s*$/, "").trim();
+    const parts = clean.split(/\s+[—–-]\s+|:\s+/);
+    if (parts.length < 2) continue;
+    const artist = parts.shift().trim().replace(/^\d+\.\s*/, "");
+    const title = parts.join(" — ").trim();
+    if (artist.length < 2 || artist.length > 90 || title.length < 2 || title.length > 140) continue;
+    if (/^(official|music|lyrics|topic|various artists)$/i.test(artist)) continue;
+    const snippet = String(item?.snippet || "").slice(0, 500);
+    const officialLabel = officialMatch[0];
+    const relevanceScore = (/official music video|official video/i.test(officialLabel) ? 4 : 3) +
+      (/2026|new single|new song|нов(?:ый|ая|ое) сингл|нов(?:ая|ый) песня/i.test(rawTitle + " " + snippet) ? 2 : 0) +
+      (/metalcore|deathcore|progressive metal|djent|alternative metal|post.?hardcore/i.test(rawTitle + " " + snippet) ? 1 : 0) -
+      index * 0.01;
+    output.push({
+      kind: "track", title, artists: [{ name: artist }], url,
+      source: "YouTube · поиск новых тяжёлых релизов",
+      youtubeTitle: rawTitle, youtubeSnippet: snippet, officialLabel,
+      publishedDate: String(item?.date || item?.datePublished || ""), relevanceScore
+    });
+  }
+  const unique = new Map();
+  for (const item of output) {
+    const key = trackKey(item);
+    const previous = unique.get(key);
+    if (!previous || item.relevanceScore > previous.relevanceScore) unique.set(key, item);
+  }
+  return [...unique.values()];
+}
+
+export async function searchYouTubeSongCandidates(apiKey) {
+  if (!apiKey) return [];
+  const searches = [
+    { q: 'site:youtube.com/watch metalcore official music video new song 2026', gl: "us", hl: "en" },
+    { q: 'site:youtube.com/watch progressive metal deathcore official audio new single 2026', gl: "us", hl: "en" },
+    { q: 'site:youtube.com/watch российский металкор официальный клип новая песня 2026', gl: "ru", hl: "ru" }
+  ];
+  const results = await Promise.allSettled(searches.map(async search => {
+    const data = await fetchJson("https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...search, num: 8 })
+    }, 6500);
+    return parseYouTubeSongResults(data?.organic).map(item => ({
+      ...item, searchQuery: search.q,
+      relevanceScore: item.relevanceScore + (search.gl === "ru" ? 0.1 : 0)
+    }));
+  }));
+  const unique = new Map();
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const item of result.value) {
+      const key = trackKey(item);
+      const previous = unique.get(key);
+      if (!previous || item.relevanceScore > previous.relevanceScore) unique.set(key, item);
+    }
+  }
+  return [...unique.values()].sort((a, b) => b.relevanceScore - a.relevanceScore);
+}
+
+export async function loadPersonalMusicExclusions(chatId, db) {
+  if (!db) return new Set();
+  const [yandex, spotify] = await Promise.all([
+    getJson(db, "yandex-music/profile.json", null).catch(() => null),
+    getJson(db, "music-profile/chat-" + String(chatId || "default") + ".json", null).catch(() => null)
+  ]);
+  const tracks = [
+    ...(yandex?.recent || []), ...(yandex?.saved || []),
+    ...(spotify?.recent || []), ...(spotify?.saved || []), ...(spotify?.tracks || []),
+    ...(spotify?.yandexMusic?.recent || []), ...(spotify?.yandexMusic?.saved || [])
+  ];
+  return new Set(tracks.map(trackKey).filter(key => key && key !== "|"));
+}
+
+export function chooseSongOfDay(candidates, excludedKeys = new Set(), offered = [], alreadyInDigest = [], now = Date.now()) {
+  const excluded = excludedKeys instanceof Set ? excludedKeys : new Set();
+  const recentOffered = new Set((Array.isArray(offered) ? offered : []).filter(entry => {
+    const offeredAt = Date.parse(entry?.offeredAt);
+    const age = now - offeredAt;
+    return entry?.key && Number.isFinite(offeredAt) && age >= 0 && age < 30 * 86400000;
+  }).map(entry => entry.key));
+  const inDigest = new Set((Array.isArray(alreadyInDigest) ? alreadyInDigest : []).map(trackKey));
+  return (Array.isArray(candidates) ? candidates : [])
+    .filter(track => {
+      const key = trackKey(track);
+      return key !== "|" && !excluded.has(key) && !recentOffered.has(key) && !inDigest.has(key);
+    })
+    .sort((a, b) => (Number(b.relevanceScore) || 0) - (Number(a.relevanceScore) || 0) ||
+      Date.parse(b.publishedDate || "") - Date.parse(a.publishedDate || ""))[0] || null;
+}
+
+export function buildSongOfDayReason(track) {
+  if (String(track?.source || "").startsWith("YouTube")) {
+    return "Нашёл через YouTube в поиске новых metalcore / progressive metal / deathcore-релизов. Это отдельный клип или аудио, а не обзор или реакция; проверил, чтобы композиция не совпадала с доступной историей Яндекс Музыки и Spotify и недавними рекомендациями.";
+  }
+  return "Запасной выбор из музыкальных чартов Яндекс Музыки и YouTube: композиция подходит к тяжёлому музыкальному направлению дайджеста и не найдена в доступной истории прослушивания или недавних рекомендациях.";
+}
+
 
 export function filterPreviouslyOfferedTracks(items, offered = [], now = Date.now(), cooldownDays = 30) {
   const cooldownMs = Math.max(0, Number(cooldownDays) || 0) * 86400000;
@@ -311,7 +434,7 @@ function movementLabel(track, previous) {
   if (delta < 0) return "↓ " + Math.abs(delta) + " поз.";
   return "без изменения";
 }
-export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), note = "") {
+export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), note = "", songOfDay = null) {
   const heading = "<b>МУЗЫКАЛЬНЫЙ РАДАР · " + escapeHtml(dateLabel(dateKey)) + "</b>\n" +
     "Треки из тяжёлых жанров по чартам Яндекс Музыки и YouTube, плюс публикации о трендах.";
   const tracks = items.filter(item => item.kind === "track").slice(0, MAX_TRACKS);
@@ -334,9 +457,15 @@ export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), 
       escapeHtml(item.source || "Источник") + (link ? '\n<a href="' + escapeHtml(link) + '">Открыть</a>' : "");
   });
   const intro = note ? "\n" + escapeHtml(note) : "";
+  const songBlock = songOfDay
+    ? "\n\n<b>🎧 ПЕСНЯ ДНЯ</b>\n<b>" + escapeHtml(songOfDay.artists.map(a => a.name).join(", ") + " — " + songOfDay.title) + "</b>\n" +
+      escapeHtml(songOfDay.recommendationReason || buildSongOfDayReason(songOfDay)) +
+      (songOfDay.url ? '\n<a href="' + escapeHtml(songOfDay.url) + '">Слушать на YouTube</a>' : "")
+    : "\n\n<b>🎧 ПЕСНЯ ДНЯ</b>\nСегодня не удалось найти отдельный подходящий трек с подтверждённым музыкальным видео.";
   const body = [...blocks, ...articleBlocks].join("\n\n");
-  return (heading + intro + (body ? "\n\n" + body : "\n\nНовых треков без повторов и подтверждённых публикаций за отчётную дату не найдено." )).slice(0, 3900);
+  return (heading + intro + songBlock + (body ? "\n\n" + body : "\n\nНовых треков без повторов и подтверждённых публикаций за отчётную дату не найдено." )).slice(0, 3900);
 }
+
 async function loadTelegramAudioMatches(chatId, tracks, db) {
   try {
     const parsed = await getJson(db, "music-trends/telegram-audio-chat-" + String(chatId) + ".json", null);
@@ -443,6 +572,19 @@ async function handler(req, res, env = {}) {
         normalize(item.artists.map(a => a.name).join(" ")) === normalize(track.artists.map(a => a.name).join(" "))
       )).filter(Boolean));
     const selected = selectDailyTrendTracks(sourceGroups, MAX_TRACKS);
+    const [youtubeSongCandidates, personalExclusions] = await Promise.all([
+      searchYouTubeSongCandidates(env.SERPER_API_KEY).catch(error => {
+        console.warn("YouTube song discovery unavailable:", error?.name || "Error");
+        return [];
+      }),
+      loadPersonalMusicExclusions(chatId, env.DB)
+    ]);
+    const songOfDayCandidate = chooseSongOfDay(youtubeSongCandidates, personalExclusions, offeredHistory, selected) ||
+      chooseSongOfDay(availableTracks, personalExclusions, offeredHistory, selected);
+    const songOfDay = songOfDayCandidate ? {
+      ...songOfDayCandidate,
+      recommendationReason: buildSongOfDayReason(songOfDayCandidate)
+    } : null;
     const yesterdayArticles = articles.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
       .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
@@ -450,10 +592,10 @@ async function handler(req, res, env = {}) {
     const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
     const freshTracks = selected;
     const noRepeatNote = note + " Ранее предложенные треки исключены из всех следующих выпусков.";
-    const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote);
+    const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote, songOfDay);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
-    await saveOfferedTracks(env.DB, offeredHistory, freshTracks);
+    await saveOfferedTracks(env.DB, offeredHistory, songOfDay ? [...freshTracks, songOfDay] : freshTracks);
     const audioMatches = await loadTelegramAudioMatches(chatId, freshTracks, env.DB);
     let audioSent = 0;
     for (const match of audioMatches) {
@@ -462,7 +604,9 @@ async function handler(req, res, env = {}) {
     return res.status(200).json({
       ok: true, sent: true, audioSent, date: dateKey,
       yandexRussia: yandexRussia.length, yandexWorld: yandexWorld.length,
-      deezer: deezer.length, articles: yesterdayArticles.length, tracks: freshTracks.length, repeatsSuppressed: tracks.length - availableTracks.length
+      deezer: deezer.length, articles: yesterdayArticles.length, tracks: freshTracks.length,
+      youtubeSongCandidates: youtubeSongCandidates.length, songOfDay: songOfDay ? trackKey(songOfDay) : null,
+      personalHistoryExcluded: personalExclusions.size, repeatsSuppressed: tracks.length - availableTracks.length
     });
   } catch (error) {
     console.error("Daily metal trend digest failed:", error?.name || "unknown");
