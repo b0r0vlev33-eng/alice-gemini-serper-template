@@ -1442,7 +1442,7 @@ async function handler(req, res, env = {}, executionContext = null) {
           try {
             if (menuActionMatch[1] === "forget") {
               const sent = await sendTelegram(botToken, callbackChatId, {
-                text: "<b>Удалить все сохранённые предпочтения?</b>\\nЭто очистит персональные настройки рекомендаций и связанные с ними оценки. Действие нельзя отменить.",
+                text: "<b>Удалить все сохранённые предпочтения?</b>\nЭто очистит персональные настройки рекомендаций и связанные с ними оценки. Действие нельзя отменить.",
                 reply_markup: {
                   inline_keyboard: [[
                     { text: "Да, удалить", callback_data: "pf:forget:confirm" },
