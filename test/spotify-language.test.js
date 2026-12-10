@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex } from "../src/spotify-handler.js";
+import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages } from "../src/spotify-handler.js";
 
 const track = (name, artist, album = "Album") => ({
   name, artists: [{ name: artist }], album: { name: album }
@@ -154,4 +154,41 @@ test("music recommendations exclude Spotify library IDs, recent suggestions, and
   assert.equal(index.has({ id: "new-disliked-artist", name: "New Track", artists: [{ name: "Disliked Band" }] }), true);
   assert.equal(index.has({ id: "new-disliked-track", name: "Never Again", artists: [{ name: "Different Artist" }] }), true);
   assert.equal(index.has({ id: "clean-id", name: "Fresh Track", artists: [{ name: "Fresh Artist" }] }), false);
+});
+
+
+test("music recommendations show visible details and feedback buttons under each individual track message", () => {
+  const messages = buildTrackRecommendationMessages("Новые рекомендации", [
+    {
+      id: "track-1",
+      name: "Engine 45",
+      artists: [{ name: "The Ghost Inside" }],
+      album: { name: "Get What You Give", release_date: "2012-06-19" },
+      external_urls: { spotify: "https://open.spotify.com/track/track-1" },
+      genreInfo: { genres: [{ name: "Metalcore" }], sources: ["Deezer"] }
+    },
+    {
+      id: "track-2",
+      name: "Far from Heaven",
+      artists: [{ name: "Fit For An Autopsy" }],
+      album: { name: "Oh What the Future Holds", release_date: "2022-01-14" },
+      external_urls: { spotify: "https://open.spotify.com/track/track-2" },
+      genreInfo: { genres: [], sources: [] }
+    }
+  ], "Подобрано по твоему профилю");
+
+  assert.equal(messages.length, 2);
+  assert.match(messages[0].text, /Новые рекомендации/);
+  assert.match(messages[0].text, /The Ghost Inside — Engine 45/);
+  assert.match(messages[0].text, /Альбом: Get What You Give/);
+  assert.match(messages[0].text, /Жанры: Metalcore/);
+  assert.match(messages[0].text, /Открыть трек/);
+  assert.doesNotMatch(messages[0].text, /tg-spoiler/);
+  assert.doesNotMatch(messages[1].text, /tg-spoiler/);
+  assert.equal(messages[0].reply_markup.inline_keyboard.length, 1);
+  assert.equal(messages[1].reply_markup.inline_keyboard.length, 1);
+  assert.equal(messages[0].reply_markup.inline_keyboard[0][0].callback_data, "mf:l:track-1");
+  assert.equal(messages[0].reply_markup.inline_keyboard[0][1].callback_data, "mf:d:track-1");
+  assert.equal(messages[1].reply_markup.inline_keyboard[0][0].callback_data, "mf:l:track-2");
+  assert.equal(messages[1].reply_markup.inline_keyboard[0][1].callback_data, "mf:d:track-2");
 });
