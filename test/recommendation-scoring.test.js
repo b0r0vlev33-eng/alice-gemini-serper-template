@@ -150,3 +150,24 @@ test("cinema scoring favors films over series and strongly demotes fantasy, anim
   assert.ok(film > supernatural);
   assert.ok(film > animation);
 });
+
+test("cinema scoring boosts learned detective preferences and demotes avoided supernatural plots", () => {
+  const preferences = [
+    { category: "cinema", sentiment: "like", text: "мрачные детективы без мистики" },
+    { category: "cinema", sentiment: "avoid", text: "фильмы с мистикой" }
+  ];
+  const groundedDetective = {
+    type: "film", tmdbRating: 7.0, voteCount: 800, genreIds: [53, 80, 9648],
+    overview: "A dark psychological thriller about a detective investigating a murder."
+  };
+  const genericCrime = {
+    type: "film", tmdbRating: 7.0, voteCount: 800, genreIds: [80],
+    overview: "A man returns home to settle an old family dispute."
+  };
+  const supernatural = {
+    type: "film", tmdbRating: 7.0, voteCount: 800, genreIds: [14, 53],
+    overview: "A detective investigates a murder involving a ghost and a demon."
+  };
+  assert.ok(scoreCinemaCandidate(groundedDetective, preferences) > scoreCinemaCandidate(genericCrime, preferences));
+  assert.ok(scoreCinemaCandidate(groundedDetective, preferences) > scoreCinemaCandidate(supernatural, preferences));
+});
