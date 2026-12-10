@@ -831,7 +831,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
-  const p = mergeMusicProfiles(liveProfile || {}, cachedProfile);
+  const p = mergeMusicProfiles(liveProfile || {}, cachedProfile) || {};
+  p.artists = Array.isArray(p.artists) ? p.artists : [];
+  p.tracks = Array.isArray(p.tracks) ? p.tracks : [];
+  p.recent = Array.isArray(p.recent) ? p.recent : [];
+  p.saved = Array.isArray(p.saved) ? p.saved : [];
+  p.libraryArtists = Array.isArray(p.libraryArtists) ? p.libraryArtists : [];
+  p.genres = Array.isArray(p.genres) ? p.genres : [];
+  p.primaryGenres = Array.isArray(p.primaryGenres) ? p.primaryGenres : [];
   p.yandexMusic = await maybeSyncYandexMusicProfile(env);
   const libraryLearning = env.USER_PROFILE_ID
     ? await syncMusicLibraryPreferences(db, env.USER_PROFILE_ID, {
@@ -949,36 +956,36 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ? []
     : (searchGenres.length ? searchGenres.slice(0, 3) : ["metalcore", "progressive metal", "deathcore"])
       .map(genre => ({ genre, query: genre }));
-  let spotifyRateLimited = Date.now() < spotifyRateLimitedUntil;
+  let spotifyRateLimited = !accessToken || Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
   let batches = [];
-  try {
-    genreBatches = await searchInWaves(primarySearchTerms, async item => {
-      try {
-        return (await searchSpotifyTracks(accessToken, item.query, 50))
-          .map(track => ({ ...track, _discoveryGenre: item.genre }));
-      } catch (error) {
-        if (error?.status === 429) spotifyRateLimited = true;
-        return [];
-      }
-    });
-    // Search adjacent artists directly as well as genres. Previously this
-    // branch ran only for Russian/familiar modes, leaving the default mode
-    // dependent almost entirely on broad genre queries.
-    const artistSearchLimit = mode === "russian" ? 16 : mode === "familiar" ? 12 : 16;
-    batches = await searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
-      try {
-        const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-        return found.filter(track => (track.artists || []).some(a =>
-          String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      } catch (error) {
-        if (error?.status === 429) spotifyRateLimited = true;
-        return [];
-      }
-    }, 2);
-  } catch (error) {
-    if (error?.status !== 429) throw error;
-    spotifyRateLimited = true;
+  if (accessToken && Date.now() >= spotifyRateLimitedUntil) {
+    try {
+      genreBatches = await searchInWaves(primarySearchTerms, async item => {
+        try {
+          return (await searchSpotifyTracks(accessToken, item.query, 50))
+            .map(track => ({ ...track, _discoveryGenre: item.genre }));
+        } catch (error) {
+          if (error?.status === 429) spotifyRateLimited = true;
+          return [];
+        }
+      });
+      // Search adjacent artists directly as well as genres.
+      const artistSearchLimit = mode === "russian" ? 16 : mode === "familiar" ? 12 : 16;
+      batches = await searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
+        try {
+          const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+          return found.filter(track => (track.artists || []).some(a =>
+            String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+        } catch (error) {
+          if (error?.status === 429) spotifyRateLimited = true;
+          return [];
+        }
+      }, 2);
+    } catch (error) {
+      if (error?.status !== 429) throw error;
+      spotifyRateLimited = true;
+    }
   }
   if (spotifyRateLimited && ((!p.artists.length && !yandexArtists.length) || (!p.recent.length && !p.saved.length && !p.tracks.length && !yandexTracks.length))) {
     return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
@@ -1095,7 +1102,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка" + (spotifyRateLimited ? " · резервный каталог" : "");
   const note = (spotifyRateLimited
-      ? (yandexCatalog.length ? "Spotify временно ограничил запросы. Использую Яндекс Музыку" : "Spotify временно ограничил поиск. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
+      ? (yandexCatalog.length ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку" : "Spotify сейчас недоступен или ограничен. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
