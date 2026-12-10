@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, profileIntent } from "../src/alice-handler.js";
+import { createProfileLinkCode } from "../src/user-profile.js";
+import { createProfileDb } from "./helpers/profile-db.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
 // Russian Cyrillic casing is validated explicitly in the isolated webhook workflow.
@@ -116,4 +118,32 @@ test("Alice recognizes spoken Telegram linking codes with punctuation", () => {
   assert.equal(extractProfileLinkCode("Алиса, привяжи мой Telegram, код ABCD-EFGH"), "ABCD-EFGH");
   assert.equal(extractProfileLinkCode("Привяжи Telegram. Код ABCD-EFGH"), "ABCD-EFGH");
   assert.equal(extractProfileLinkCode("Привяжи Telegram"), "");
+});
+
+test("Alice links to Telegram's shared profile and remembers voice preferences", async () => {
+  const db = createProfileDb();
+  const telegramProfile = await createProfileLinkCode(db, "telegram", "456");
+  const session = {
+    user: { user_id: "alice-user-99" },
+    application: { application_id: "skill-123" },
+    session_id: "temporary-session"
+  };
+  const ask = async command => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command }, session })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return (await response.json()).response.text;
+  };
+
+  const linked = await ask("Алиса, привяжи мой Telegram, код " + telegramProfile.code);
+  assert.match(linked, /теперь используют один профиль/);
+  const remembered = await ask("Запомни, что я люблю мрачные детективы без мистики");
+  assert.match(remembered, /Запомнила/);
+  const summary = await ask("Что ты обо мне знаешь?");
+  assert.match(summary, /мрачные детективы без мистики/);
+  const aliceIdentity = db.identities.get("alice:skill-123:alice-user-99");
+  assert.equal(aliceIdentity.profile_id, db.identities.get("telegram:456").profile_id);
 });
