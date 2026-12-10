@@ -1,7 +1,9 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
 import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, clearRecommendationFeedback } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
-import { addUserPreference, consumeProfileLinkCode, findUserProfile, parsePreferenceUtterance, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
+import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
+import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons } from "./marketplace-compare.js";
+import { addUserPreference, consumeProfileLinkCode, findLinkedPlatformUserId, findUserProfile, parsePreferenceUtterance, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_HISTORY_MESSAGES = 8;
@@ -178,6 +180,58 @@ function renderAliceCinemaRecommendations(result, kind) {
   });
   return heading + ". " + lines.join(" ") +
     " Если что-то уже смотрел, скажи номер и «уже смотрел». Если вариант не подходит, назови номер и скажи «не интересно».";
+}
+
+export function aliceNewsCategory(text) {
+  const value = String(text || "").trim().toLocaleLowerCase("ru");
+  if (!value) return "";
+  if (/музык[аеиу]\s+сегодня|тренд[ыа]?\s+(?:в\s+)?музык|что\s+в\s+тренде\s+музык|музыкальн[а-яё]*\s+тренд/iu.test(value)) return "music_trends";
+  if (/новост[а-яё]*\s+(?:в\s+)?музык|музыкальн[а-яё]*\s+новост|новост[а-яё]*\s+(?:метал|тяж[её]л[а-яё]*\s+музык)/iu.test(value)) return "music";
+  if (/новост[а-яё]*\s+кин|кин[оа]\s+сегодня|премьер[а-яё]*\s+(?:кино|фильм)|трейлер[а-яё]*\s+кин/iu.test(value)) return "cinema";
+  if (/рок[- ]?афиш|рок[- ]?концерт|концерт[а-яё]*\s+ростов|афиш[а-яё]*\s+ростов/iu.test(value)) return "rock";
+  if (/новост[а-яё]*\s+ростов|ростов\s+(?:и\s+област[а-яё]*\s+)?сегодня/iu.test(value)) return "rostov";
+  if (/новост[а-яё]*\s+мир|международн[а-яё]*\s+новост|что\s+происходит\s+в\s+мире/iu.test(value)) return "world";
+  if (/новост[а-яё]*\s+росси|что\s+происходит\s+в\s+росси/iu.test(value)) return "russia";
+  return isNewsIntent(value) ? "news" : "";
+}
+
+export function isSavedCouponsIntent(text) {
+  return /(?:мои|сохран[её]нн[а-яё]*|покажи|какие\s+у\s+меня\s+есть).*(?:купоны|промокод[ы]?|коды\s+скидок)|^(?:купоны|промокоды|мои\s+коды)[.!?]*$/iu.test(String(text || "").trim());
+}
+
+function renderAliceCoupons(items, linked) {
+  const coupons = Array.isArray(items) ? items.filter(item => item?.code).slice(0, 6) : [];
+  if (!coupons.length) {
+    return linked
+      ? "Сохранённых купонов пока нет. Если пришлёшь промокод в Telegram, я смогу сохранить его для следующих сравнений."
+      : "Публичные купоны пока не нашлись. Чтобы видеть и личные купоны из Telegram, сначала свяжи этот навык с ботом командой /link_alice.";
+  }
+  const lines = coupons.map((item, index) => {
+    const expiry = item.expiresAt ? " Срок: " + (item.expiryInferred ? "ориентировочно до " : "до ") + new Date(item.expiresAt).toLocaleDateString("ru-RU") + "." : "";
+    return (index + 1) + ". " + item.code + (item.merchant ? ", " + item.merchant : "") + ". " +
+      stripVoiceMarkup(item.description || "").slice(0, 100) + expiry;
+  });
+  return "Сохранённые купоны. " + lines.join(" ") +
+    " Я не вычитаю скидки из цены автоматически: условия нужно проверить в корзине.";
+}
+
+function renderAliceNews(category, items) {
+  const labels = {
+    music: "Новости тяжёлой музыки",
+    music_trends: "Музыкальные тренды",
+    cinema: "Новости кино",
+    rock: "Рок-афиша Ростова",
+    rostov: "Новости Ростова и области",
+    world: "Новости мира",
+    russia: "Новости России",
+    news: "Главные новости"
+  };
+  if (!Array.isArray(items) || !items.length) return "В этом разделе сейчас не удалось найти свежие публикации. Попробуй позже.";
+  const lines = items.slice(0, 5).map((item, index) => {
+    const detail = stripVoiceMarkup(item.snippet || "").slice(0, 130);
+    return (index + 1) + ". " + stripVoiceMarkup(item.title) + (detail ? ". " + detail : "") + ".";
+  });
+  return (labels[category] || "Новости") + ". " + lines.join(" ");
 }
 
 function digestKey(item) {
