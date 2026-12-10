@@ -1144,7 +1144,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   ];
   if (mode === "russian") {
     const russianCatalog = await getMusicCatalogArtists(db, { country: "Россия", limit: 600 }).catch(() => []);
-    candidates.push(...new Set([...russianArtists, ...russianCatalog.map(item => item.name)]));
+    const catalogNames = [...new Set(russianCatalog.map(item => item.name))];
+    // Interleave curated Russian acts with newly discovered DARKSIDE entries,
+    // so the bounded first search wave does not get stuck on one alphabetic slice.
+    for (let index = 0; index < Math.max(russianArtists.length, catalogNames.length); index++) {
+      if (russianArtists[index]) candidates.push(russianArtists[index]);
+      if (catalogNames[index]) candidates.push(catalogNames[index]);
+    }
   } else if (mode === "familiar") {
     for (const artist of candidateProfileArtists) {
       const name = String(artist.name || "").trim();
@@ -1190,7 +1196,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
-      const artistSearchLimit = mode === "russian" ? 10 : 8;
+      const artistSearchLimit = mode === "russian" ? 16 : 8;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
