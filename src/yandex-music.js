@@ -138,6 +138,8 @@ export async function syncYandexMusicProfile(env) {
   const old = await getJson(env.DB, PROFILE_KEY, null);
   const history = historyResult.status === "fulfilled" ? historyResult.value : null;
   let liked = likedResult.status === "fulfilled" ? likedResult.value : null;
+  const likesSnapshotAvailable = likedResult.status === "fulfilled" && Boolean(liked) &&
+    (Array.isArray(liked?.library?.tracks) || Array.isArray(liked?.tracks));
 
   // The likes endpoint returns lightweight references { id, albumId }, not
   // complete Track objects. Resolve them through POST /tracks before normalizing.
@@ -162,19 +164,27 @@ export async function syncYandexMusicProfile(env) {
     liked = { library: { tracks: [...fullTracks, ...resolved] } };
   }
   const normalized = normalizeYandexMusicData(history, liked);
-  if (!normalized.recent.length && !normalized.saved.length && old) {
+  if (!normalized.recent.length && !normalized.saved.length && old &&
+      historyResult.status !== "fulfilled" && !likesSnapshotAvailable) {
     return { connected: true, historyCount: old.recent?.length || 0, likedCount: old.saved?.length || 0, stale: true, errors: [historyResult, likedResult].filter(x => x.status === "rejected").length };
   }
   const merge = (fresh, prior) => [...new Map([...(fresh || []), ...(prior || [])].map(track => [
     String(track.yandexId || track.id || (track.name + "|" + track.artists?.[0]?.name)), track
   ])).values()].slice(0, 1000);
+  const recent = merge(normalized.recent, old?.recent);
+  // Listening history is a rolling window, so retain prior history entries.
+  // Liked tracks are a complete library snapshot: when the likes endpoint
+  // succeeds, replace the previous set so unfavorited tracks stop teaching the profile.
+  const saved = likesSnapshotAvailable ? normalized.saved.slice(0, 1000) : (old?.saved || []).slice(0, 1000);
+  const artists = [...new Map([...recent, ...saved].flatMap(track => track.artists || [])
+    .map(artist => [artist.id || artist.name.toLocaleLowerCase("ru"), artist])).values()];
   const profile = {
-    recent: merge(normalized.recent, old?.recent),
-    saved: merge(normalized.saved, old?.saved),
-    artists: merge(normalized.artists, old?.artists),
+    recent,
+    saved,
+    artists,
     updatedAt: new Date().toISOString(),
-    historyUpdatedAt: historyResult.status === "fulfilled" && normalized.recent.length ? new Date().toISOString() : old?.historyUpdatedAt || null,
-    likesUpdatedAt: likedResult.status === "fulfilled" && normalized.saved.length ? new Date().toISOString() : old?.likesUpdatedAt || null,
+    historyUpdatedAt: historyResult.status === "fulfilled" ? new Date().toISOString() : old?.historyUpdatedAt || null,
+    likesUpdatedAt: likesSnapshotAvailable ? new Date().toISOString() : old?.likesUpdatedAt || null,
     source: "Yandex Music"
   };
   await putJson(env.DB, PROFILE_KEY, profile);
