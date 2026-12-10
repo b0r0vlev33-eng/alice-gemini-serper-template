@@ -68,6 +68,35 @@ test("Gemini diagnostics classify upstream 5xx errors as temporary, not healthy"
   }
 });
 
+
+test("Gemini diagnostics independently verify the fallback model after a primary 5xx", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedModels = [];
+  globalThis.fetch = async url => {
+    requestedModels.push(String(url));
+    if (requestedModels.length === 1) {
+      return Response.json({ error: { code: 503, message: "temporarily unavailable" } }, { status: 503 });
+    }
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "ГОТОВО" }] } }]
+    });
+  };
+  try {
+    const result = await diagnoseGemini({
+      GEMINI_API_KEY: "test-key",
+      GEMINI_MODEL: "gemini-3.5-flash-lite",
+      GEMINI_FALLBACK_MODEL: "gemini-3.1-flash-lite"
+    });
+    assert.equal(result.status, "temporary_error");
+    assert.equal(result.fallbackModel, "gemini-3.1-flash-lite");
+    assert.equal(result.fallbackStatus, "ok");
+    assert.match(requestedModels[0], /gemini-3\.5-flash-lite/);
+    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Alice retries Gemini with the free fallback model when the primary model is rate-limited", async () => {
   const originalFetch = globalThis.fetch;
   const requestedModels = [];
