@@ -30,7 +30,7 @@ This is the consolidated record of the feature list agreed on 8 December 2026. U
 - [x] Keep the bottom reply keyboard removed; navigation is via compact inline buttons inside the message.
 - [x] Add a dedicated authenticated menu-only endpoint and production deployment step that updates Telegram commands without calling setWebhook.
 - [x] Automated suite: 181/181 passed.
-- [ ] Production rollout pending final isolated Cloudflare access-check success.
+- [x] Production Worker deployed successfully; Telegram confirmed 7 root commands and the Commands menu button. Existing webhook verification and Alice webhook smoke test both passed. The deployment preserved production D1 separation, secrets, and scheduled digests.
 
 **Song of the day (added 10 December 2026)**
 - [x] Add a dedicated morning-digest section with exactly one recommended song and a concise explanation.
