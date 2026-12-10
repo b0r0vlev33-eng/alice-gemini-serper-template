@@ -367,6 +367,50 @@ test("Kinopoisk profile diagnostic is isolated, protected, and read-only", async
 });
 
 
+test("live news digest diagnostic is protected, read-only, and groups current-day feeds", async () => {
+  const db = fakeD1();
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: db });
+  assert.equal(unauthorized.status, 401);
+
+  const hidden = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
+    method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" }, body: "{}"
+  }), { MIGRATION_TEST_MODE: "false", CRON_SECRET: "right", DB: db });
+  assert.equal(hidden.status, 404);
+
+  const originalFetch = globalThis.fetch;
+  const entries = [
+    ["В Ростове открыли новый городской парк", "В Ростове-на-Дону открылся городской парк."],
+    ["Правительство объявило о федеральной программе поддержки", "Правительство России утвердило новую программу."],
+    ["Международные переговоры продолжатся на следующей неделе", "Участники международных переговоров подтвердили продолжение диалога."]
+  ];
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel>${entries.map(([title, description]) =>
+    `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${description}</description><pubDate>${new Date().toUTCString()}</pubDate></item>`
+  ).join("")}</channel></rss>`;
+  globalThis.fetch = async () => new Response(xml, {
+    status: 200, headers: { "content-type": "application/rss+xml" }
+  });
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/news/digest-test", {
+      method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" }, body: "{}"
+    }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: db });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.readOnly, true);
+    assert.equal(body.telegramDelivery, false);
+    assert.ok(body.groups.rostov >= 1);
+    assert.ok(body.groups.russia >= 1);
+    assert.ok(body.groups.world >= 1);
+    assert.ok(body.currentDayCount >= 3);
+    assert.ok(body.items[0].group.includes("Ростов"));
+    assert.equal(db.rows.size, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("direct marketplace catalog diagnostic is protected and isolated", async () => {
   const db = fakeD1();
   const unauthorized = await worker.fetch(new Request("https://worker.test/api/marketplace/direct-search-test", {
