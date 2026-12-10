@@ -293,11 +293,17 @@ test("comparison refuses to name a winner when requested product variants differ
   }
 });
 
-test("comparison falls back to direct marketplace searches without Serper", async () => {
-  const result = await compareMarketplacePrices("робот-пылесос", {});
-  assert.match(result, /SERPER_API_KEY/);
-  assert.match(result, /ozon.ru\/search/);
-  assert.match(result, /market.yandex.ru\/search/);
+test("comparison falls back to direct marketplace searches when Serper and Bing are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("unavailable", { status: 400 });
+  try {
+    const result = await compareMarketplacePrices("робот-пылесос", {});
+    assert.match(result, /SERPER_API_KEY/);
+    assert.match(result, /ozon.ru\/search/);
+    assert.match(result, /market.yandex.ru\/search/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("saved coupons include public source offers alongside forwarded personal coupons", async () => {
