@@ -352,9 +352,11 @@ function isCinemaFeedbackExcluded(item, excludedKeys) {
   return recommendationTitleKeys(item).some(key => excludedKeys.has(key));
 }
 
-async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId = chatId) {
-  const pathname = "recommendations/chat-" + String(chatId) + ".json";
-  const state = await loadRecommendationState(chatId, db);
+async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId = chatId, platform = "telegram") {
+  const sharedProfile = await findUserProfile(db, platform, userId).catch(() => null);
+  const stateKey = sharedProfile?.id || chatId;
+  const pathname = "recommendations/chat-" + String(stateKey) + ".json";
+  const state = await loadRecommendationState(stateKey, db);
   const meta = state.recommendationMeta?.[recommendationId];
   if (!meta?.title) return { ok: false, message: "Не нашёл эту рекомендацию в истории." };
   const keys = recommendationTitleKeys(meta);
@@ -365,10 +367,10 @@ async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId =
   state.updatedAt = new Date().toISOString();
   await putJson(db, pathname, state);
   try {
-    await recordProfileEvent(db, "telegram", userId, "cinema_feedback", {
+    await recordProfileEvent(db, platform, userId, "cinema_feedback", {
       category: "cinema", vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
     });
-    if (vote === "disliked") await addUserPreference(db, "telegram", userId, {
+    if (vote === "disliked") await addUserPreference(db, platform, userId, {
       category: "cinema", sentiment: "avoid",
       text: "Не предлагать: " + meta.title + (meta.year ? " (" + meta.year + ")" : ""),
       source: "telegram_feedback"
@@ -594,9 +596,39 @@ export async function getTmdbPageCandidates(kind, page, env, db, lane = "core") 
   return { items, totalPages: pageData.totalPages };
 }
 
-export async function getRecommendations(kind = "all", chatId, db, env = {}) {
-  const state = await loadRecommendationState(chatId, db);
-  const sharedProfile = await findUserProfile(db, "telegram", chatId).catch(() => null);
+export async function getRecommendations(kind = "all", chatId, db, env = {}, identityOverride = null) {
+  const identityPlatform = identityOverride?.platform || "telegram";
+  const identityUserId = identityOverride?.userId || chatId;
+  const sharedProfile = await findUserProfile(db, identityPlatform, identityUserId).catch(() => null);
+  const stateKey = sharedProfile?.id || String(chatId);
+  const canonicalRaw = stateKey !== String(chatId)
+    ? await getJson(db, "recommendations/chat-" + stateKey + ".json", null)
+    : null;
+  const legacyRaw = stateKey !== String(chatId)
+    ? await getJson(db, "recommendations/chat-" + String(chatId) + ".json", null)
+    : null;
+  let state = await loadRecommendationState(stateKey, db);
+  if (!canonicalRaw && legacyRaw) {
+    state = await loadRecommendationState(chatId, db);
+  } else if (canonicalRaw && legacyRaw) {
+    const legacy = await loadRecommendationState(chatId, db);
+    const mergeKeys = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+    const mergeQueue = (a, b) => {
+      const merged = new Map();
+      for (const item of [...(a || []), ...(b || [])]) merged.set(recommendationKey(item), item);
+      return [...merged.values()];
+    };
+    state = {
+      ...legacy, ...state,
+      recentIds: mergeKeys(state.recentIds, legacy.recentIds),
+      recentTitleKeys: mergeKeys(state.recentTitleKeys, legacy.recentTitleKeys),
+      watchedKeys: mergeKeys(state.watchedKeys, legacy.watchedKeys),
+      dislikedKeys: mergeKeys(state.dislikedKeys, legacy.dislikedKeys),
+      recommendationMeta: { ...(legacy.recommendationMeta || {}), ...(state.recommendationMeta || {}) },
+      tmdbQueueFilm: mergeQueue(state.tmdbQueueFilm, legacy.tmdbQueueFilm),
+      tmdbQueueSeries: mergeQueue(state.tmdbQueueSeries, legacy.tmdbQueueSeries)
+    };
+  }
   const cinemaPreferences = (sharedProfile?.preferences || []).filter(item => item?.category === "cinema");
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
   const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
@@ -604,8 +636,9 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const recentTitleKeys = new Set(state.recentTitleKeys || []);
   const isAlreadyRecommended = item => recent.has(recommendationKey(item)) ||
     recommendationTitleKeys(item).some(key => recentTitleKeys.has(key));
-  const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
-  const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
+  const requestedLimit = Math.max(1, Math.min(5, Number(identityOverride?.limit) || 5));
+  const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? requestedLimit : Math.max(1, requestedLimit - 1);
+  const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? requestedLimit : 1;
 
   let queueFilm = (state.tmdbQueueFilm || []).filter(item =>
     item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
@@ -704,7 +737,7 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}) {
 
   const remaining = uniqueCatalogue.filter(item => !isAlreadyRecommended(item));
   if (!items.length) {
-    await saveRecommendationState(chatId, {
+    await saveRecommendationState(stateKey, {
       ...state,
       tmdbQueueFilm: queueFilm,
       tmdbQueueSeries: queueSeries,
@@ -731,6 +764,8 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}) {
   }
   return {
     items,
+    stateKey,
+    lastRecommendations: items.map(item => ({ id: recommendationKey(item), title: item.title, year: item.year, type: item.type })),
     nextRecentIds: nextRecent,
     nextRecentTitleKeys,
     nextRecommendationMeta,
@@ -751,6 +786,29 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}) {
     staticCount: uniqueCatalogue.filter(item => !item.tmdbId).length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
+}
+
+export async function commitRecommendationResult(result, db) {
+  if (!result?.stateKey || !Array.isArray(result.items) || !result.items.length) return false;
+  await saveRecommendationState(result.stateKey, {
+    recentIds: result.nextRecentIds,
+    recentTitleKeys: result.nextRecentTitleKeys,
+    watchedKeys: result.watchedKeys,
+    dislikedKeys: result.dislikedKeys,
+    recommendationMeta: result.nextRecommendationMeta,
+    tmdbQueueFilm: result.nextTmdbQueueFilm,
+    tmdbQueueSeries: result.nextTmdbQueueSeries,
+    tmdbNextPageFilm: result.tmdbNextPageFilm,
+    tmdbNextPageSeries: result.tmdbNextPageSeries,
+    tmdbTotalPagesFilm: result.tmdbTotalPagesFilm,
+    tmdbTotalPagesSeries: result.tmdbTotalPagesSeries,
+    tmdbLaneCursorFilm: result.tmdbLaneCursorFilm,
+    tmdbLaneCursorSeries: result.tmdbLaneCursorSeries,
+    tmdbLaneIndexFilm: result.tmdbLaneIndexFilm,
+    tmdbLaneIndexSeries: result.tmdbLaneIndexSeries,
+    updatedAt: new Date().toISOString()
+  }, db);
+  return true;
 }
 
 async function renderRecommendations(kind = "all", chatId, db, env = {}) {
@@ -831,24 +889,7 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
   }
   return {
     messages,
-    afterSend: () => saveRecommendationState(chatId, {
-      recentIds: result.nextRecentIds,
-      recentTitleKeys: result.nextRecentTitleKeys,
-      watchedKeys: result.watchedKeys,
-      dislikedKeys: result.dislikedKeys,
-      recommendationMeta: result.nextRecommendationMeta,
-      tmdbQueueFilm: result.nextTmdbQueueFilm,
-      tmdbQueueSeries: result.nextTmdbQueueSeries,
-      tmdbNextPageFilm: result.tmdbNextPageFilm,
-      tmdbNextPageSeries: result.tmdbNextPageSeries,
-      tmdbTotalPagesFilm: result.tmdbTotalPagesFilm,
-      tmdbTotalPagesSeries: result.tmdbTotalPagesSeries,
-      tmdbLaneCursorFilm: result.tmdbLaneCursorFilm,
-      tmdbLaneCursorSeries: result.tmdbLaneCursorSeries,
-      tmdbLaneIndexFilm: result.tmdbLaneIndexFilm,
-      tmdbLaneIndexSeries: result.tmdbLaneIndexSeries,
-      updatedAt: new Date().toISOString()
-    }, db)
+    afterSend: () => commitRecommendationResult(result, db)
   };
 }
 
@@ -1125,7 +1166,7 @@ async function handler(req, res, env = {}) {
       }
       const callbackUserId = callback.from?.id || callbackChatId;
       const result = cinemaMatch
-        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB, callbackUserId)
+        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB, callbackUserId, "telegram")
         : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB, callbackUserId);
       await answerTelegramCallback(botToken, callback.id, result.message);
       return res.status(200).json({ ok: result.ok });
