@@ -264,6 +264,15 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
     }
   }
 
+  if (!response.ok) {
+    const status = Number(response.status);
+    console.error("Gemini request failed with HTTP", status);
+    if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
+    if (status === 429) throw new Error("GEMINI_QUOTA");
+    if (status >= 500) throw new Error("GEMINI_HTTP_" + status);
+    throw new Error("GEMINI_REQUEST_FAILED");
+  }
+
   const candidate = data?.candidates?.[0];
   const answer = (candidate?.content?.parts || [])
     .map(part => typeof part.text === "string" ? part.text : "")
