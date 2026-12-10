@@ -14,6 +14,7 @@ import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
 import { syncPublicCouponSources } from "./public-coupon-sources.js";
 import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
+import { searchDirectMarketplace } from "./marketplace-direct.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
@@ -155,6 +156,18 @@ export default {
         console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
       }
+    }
+
+    if (url.pathname === "/api/marketplace/direct-search-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      let payload = {};
+      try { payload = await request.json(); } catch {}
+      const result = await searchDirectMarketplace(payload.marketplace, payload.query);
+      return Response.json({ testOnly: true, readOnly: true, ...result }, { status: 200 });
     }
 
     if (url.pathname === "/api/kinopoisk/profile-diagnostic") {
