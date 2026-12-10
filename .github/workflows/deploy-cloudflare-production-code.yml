@@ -87,12 +87,12 @@ jobs:
 
       - name: Register grouped Telegram command menu without touching the webhook
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$CRON_SECRET"
+          test -n "$PROD_TELEGRAM_BOT_TOKEN"
           response="$(curl --fail --silent --show-error --max-time 20 \
-            -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \
             https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-menu)"
           echo "$response" | jq '{ok, commandCount, menuButton}'
           echo "$response" | jq -e '.ok == true and .commandCount == 7 and .menuButton == "commands"'
