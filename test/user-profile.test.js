@@ -12,7 +12,8 @@ import {
   recordProfileEvent,
   parsePreferenceUtterance,
   removeUserPreferences,
-  summarizeUserProfile
+  summarizeUserProfile,
+  syncMusicLibraryPreferences
 } from "../src/user-profile.js";
 
 function fakeD1() {
@@ -218,6 +219,31 @@ test("invalid link codes are rejected without creating an Alice identity", async
   assert.equal(result.ok, false);
   assert.equal(result.reason, "invalid_code");
   assert.equal(db.identities.size, 0);
+});
+
+test("saved music libraries learn repeated favorite artists without overriding explicit avoids", async () => {
+  const db = fakeD1();
+  const profile = await ensureUserProfile(db, "telegram", "user-library");
+  await addUserPreference(db, "telegram", "user-library", {
+    category: "music", sentiment: "avoid", text: "Исполнитель: Architects", source: "explicit"
+  });
+  const result = await syncMusicLibraryPreferences(db, profile.id, {
+    spotify: [
+      { name: "One", artists: [{ name: "Gojira" }, { name: "Architects" }] },
+      { name: "Two", artists: [{ name: "Gojira" }] }
+    ],
+    yandex: [
+      { name: "Three", artists: [{ name: "Gojira" }] },
+      { name: "Four", artists: [{ name: "Architects" }] },
+      { name: "Five", artists: [{ name: "One-off artist" }] }
+    ]
+  });
+  const learned = result.preferences.filter(item => item.source === "music_library");
+  assert.equal(learned.length, 1);
+  assert.equal(learned[0].text, "Исполнитель: Gojira");
+  assert.equal(learned[0].evidenceCount, 3);
+  assert.equal(result.preferences.find(item => item.text === "Исполнитель: Architects").sentiment, "avoid");
+  assert.equal(result.preferences.some(item => item.text.includes("One-off artist")), false);
 });
 
 test("profile context is concise and empty profiles do not invent preferences", async () => {
