@@ -1108,3 +1108,41 @@ test("Telegram detailed menu action runs the selected command without typing sla
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Telegram menu-only endpoint updates command scopes without changing the webhook", async () => {
+  const originalFetch = globalThis.fetch;
+  const methods = [];
+  globalThis.fetch = async (url, options = {}) => {
+    methods.push(String(url).split("/").pop());
+    const payload = JSON.parse(options.body || "{}");
+    if (methods.at(-1) === "setMyCommands") {
+      assert.deepEqual(payload.commands.map(item => item.command), [
+        "start", "menu", "help", "news", "music", "cinema", "shop"
+      ]);
+    }
+    if (methods.at(-1) === "setChatMenuButton") {
+      assert.deepEqual(payload.menu_button, { type: "commands" });
+    }
+    return Response.json({ ok: true, result: true });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example/api/telegram-menu", {
+      method: "POST",
+      headers: { authorization: "Bearer menu-test-secret" }
+    }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "123:test-token" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, commandCount: 7, menuButton: "commands" });
+    assert.deepEqual(methods, ["setMyCommands", "setChatMenuButton"]);
+    assert.equal(methods.includes("setWebhook"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram menu-only endpoint rejects unauthorized changes", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/api/telegram-menu", {
+    method: "POST"
+  }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "123:test-token" });
+  assert.equal(response.status, 401);
+});
