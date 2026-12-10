@@ -207,8 +207,14 @@ export async function getWeeklyFreeCinemaSnapshot(apiKey, previousKeys = [], ini
   }));
   const available = checked.filter(Boolean).sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind));
   const comparison = identifyNewFreeAvailability(available, previousKeys, initialized);
-  const newTitles = comparison.items.filter(item => item.isNewFree);
-  const selected = [...newTitles, ...comparison.items.filter(item => !item.isNewFree)].slice(0, maxResults);
+  const selected = comparison.items
+    .sort((a, b) =>
+      Number(b.kind === "movie") - Number(a.kind === "movie") ||
+      Number(b.isNewFree) - Number(a.isNewFree) ||
+      candidateScore(b, b.kind) - candidateScore(a, a.kind)
+    )
+    .slice(0, maxResults);
+  const newTitles = selected.filter(item => item.isNewFree);
   return {
     candidatesDiscovered: discovered.length,
     watchedExcludedCount,
