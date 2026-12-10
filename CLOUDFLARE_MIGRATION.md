@@ -14,7 +14,7 @@ Last reviewed: 10 December 2026.
 - Production Spotify token refresh and read-only `/me` API check passed.
 - Production Ozon/Serper and cinema/Kinopoisk smoke checks passed.
 - D1, Telegram, Alice, and provider health checks passed during the production cutover.
-- Legacy Vercel Blob state import completed successfully (GitHub Actions run 48517664607): 2 private objects were read from the approved prefixes and imported additively into production D1. The verification query reports 65 total D1 JSON objects (3 music-trends, 2 music-recommendations, 1 recommendations). Existing D1 keys were preserved with `ON CONFLICT DO NOTHING`; source Blob objects were not changed or deleted.
+- Legacy Vercel Blob state import completed successfully (GitHub Actions run 48517664607): 2 private objects were read from the approved prefixes and submitted for additive import into production D1. The verification query reports 65 total D1 JSON objects (3 music-trends, 2 music-recommendations, 1 recommendations). Existing D1 keys were preserved with `ON CONFLICT DO NOTHING`; source Blob objects were not changed or deleted.
 - The owner-only Telegram self-test is deployed. The authenticated production check confirmed Telegram Bot API access, the Cloudflare production webhook, D1 read access, all nine music menu mappings, and successful delivery of the diagnostic message to the existing owner chat. The real inline callback is awaiting one tap on the test button.
 - Cloudflare Cron Triggers are active:
   - `0 4 * * *` UTC = 07:00 Europe/Moscow, daily music radar.
