@@ -103,7 +103,7 @@ test("IMUDB parser imports Russian artists with genre, profile and genre-page pr
     sources: ["IMUDB"],
     urls: ["https://imudb.co/artist/abc-123/dominia", "https://imudb.co/genre/melodic-death-metal/russia/"],
     country: "Россия",
-    artistType: ""
+    artistType: "group"
   });
   assert.equal(entries[1].name, "Absenth");
   assert.equal(entries[1].artistType, "group");
