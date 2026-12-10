@@ -276,11 +276,17 @@ test("Ozon search retries a broader domain query when strict product search retu
   }
 });
 
-test("Ozon search has a safe direct-search fallback when Serper is not configured", async () => {
-  const result = await searchOzonProducts("наушники до 5000", {});
-  assert.match(result, /SERPER_API_KEY/);
-  assert.match(result, /https:\/\/www\.ozon\.ru\/search/);
-  assert.equal(buildOzonSearchUrl("x y"), "https://www.ozon.ru/search/?text=x%20y");
+test("Ozon search has a safe direct-search fallback when Serper and Bing are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("unavailable", { status: 400 });
+  try {
+    const result = await searchOzonProducts("наушники до 5000", {});
+    assert.match(result, /SERPER_API_KEY/);
+    assert.match(result, /https:\/\/www\.ozon\.ru\/search/);
+    assert.equal(buildOzonSearchUrl("x y"), "https://www.ozon.ru/search/?text=x%20y");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("Ozon intent recognizer supports the button, natural product descriptions, and explicit budgets", () => {
