@@ -170,3 +170,10 @@ Yandex liked-library snapshot correction (PR #89, squash merge c34424ca99976a5cf
 - Keep the prior saved snapshot only when the likes endpoint fails or returns an unusable payload.
 - Validation: 276/276 tests passed (run 48551714721), including live mocked sync tests for removing favorites and clearing the library.
 - Deploy this verified code-only correction; preserve production D1 data, secrets, the existing Telegram webhook, and Cron Triggers.
+
+Alice voice feedback hardening (PR #92, squash merge 7bfd16110399881cb140eb316ba4f7dd6f025771):
+- Spoken demonstratives such as "Мне нравится эта песня" are ambiguous after a multi-track voice list; ask for an explicit track number instead of silently rating the first track.
+- Numbered follow-up feedback is persisted to the linked Telegram/Alice profile; unlinked feedback receives a linking instruction and is not stored.
+- Webhook-level tests use synthetic Yandex Dialogs requests; no physical Station is required.
+- Validation: 279/279 tests passed (run 48553204055).
+- Deploy this verified code-only voice interaction correction; preserve D1 data, secrets, Telegram webhook, and Cron Triggers.
