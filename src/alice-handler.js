@@ -253,15 +253,13 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}) {
     Math.min(GEMINI_TIMEOUT_MS, budgetMs)
   );
 
-  let activeModel = model;
   let { response, data } = await requestModel(model, timeoutMs);
   const primaryStatus = Number(response.status);
   if (!response.ok && (primaryStatus === 429 || primaryStatus === 503) &&
       fallbackModel !== model) {
     const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
     if (remainingMs >= 300) {
-      console.warn("Gemini primary model is temporarily limited; trying the free fallback model.");
-      activeModel = fallbackModel;
+      console.warn("Gemini primary model is temporarily limited; trying " + fallbackModel + ".");
       ({ response, data } = await requestModel(fallbackModel, remainingMs));
     }
   }
