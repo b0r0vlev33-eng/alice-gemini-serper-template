@@ -421,7 +421,15 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     if (remainingMs >= 300) {
       fallbackAttempted = true;
       console.warn("Gemini primary model is temporarily unavailable; trying " + fallbackModel + ".");
-      ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      try {
+        ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      } catch (fallbackError) {
+        console.warn("Gemini fallback request failed:", fallbackError?.name || "Error");
+        if (primaryStatus === 429) throw new Error("GEMINI_QUOTA");
+        if ([500, 502, 503, 504].includes(primaryStatus)) throw new Error("GEMINI_TEMPORARY_ERROR");
+        if (primaryError) throw new Error("GEMINI_TEMPORARY_ERROR");
+        throw new Error("GEMINI_REQUEST_FAILED");
+      }
     } else if (primaryError) {
       throw primaryError;
     }
@@ -434,12 +442,12 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     if (fallbackAttempted && primaryStatus === 429 && status !== 401 && status !== 403) {
       throw new Error("GEMINI_QUOTA");
     }
-    if (fallbackAttempted && primaryStatus === 503 && status !== 401 && status !== 403) {
+    if (fallbackAttempted && [500, 502, 503, 504].includes(primaryStatus) && status !== 401 && status !== 403) {
       throw new Error("GEMINI_TEMPORARY_ERROR");
     }
     if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
     if (status === 429) throw new Error("GEMINI_QUOTA");
-    if (status >= 500) throw new Error("GEMINI_HTTP_" + status);
+    if (status >= 500) throw new Error("GEMINI_TEMPORARY_ERROR");
     throw new Error("GEMINI_REQUEST_FAILED");
   }
 
