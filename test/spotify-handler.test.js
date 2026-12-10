@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -198,4 +198,17 @@ test("music feedback changes the next recommendation candidate selection", () =>
     sharedAvoidGenres: disliked.avoidedGenres, limit: 3
   });
   assert.deepEqual(afterDislike.map(track => track.id), ["a1", "b1"]);
+});
+
+
+test("learned Russian rock and folk genres remain genres, not mistaken artist names", () => {
+  const learned = normalizeSharedMusicPreferences([
+    { category: "music", sentiment: "like", text: "Жанр: Folk Rock" },
+    { category: "music", sentiment: "like", text: "Жанр: Russian Rock" },
+    { category: "music", sentiment: "avoid", text: "Жанр: Alternative Rock" }
+  ]);
+  assert.ok(learned.likedGenres.includes("folk rock"));
+  assert.ok(learned.likedGenres.includes("russian rock"));
+  assert.ok(learned.avoidedGenres.includes("alternative rock"));
+  assert.deepEqual(learned.likedArtists, []);
 });
