@@ -8,3 +8,4 @@ Yandex Music liked-track import fixed: resolve liked track IDs through POST /tra
 Telegram /yandex_sync routing fix validated by CI on commit debb386c77dd8b8529408c4e3a5f230a15934df0.
 Unified Spotify/Yandex recommendation exclusions, cross-catalog track identity, bounded Spotify library scan, and genre-mode history fix validated by unit tests and isolated Cloudflare access check (Spotify live recommendation smoke was skipped due to rate limiting).
 Music recommendation delivery updated: no hidden spoilers; each track is sent as its own message with its own like/dislike inline buttons directly below the track. Verified by full unit suite and isolated Cloudflare access check.
+Recommendation discovery now tops up partial lists using broader catalog searches until eight tracks are found where possible, while retaining exclusions for listened, liked, disliked, and already recommended tracks.
