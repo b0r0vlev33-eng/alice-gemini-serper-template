@@ -124,12 +124,15 @@ function normalizeWildberriesPayload(payload, query) {
     const originalPrice = rawOriginalPrice > rawPrice ? Math.round(rawOriginalPrice / 100) : null;
     const rating = Number(product?.reviewRating ?? product?.rating ?? 0);
     const feedbacks = Number(product?.feedbacks ?? product?.feedbackCount ?? 0);
+    const verifiedRating = Number.isFinite(rating) && rating > 0 && Number.isFinite(feedbacks) && feedbacks >= 10
+      ? rating
+      : null;
     return {
       title: title.slice(0, 180),
       link: "https://www.wildberries.ru/catalog/" + id + "/detail.aspx",
       price,
       originalPrice,
-      rating: Number.isFinite(rating) && rating > 0 ? rating : null,
+      rating: verifiedRating,
       reviewCount: Number.isFinite(feedbacks) && feedbacks >= 0 ? feedbacks : null,
       marketplace: "wildberries"
     };
