@@ -342,6 +342,41 @@ test("cinema recommendation smoke endpoint returns live-shaped candidates withou
 });
 
 
+test("direct marketplace diagnostic is test-only, protected, and read-only", async () => {
+  const unauthorized = await worker.fetch(new Request("https://worker.test/_internal/marketplace-direct-diagnostic", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "Roborock Q8 Max" })
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right" });
+  assert.equal(unauthorized.status, 401);
+
+  const productionHidden = await worker.fetch(new Request("https://worker.test/_internal/marketplace-direct-diagnostic", {
+    method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" },
+    body: JSON.stringify({ query: "Roborock Q8 Max" })
+  }), { MIGRATION_TEST_MODE: "false", CRON_SECRET: "right" });
+  assert.equal(productionHidden.status, 404);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => new Response(
+    String(url).includes("ozon.ru")
+      ? '<title>Ozon</title><a href="/product/roborock-q8-max-123/"><span>Roborock Q8 Max</span></a>'
+      : "<title>Market</title><p>No product cards</p>",
+    { status: 200, headers: { "content-type": "text/html" } }
+  );
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/_internal/marketplace-direct-diagnostic", {
+      method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" },
+      body: JSON.stringify({ query: "Roborock Q8 Max" })
+    }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right" });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.readOnly, true);
+    assert.equal(body.usableMarketplaceCount, 1);
+    assert.equal(body.results[0].status, "usable_results");
+    assert.equal(body.results[1].status, "no_product_cards");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Kinopoisk profile diagnostic is isolated, protected, and read-only", async () => {
   const db = fakeD1();
   const unauthorized = await worker.fetch(new Request("https://worker.test/api/kinopoisk/profile-diagnostic", {
