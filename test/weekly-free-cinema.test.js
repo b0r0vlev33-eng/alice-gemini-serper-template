@@ -208,7 +208,7 @@ test("weekly free cinema snapshot filters watched titles before availability loo
         { id: 900001, title: "Новый детектив", original_title: "New Detective", release_date: "2025-01-01", vote_average: 6.4, vote_count: 500, genre_ids: [80,53], overview: "Crime investigation." }
       ] : [] });
     }
-    if (/\\/watch\\/providers$/.test(url.pathname)) {
+    if (url.pathname.endsWith("/watch/providers")) {
       return Response.json({ results: { DE: { free: [{ provider_id: 1, provider_name: "ARD Mediathek" }] } } });
     }
     throw new Error("Unexpected URL: " + url);
