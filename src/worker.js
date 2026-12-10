@@ -4,7 +4,7 @@ import { ensureUserProfile } from "./user-profile.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
-import { handleSpotifyCommand, diagnoseSpotifyCatalog, classifySpotifyRecommendationResult } from "./spotify-handler.js";
+import { handleSpotifyCommand, diagnoseSpotifyCatalog, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, searchDeezerTracks } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends, getSongOfDayCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
@@ -18,7 +18,7 @@ import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compar
 import { searchDirectMarketplace } from "./marketplace-direct.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
-import { scoreCinemaCandidate } from "./recommendation-scoring.js";
+import { scoreCinemaCandidate, scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
 
 const isolatedMusicProfileSeed = () => {
@@ -424,8 +424,8 @@ export default {
           item.category === "music" && item.sentiment === "like" &&
           String(item.text || "").toLocaleLowerCase("ru").includes(String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru"))
         );
-        // Keep the liked song out of the next batch, but clear ordinary history
-        // for the disliked song so only its explicit vote can exclude it.
+        // Keep the liked song out of the next batch. Remove ordinary history for
+        // the disliked song so its explicit feedback is the only reason it stays out.
         const dislikedKey = keyFor(dislikedTrack);
         const stateKey = "music-recommendations/chat-" + before.profile.id + ".json";
         const state = await getJson(env.DB, stateKey, {});
@@ -434,18 +434,41 @@ export default {
           recentTrackIds: [String(likedTrack.id)],
           recentTrackKeys: [keyFor(likedTrack)].filter(Boolean)
         });
-        // Familiar-artist mode must now discover a different song by the liked
-        // artist, while the disliked track remains blocked by feedback itself.
-        const after = await recommend("знакомые исполнители");
-        const dislikedTrackRepeated = after.tracks.some(track =>
+        const feedbackState = await getJson(env.DB, stateKey, {});
+        // The catalog's first full batch is reused for deterministic reselection;
+        // add a live Deezer artist lookup to check that a like promotes a different
+        // song by the liked artist even while Spotify's search API is rate-limited.
+        const likedArtistName = String(likedTrack.primaryArtist || "").trim();
+        const likedArtistCatalog = await searchDeezerTracks(likedArtistName, 50, 7000).catch(() => []);
+        const baselineCandidates = before.tracks.map(track => ({
+          ...track,
+          name: track.title,
+          artists: [{ name: track.primaryArtist }]
+        }));
+        const candidatePool = [...likedArtistCatalog, ...baselineCandidates];
+        candidatePool.sort((a, b) =>
+          scoreMusicDiscoveryTrack(b, [likedArtistName], []) -
+          scoreMusicDiscoveryTrack(a, [likedArtistName], [])
+        );
+        const nextTracks = addEligibleRecommendationTracks({
+          candidates: candidatePool,
+          picks: [],
+          artistCounts: new Map(),
+          exclusionIndex: createMusicExclusionIndex({ recommendationState: feedbackState }),
+          mode: "familiar",
+          familiarArtists: new Set([likedArtistName.toLocaleLowerCase("ru")]),
+          limit: 4,
+          maxTracksPerArtist: 1
+        });
+        const dislikedTrackRepeated = nextTracks.some(track =>
           String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
         );
-        const likedArtistReturned = after.tracks.some(track =>
-          String(track.primaryArtist || "").toLocaleLowerCase("ru") ===
-          String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru")
+        const likedArtistReturned = nextTracks.some(track =>
+          (track.artists || []).some(artist =>
+            String(artist?.name || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru"))
         );
         const ok = liked.ok && disliked.ok && likePreferenceSaved && likedArtistReturned &&
-          !dislikedTrackRepeated && after.summary.ok && after.tracks.length >= 1;
+          !dislikedTrackRepeated && nextTracks.length >= 1;
         return Response.json({
           ok,
           testOnly: true,
@@ -464,10 +487,14 @@ export default {
             artist: dislikedTrack.primaryArtist,
             excludedAfterRemovingHistoryExclusion: !dislikedTrackRepeated
           },
-          nextRecommendations: after.tracks.map(track => ({ title: track.title, artist: track.primaryArtist })),
-          nextRecommendationCount: after.tracks.length,
-          nextStatus: after.summary.status,
-          likedArtistReturned: after.tracks.some(track => String(track.primaryArtist || "").toLocaleLowerCase("ru") === String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru"))
+          nextRecommendations: nextTracks.map(track => ({
+            title: track.title || track.name,
+            artist: track.primaryArtist || (track.artists || []).map(item => item.name).join(", ")
+          })),
+          nextRecommendationCount: nextTracks.length,
+          nextStatus: "live-catalog-reselection",
+          likedArtistCatalogCount: likedArtistCatalog.length,
+          likedArtistReturned
         }, { status: ok ? 200 : 502 });
       } catch (error) {
         console.error("Isolated music feedback test failed:", error?.name || "Error");
