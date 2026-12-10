@@ -31,7 +31,7 @@ Use `wrangler.toml` only for production resources. Use `wrangler.test.toml` only
 
 ## Hosting cutover
 
-Cloudflare Workers + D1 are the only active production runtime. The former Vercel project has been paused; its old deployments are retained only as an inactive historical reference and do not receive production webhooks or scheduled jobs.
+Cloudflare Workers + D1 host the active Telegram production runtime. The former Vercel project is retained only as a rollback/reference until the external Yandex Alice skill webhook is confirmed on Cloudflare. Do not configure new production webhooks or scheduled jobs on Vercel.
 
 The one-time legacy Blob import completed successfully. Its script and dependency remain as an isolated migration audit/recovery utility; neither is imported by the Cloudflare Worker runtime. The original Blob objects were left untouched.
 
