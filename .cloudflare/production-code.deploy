@@ -102,3 +102,11 @@ Telegram self-test workflow command continuation correction (commit 2f16d1b9b593
 Telegram self-test workflow command simplification (commit 99cc1971d842317b5d9d6b9f4e0da7a80eb37e6a):
 - Put the authenticated self-test curl invocation on one shell line to avoid YAML continuation parsing errors.
 - The Worker endpoint and tests remain unchanged; this marker is only to complete the one-time production message delivery.
+
+
+Full Telegram menu self-test expansion (PR #29, squash merge 7e2f4956dc2072a3f391daf488256b3d69681821):
+- Expand owner-only /selftest to verify all seven menu screens, all 39 inline buttons, all 25 menu actions, and their mapping to 18 supported command-handler types.
+- Keep the report read-only: it does not execute profile deletion, preference writes, recommendation-history changes, or provider quota-consuming calls.
+- Retain the separate callback-delivery probe button.
+- Validation: 239/239 automated tests passed (GitHub Actions run 48520140977); production self-test will be sent once by this explicitly marked deployment.
+- Preserve the existing @MyMetalAssistantBot, its webhook, all secrets, production D1 data, and approved cron schedules.
