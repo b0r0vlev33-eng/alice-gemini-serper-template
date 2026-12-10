@@ -9,7 +9,7 @@ import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js
 import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { addUserPreference, createProfileLinkCode, getUserProfile, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
+import { addUserPreference, createProfileLinkCode, findUserProfile, getUserProfile, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 8500;
@@ -954,7 +954,13 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
     if (env.DB) await deleteObject(env.DB, "ozon-search/pending-chat-" + String(chatId));
     return searchOzonProducts(query, env);
   }
-  if (command === "spotify") return handleSpotifyCommand(originalText, chatId, env);
+  if (command === "spotify") {
+    const sharedProfile = await findUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
+    return handleSpotifyCommand(originalText, chatId, {
+      ...env,
+      USER_PROFILE_PREFERENCES: sharedProfile?.preferences || []
+    });
+  }
   if (command === "spotify-connect") {
     const baseUrl = String(env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
     if (!baseUrl) return "Не удалось определить адрес Cloudflare Worker. Повтори команду позже.";
