@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates } from "../src/telegram-handler.js";
+import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates, mergeCinemaCandidates } from "../src/telegram-handler.js";
 import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
@@ -899,4 +899,28 @@ test("TMDB discovery supports underseen and keyword-targeted cinema lanes", asyn
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("Cinema catalog deduplicates localized and original titles while preserving Kinopoisk cards", () => {
+  const merged = mergeCinemaCandidates([[
+    {
+      kinopoiskId: "123", title: "Пленницы", originalTitle: "Prisoners",
+      year: "2013", type: "film", kpRating: 7.8,
+      description: "Тяжёлый детектив о похищении."
+    }
+  ], [
+    {
+      recommendationId: "tmdb:film:12345", tmdbId: "12345",
+      tmdbUrl: "https://www.themoviedb.org/movie/12345",
+      title: "Prisoners", originalTitle: "Prisoners",
+      year: "2013", type: "film", tmdbRating: 8.1,
+      voteCount: 9000, genreIds: [80, 53], overview: "A kidnapping investigation."
+    }
+  ]]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].kinopoiskId, "123");
+  assert.equal(merged[0].kpRating, 7.8);
+  assert.equal(merged[0].tmdbId, "12345");
+  assert.equal(merged[0].voteCount, 9000);
 });
