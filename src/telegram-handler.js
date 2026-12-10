@@ -288,10 +288,20 @@ async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
       category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
     });
     const artist = String(meta.primaryArtist || "").trim();
-    if (artist) await addUserPreference(db, "telegram", userId, {
-      category: "music", sentiment: vote === "like" ? "like" : "avoid",
-      text: "Исполнитель: " + artist, source: "telegram_feedback"
-    });
+    if (artist) {
+      const artistKey = artist.toLocaleLowerCase("ru");
+      const dislikedTracks = new Set(Object.values(state.feedback)
+        .filter(item => item?.vote === "dislike" && String(item.primaryArtist || "").toLocaleLowerCase("ru") === artistKey)
+        .map(item => String(item.name || "").toLocaleLowerCase("ru").trim())
+        .filter(Boolean));
+      const repeatedDislike = dislikedTracks.size >= 2;
+      if (vote === "like" || repeatedDislike) {
+        await addUserPreference(db, "telegram", userId, {
+          category: "music", sentiment: vote === "like" ? "like" : "avoid",
+          text: "Исполнитель: " + artist, source: "telegram_feedback"
+        });
+      }
+    }
   } catch (error) {
     console.warn("Shared music profile update failed:", error?.name || "Error");
   }
