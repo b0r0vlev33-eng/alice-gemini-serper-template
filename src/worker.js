@@ -227,9 +227,13 @@ export default {
       }
       try {
         const snapshot = await getTodayNewsSnapshot();
+        // Warm only the isolated migration-test D1 so the following Alice
+        // voice scenario exercises the same cached path used after the daily cron.
+        await putJson(env.DB, "news/today-snapshot.json", snapshot);
         return Response.json({
           ok: true,
-          readOnly: true,
+          testOnly: true,
+          cacheWarmed: true,
           telegramDelivery: false,
           date: snapshot.date,
           groups: snapshot.groups,
