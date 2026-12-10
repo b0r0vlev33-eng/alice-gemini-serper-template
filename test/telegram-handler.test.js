@@ -1129,8 +1129,8 @@ test("Telegram menu-only endpoint updates command scopes without changing the we
   try {
     const response = await worker.fetch(new Request("https://worker.example/api/telegram-menu", {
       method: "POST",
-      headers: { authorization: "Bearer menu-test-secret" }
-    }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "123:test-token" });
+      headers: { authorization: "Bearer 123:test-token" }
+    }), { TELEGRAM_BOT_TOKEN: "123:test-token" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, commandCount: 7, menuButton: "commands" });
     assert.deepEqual(methods, ["setMyCommands", "setChatMenuButton"]);
