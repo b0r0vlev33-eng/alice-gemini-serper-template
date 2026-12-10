@@ -76,6 +76,47 @@ test("Serper diagnostics expose sanitized provider errors without leaking API ke
   }
 });
 
+test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const rss = `<?xml version="1.0"?>
+  <rss version="2.0"><channel>
+    <item>
+      <title>Робот-пылесос test model</title>
+      <link>https://www.ozon.ru/product/test-model-123/</link>
+      <description><![CDATA[Цена 12 990 ₽. Робот-пылесос для дома.]]></description>
+    </item>
+    <item>
+      <title>Семь (1995) — фильм — Кинопоиск</title>
+      <link>https://www.kinopoisk.ru/film/377/</link>
+      <description><![CDATA[Рейтинг Кинопоиска: 8,3.]]></description>
+    </item>
+  </channel></rss>`;
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    if (String(url).includes("bing.com/search")) {
+      return new Response(rss, { status: 200, headers: { "content-type": "application/rss+xml" } });
+    }
+    throw new Error("Unexpected provider URL: " + String(url));
+  };
+  try {
+    const result = await runIntegrationSmokeTest({ SERPER_API_KEY: "configured-but-not-used" }, {
+      forceBing: true, skipGemini: true, skipSpotify: true
+    });
+    assert.equal(result.checks.ozon.status, "ok");
+    assert.equal(result.checks.ozon.ozonProductResults, 1);
+    assert.equal(result.checks.ozon.searchProvider, "bing_rss");
+    assert.equal(result.checks.kinopoisk.status, "ok");
+    assert.equal(result.checks.kinopoisk.cardFound, true);
+    assert.equal(result.checks.kinopoisk.ratingFound, true);
+    assert.equal(result.checks.kinopoisk.searchProvider, "bing_rss");
+    assert.equal(calls.length, 3);
+    assert.equal(calls.every(url => url.includes("bing.com/search")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("provider smoke test reports missing integrations without attempting network calls", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Network must not be called"); };
