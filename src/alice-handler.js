@@ -421,7 +421,14 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     if (remainingMs >= 300) {
       fallbackAttempted = true;
       console.warn("Gemini primary model is temporarily unavailable; trying " + fallbackModel + ".");
-      ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      try {
+        ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      } catch (fallbackError) {
+        console.warn("Gemini fallback request failed:", fallbackError?.name || "Error");
+        if (primaryStatus === 429) throw new Error("GEMINI_QUOTA");
+        if (primaryStatus === 503) throw new Error("GEMINI_TEMPORARY_ERROR");
+        throw new Error("GEMINI_REQUEST_FAILED");
+      }
     } else if (primaryError) {
       throw primaryError;
     }
