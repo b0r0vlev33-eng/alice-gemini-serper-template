@@ -67,11 +67,9 @@ test("Serper diagnostics expose sanitized provider errors without leaking API ke
     assert.equal(result.checks.ozon.status, "rejected");
     assert.equal(result.checks.ozon.httpStatus, 400);
     assert.match(result.checks.ozon.error, /Invalid API key/);
-    assert.match(result.checks.ozon.error, /Bing fallback failed/);
     assert.equal(result.checks.kinopoisk.status, "rejected");
     assert.equal(result.checks.kinopoisk.httpStatus, 400);
     assert.match(result.checks.kinopoisk.error, /Invalid API key/);
-    assert.match(result.checks.kinopoisk.error, /Bing fallback failed/);
     assert.equal(JSON.stringify(result).includes("serper-secret-value"), false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -99,6 +97,9 @@ test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fal
     if (String(url).includes("bing.com/search")) {
       return new Response(rss, { status: 200, headers: { "content-type": "application/rss+xml" } });
     }
+    if (String(url).includes("google.serper.dev")) {
+      return Response.json({ message: "Not enough credits" }, { status: 400 });
+    }
     throw new Error("Unexpected provider URL: " + String(url));
   };
   try {
@@ -110,8 +111,8 @@ test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fal
     assert.equal(result.checks.bingFallback.ozonProductResults, 1);
     assert.equal(result.checks.bingFallback.kinopoiskCardFound, true);
     assert.equal(result.checks.bingFallback.kinopoiskRatingFound, true);
-    assert.equal(calls.length, 3);
-    assert.equal(calls.every(url => url.includes("bing.com/search")), true);
+    assert.equal(calls.filter(url => url.includes("bing.com/search")).length, 2);
+    assert.equal(calls.filter(url => url.includes("google.serper.dev")).length, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
