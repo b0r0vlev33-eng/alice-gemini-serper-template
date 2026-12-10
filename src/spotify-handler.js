@@ -878,14 +878,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
 
   // Spotify's genre field and artist-qualified search can be sparse or
-  // inconsistent for some accounts/markets. If the personalized first pass
-  // yields nothing, retry with plain catalog terms while keeping every
-  // listening-history, feedback, language and one-artist-per-list safeguards.
-  if (!picks.length && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
-    // Put broad, known Spotify catalog terms first. The profile's genre
-    // labels can be niche or unsupported by Spotify's search index; placing
-    // them first previously crowded out every reliable fallback term.
-    const fallbackTerms = ["groove metal", "alternative metal", "nu metal"];
+  // inconsistent for some accounts/markets. Top up a short first pass instead
+  // of retrying only when it returns zero: otherwise 1-2 valid tracks suppress
+  // the broader catalog search and make the recommendation feel incomplete.
+  // Keep all history, feedback, language, and one-artist-per-list safeguards.
+  if (picks.length < 8 && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+    // Broaden discovery progressively when the personalized first pass is short.
+    // These are catalog searches, not a relaxation of the duplicate filters.
+    const fallbackTerms = ["groove metal", "alternative metal", "nu metal", "metalcore", "progressive metal"];
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
     );
