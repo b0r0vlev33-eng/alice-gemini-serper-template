@@ -512,7 +512,7 @@ export async function diagnoseGemini(env = {}) {
   }
 }
 
-export { aliceResponse, buildDigestSearchContext, digestKey, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, profileIntent, safeHistory, updateDigestSeen };
+export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, profileIntent, safeHistory, updateDigestSeen };
 
 
 function createResponseAdapter() {
