@@ -145,3 +145,9 @@ Enable production Telegram self-test
 - Send exactly one owner-only read-only self-test report to the existing owner chat through @MyMetalAssistantBot.
 - Verify Telegram API, existing production webhook, D1 read, seven menu screens, 39 inline buttons, 25 actions, and 18 command handler types.
 - Do not change the webhook, bot token, production user data, secrets, or Cron Triggers.
+
+
+Read-only provider recheck after the previous Spotify Retry-After window:
+- Re-run production integration diagnostics once, after the provider's reported cooldown.
+- Do not retry repeatedly if Spotify still returns HTTP 429; record the new Retry-After and stop.
+- No Telegram message delivery, D1 mutation, webhook change, secret change, or Cron Trigger change is requested.
