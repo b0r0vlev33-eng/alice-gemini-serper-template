@@ -334,3 +334,25 @@ test("music library refresh removes stale inferred artists but preserves explici
   assert.equal(refreshed.preferences.some(item => item.source === "music_library"), false);
   assert.equal(refreshed.preferences.some(item => item.text === "Исполнитель: Architects" && item.sentiment === "avoid"), true);
 });
+
+
+test("music library refresh treats an empty provider library as a valid snapshot", async () => {
+  const db = fakeD1();
+  const profile = await ensureUserProfile(db, "telegram", "user-library-empty-provider");
+  await syncMusicLibraryPreferences(db, profile.id, {
+    spotify: [
+      { name: "One", artists: [{ name: "Gojira" }] },
+      { name: "Two", artists: [{ name: "Gojira" }] }
+    ],
+    yandex: []
+  });
+  const refreshed = await syncMusicLibraryPreferences(db, profile.id, {
+    spotify: [],
+    yandex: [
+      { name: "Three", artists: [{ name: "Architects" }] },
+      { name: "Four", artists: [{ name: "Architects" }] }
+    ]
+  });
+  assert.equal(refreshed.preferences.some(item => item.source === "music_library" && item.text === "Исполнитель: Gojira"), false);
+  assert.equal(refreshed.preferences.some(item => item.source === "music_library" && item.text === "Исполнитель: Architects"), true);
+});
