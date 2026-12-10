@@ -724,7 +724,7 @@ async function handler(req, res, env = {}) {
         ...env,
         USER_PROFILE_PREFERENCES: profilePreferences,
         USER_PROFILE_ID: linkedProfile?.id || ""
-      });
+      }, { fast: true });
       let musicAnswer = "";
       let musicUserState = oldUserState;
       if (musicResult && typeof musicResult === "object" && Array.isArray(musicResult.messages)) {
