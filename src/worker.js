@@ -529,7 +529,8 @@ export default {
             track: likedTrack.title,
             artist: likedTrack.primaryArtist,
             preferenceSaved: likePreferenceSaved,
-            likedArtistReturnedInNextBatch: likedArtistReturned,\n            likedPreferenceInfluencedNextBatch
+            likedArtistReturnedInNextBatch: likedArtistReturned,
+            likedPreferenceInfluencedNextBatch
           },
           dislike: {
             accepted: disliked.ok,
