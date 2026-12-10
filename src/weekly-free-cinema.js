@@ -1,9 +1,27 @@
 import { getJson, putJson } from "./d1-store.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
+import { VIEWING_HISTORY } from "../api/_viewing-data.js";
 const TMDB_API = "https://api.themoviedb.org/3";
 const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_CANDIDATES = 14;
 const MAX_RESULTS = 7;
+
+function normalizeTitle(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
+export function isInViewingHistory(item, history = VIEWING_HISTORY) {
+  const kind = item?.kind === "tv" || item?.kind === "series" ? "series" : "film";
+  const year = String(item?.year || "").slice(0, 4);
+  const wanted = new Set([item?.title, item?.originalTitle].map(normalizeTitle).filter(Boolean));
+  if (!year || !wanted.size) return false;
+  return history.some(entry => {
+    const entryKind = entry?.type === "series" ? "series" : "film";
+    if (entryKind !== kind || String(entry?.year || "").slice(0, 4) !== year) return false;
+    return [entry?.title, entry?.originalTitle].map(normalizeTitle).some(title => title && wanted.has(title));
+  });
+}
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[char]);
@@ -73,7 +91,7 @@ export function buildWeeklyCinemaDiscoverParams(kind, apiKey) {
   return new URLSearchParams({
     api_key: apiKey,
     language: "ru-RU",
-    sort_by: "vote_average.desc",
+    sort_by: "popularity.desc",
     "vote_average.gte": "5.0",
     "vote_count.gte": "150",
     include_adult: "false",
@@ -172,7 +190,10 @@ export async function getWeeklyFreeCinemaSnapshot(apiKey, previousKeys = [], ini
   const maxCandidates = Math.max(1, Math.min(MAX_CANDIDATES, Number(options.maxCandidates) || MAX_CANDIDATES));
   const maxResults = Math.max(1, Math.min(MAX_RESULTS, Number(options.maxResults) || MAX_RESULTS));
   const [movies, series] = await Promise.all([discover("movie", apiKey), discover("tv", apiKey)]);
-  const candidates = [...movies, ...series]
+  const discovered = [...movies, ...series];
+  const unseen = discovered.filter(item => !isInViewingHistory(item));
+  const watchedExcludedCount = discovered.length - unseen.length;
+  const candidates = unseen
     .sort((a, b) => candidateScore(b, b.kind) - candidateScore(a, a.kind))
     .slice(0, maxCandidates);
   const checked = await Promise.all(candidates.map(async item => {
