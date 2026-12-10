@@ -59,36 +59,64 @@ export async function inspectKinopoiskPublicProfile(userId, fetchImpl = fetch) {
   if (!/^\d{1,12}$/.test(id)) {
     return { ok: false, userId: "", status: "invalid_user_id", httpStatus: 0, itemCount: 0, sampleTitles: [] };
   }
-  const url = KINOPOISK_PROFILE_ORIGIN + "/user/" + id + "/votes/list/ord/date/page/1/";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7500);
-  try {
-    const response = await fetchImpl(url, {
-      method: "GET",
-      redirect: "follow",
-      headers: {
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.7",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-      },
-      signal: controller.signal
-    });
-    const html = await response.text();
-    return {
-      ...parseKinopoiskProfilePage(html, id, response.status),
-      finalUrlHost: (() => { try { return new URL(response.url || url).hostname; } catch { return "unknown"; } })(),
-      contentType: response.headers?.get?.("content-type") || ""
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      userId: id,
-      status: error?.name === "AbortError" ? "timeout" : "unreachable",
-      httpStatus: 0,
-      itemCount: 0,
-      sampleTitles: []
-    };
-  } finally {
-    clearTimeout(timer);
+  const paths = [
+    "/user/" + id + "/",
+    "/user/" + id + "/votes/list/ord/date/page/1/"
+  ];
+  const results = [];
+  for (const path of paths) {
+    const url = KINOPOISK_PROFILE_ORIGIN + path;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7500);
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET",
+        redirect: "follow",
+        headers: {
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.7",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+        },
+        signal: controller.signal
+      });
+      const html = await response.text();
+      const parsed = parseKinopoiskProfilePage(html, id, response.status);
+      results.push({
+        ...parsed,
+        pathType: path.includes("/votes/") ? "votes" : "profile",
+        finalUrlHost: (() => { try { return new URL(response.url || url).hostname; } catch { return "unknown"; } })(),
+        contentType: response.headers?.get?.("content-type") || ""
+      });
+      if (parsed.ok) break;
+    } catch (error) {
+      results.push({
+        ok: false,
+        userId: id,
+        status: error?.name === "AbortError" ? "timeout" : "unreachable",
+        httpStatus: 0,
+        itemCount: 0,
+        sampleTitles: [],
+        pathType: path.includes("/votes/") ? "votes" : "profile"
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  const successful = results.find(item => item.ok);
+  const preferred = successful || results.find(item => item.status === "blocked") ||
+    results.find(item => item.status === "login_required") ||
+    results.find(item => item.status === "unavailable") ||
+    results.find(item => item.status === "timeout" || item.status === "unreachable") ||
+    results[0];
+  const mergedTitles = [...new Set(results.flatMap(item => item.sampleTitles || []))].slice(0, 5);
+  return {
+    ...preferred,
+    ok: Boolean(successful),
+    status: successful ? "ok" : preferred?.status || "unavailable",
+    itemCount: results.reduce((sum, item) => sum + (item.itemCount || 0), 0),
+    sampleTitles: mergedTitles,
+    profilePageStatus: results.find(item => item.pathType === "profile")?.status || "not_checked",
+    votesPageStatus: results.find(item => item.pathType === "votes")?.status || "not_checked",
+    pagesChecked: results.length
+  };
 }
