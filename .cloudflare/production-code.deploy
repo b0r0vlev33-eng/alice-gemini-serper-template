@@ -17,3 +17,13 @@ Cinema recommendation expansion (tested code commit 035b401154f636086f9dfa1474dc
 - Add a protected live smoke endpoint only on MIGRATION_TEST_MODE; it does not send Telegram messages or commit recommendation history.
 Verification: 165/165 automated tests passed. Isolated Cloudflare access check succeeded, including a live film recommendation smoke test (5 ranked candidates, 14 unique TMDB-backed candidates and 18 static candidates after cross-source merging). The test used the isolated test D1 only.
 Production deployment must preserve the existing Telegram webhook, secrets, and schedules; do not modify production D1 data.
+
+Cinema Telegram pagination and YouTube discovery (validated source commit 6359eb0cccd06b6d2b6c42e4c14abc078b7afd28):
+- Add an inline «Ещё фильмы» button after the last film card; the callback sends the next unseen batch, retains the per-film «Уже смотрел» / «Не интересно» buttons, and saves recommendation history only after delivery.
+- Add an inline «Ещё сериалы» button for series batches.
+- Use the existing SERPER_API_KEY to search public YouTube review/analysis videos for the first three candidates in each batch and attach matching video links plus short indexed snippets. Cache review results for 14 days.
+- Search for themed YouTube film-list videos, reject single-film uploads and misleading titles, revalidate cached results, and cache valid curated lists for 7 days. A verified Russian-language psychological-thriller list was returned in the latest isolated live check.
+- Latest isolated live recommendation smoke check returned 5 film candidates, 3 matching YouTube review videos and 1 valid curated YouTube list. No Telegram message was sent and no production D1 state was touched.
+- Full automated suite: 171/171 tests passed. Latest isolated Cloudflare access check passed.
+- YouTube comment-thread sentiment is not enabled; current integration uses indexed video titles/descriptions/snippets, not the full comment corpus.
+Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
