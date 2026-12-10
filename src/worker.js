@@ -1,5 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
-import { handleTelegramWebhook } from "./telegram-handler.js";
+import { handleTelegramWebhook, getRecommendations } from "./telegram-handler.js";
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
@@ -13,6 +13,8 @@ import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
 import { syncPublicCouponSources } from "./public-coupon-sources.js";
 import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
+import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
+import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -43,6 +45,62 @@ export default {
 
     if (url.pathname === "/api/weekly-free-cinema") {
       return handleWeeklyFreeCinema(request, env);
+    }
+
+    if (url.pathname === "/api/cinema/recommendation-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.TMDB_API_KEY || !env.DB) {
+        return Response.json({ ok: false, error: "TMDB_API_KEY and isolated D1 are required" }, { status: 503 });
+      }
+      let payload = {};
+      try { payload = await request.json(); } catch {}
+      const kind = payload.kind === "series" ? "series" : "film";
+      try {
+        const result = await getRecommendations(kind, "migration-cinema-smoke-" + kind, env.DB, env);
+        let items = Array.isArray(result.items) ? result.items.slice(0, 5) : [];
+        if (items.length && env.SERPER_API_KEY) {
+          items = await attachKinopoiskMetadata(items, env, env.DB);
+        }
+        const candidates = items.map(item => {
+          const kpRating = Number(item.kpRating || 0);
+          const tmdbRating = Number(item.tmdbRating || 0);
+          const hasKpRating = kpRating >= 1 && kpRating <= 10;
+          const kpSection = item.type === "series" ? "series" : "film";
+          return {
+            title: item.title,
+            originalTitle: item.originalTitle,
+            year: item.year,
+            type: item.type,
+            rating: hasKpRating ? kpRating : tmdbRating,
+            ratingSource: hasKpRating ? "Кинопоиск" : "TMDB",
+            score: scoreCinemaCandidate(item),
+            tmdbBacked: Boolean(item.tmdbId),
+            kinopoiskUrl: item.kinopoiskUrl || (item.kinopoiskId ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/" : ""),
+            tmdbUrl: item.tmdbUrl || "",
+            why: item.why || ""
+          };
+        });
+        return Response.json({
+          ok: candidates.length > 0,
+          testOnly: true,
+          telegramDelivery: false,
+          recommendationStateCommitted: false,
+          kind,
+          candidateCount: candidates.length,
+          dynamicCount: result.dynamicCount || 0,
+          staticCount: result.staticCount || 0,
+          unseenCount: result.unseenCount || 0,
+          remainingCount: result.remainingCount || 0,
+          candidates
+        }, { status: candidates.length ? 200 : 502 });
+      } catch (error) {
+        console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
+        return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
+      }
     }
 
     if (url.pathname === "/api/spotify/login") {
