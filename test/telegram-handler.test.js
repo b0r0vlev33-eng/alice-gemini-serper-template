@@ -182,8 +182,8 @@ test("Spotify OAuth state round-trip succeeds with a mocked token exchange", asy
 test("news digest backfills missing Rostov headlines from other feeds and still targets ten items", async () => {
   const originalFetch = globalThis.fetch;
   const now = new Date();
-  const makeFeed = (prefix, count) => `<?xml version="1.0"?><rss version="2.0"><channel>${Array.from({ length: count }, (_, index) =>
-    `<item><title>${prefix} новость номер ${index + 1}</title><link>https://news.example/${prefix}-${index + 1}</link><description>Свежая публикация.</description><pubDate>${new Date(now.getTime() - index * 60000).toUTCString()}</pubDate></item>`
+  const makeFeed = (prefix, count, description = "Свежая публикация.") => `<?xml version="1.0"?><rss version="2.0"><channel>${Array.from({ length: count }, (_, index) =>
+    `<item><title>${prefix} новость номер ${index + 1}</title><link>https://news.example/${prefix}-${index + 1}</link><description>${description}</description><pubDate>${new Date(now.getTime() - index * 60000).toUTCString()}</pubDate></item>`
   ).join("")}</channel></rss>`;
   globalThis.fetch = async input => {
     const url = String(input);
@@ -192,7 +192,7 @@ test("news digest backfills missing Rostov headlines from other feeds and still 
         status: 200, headers: { "content-type": "application/rss+xml" }
       });
     }
-    if (url.includes("lenta.ru")) return new Response(makeFeed("Российская", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("lenta.ru")) return new Response(makeFeed("Российская", 2, "Актёр родился в Ростове, но материал посвящён его карьере в кино."), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("ria.ru")) return new Response(makeFeed("Федеральная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("vesti.ru")) return new Response(makeFeed("Региональная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("gazeta.ru")) return new Response(makeFeed("Общероссийская", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
