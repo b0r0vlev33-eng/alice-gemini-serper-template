@@ -157,3 +157,9 @@ Telegram diagnostic activation requested 2026-12-10:
 - Trigger one controlled production deployment of the latest isolated-tested migration branch.
 - Send exactly one owner-only read-only Telegram self-test to the existing owner chat.
 - Preserve production secrets, bot webhook, D1 data, and Cron Triggers.
+
+Shared music-profile snapshot correction (PR #88, squash merge b665f9002d18730316f135fb04972c919da33f41):
+- Treat empty Spotify or Yandex saved-track arrays as valid snapshots, so stale inferred artists from an emptied provider are removed while current signals from the other provider remain.
+- Preserve explicit preferences and feedback overrides.
+- Validation: 275/275 tests passed (run 48550899486).
+- Trigger one controlled production deployment; preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved Cron Triggers.
