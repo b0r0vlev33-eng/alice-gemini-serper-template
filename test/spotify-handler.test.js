@@ -215,15 +215,15 @@ test("learned Russian rock and folk genres remain genres, not mistaken artist na
 
 
 test("dynamic Russian catalog artists pass Russian recommendation filtering", () => {
-  const track = { id: "ru-dynamic-1", name: "Instrumental Track", artists: [{ name: "Wildways" }] };
+  const track = { id: "ru-dynamic-1", name: "Instrumental Track", artists: [{ name: "Big End Bolt" }] };
   assert.equal(isRussianLanguageTrack(track), false);
-  assert.equal(isRussianLanguageTrack(track, new Set(["wildways"])), true);
+  assert.equal(isRussianLanguageTrack(track, new Set(["big end bolt"])), true);
   const picks = [];
   addEligibleRecommendationTracks({
     candidates: [track],
     picks,
     mode: "russian",
-    russianArtistNames: new Set(["wildways"])
+    russianArtistNames: new Set(["big end bolt"])
   });
   assert.equal(picks.length, 1);
 });
