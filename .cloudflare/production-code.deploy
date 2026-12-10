@@ -1,11 +1,12 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability, shared learning refinements, and quota-aware search fallbacks (validated source commit 98bbe9de81b90538ad6d9472fd21054792f1620f):
+Telegram stability, shared learning, and music-library preference inference (validated source commit 054f09246e9c39cacdd070c7726bdc723c2190eb):
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
 - Keep the grouped Telegram menu and inline actions; keep the shared Telegram/Alice profile and one-time hashed link code.
-- Learn from explicit preferences and music/cinema feedback; a single disliked song excludes only that track, while repeated dislikes can lower the whole artist. Explicit preferences override inferred feedback.
+- Learn from explicit preferences and music/cinema feedback; a single disliked song excludes only that track, while repeated dislikes can lower the whole artist. Explicit preferences and negative feedback override passive library inference.
+- Infer soft music preferences only from artists appearing in at least two saved Spotify/Yandex tracks; ignore one-off appearances and label these preferences as inferred from the saved library.
 - Keep Alice voice routes and reserve response time for Gemini fallback; deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas.
 - Serper production key currently returns HTTP 400 "Not enough credits" for Ozon and Kinopoisk.
 - Keep free Bing RSS fallback and strict validation. When no verified product card or rating is available, show direct-search links rather than inventing cards, prices, or ratings.
-- Automated suite: 220/220 passed (run 48494033317).
-- Isolated Cloudflare access check passed (run 48494033184).
+- Automated suite: 224/224 passed (run 48495938211).
+- Isolated Cloudflare access check passed (run 48495938280).
 - Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests. No paid upgrade or credential rotation.
