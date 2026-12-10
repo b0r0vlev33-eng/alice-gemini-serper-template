@@ -199,6 +199,51 @@ export async function fetchYouTubeChart(country = "", extraArtists = []) {
     return [];
   }
 }
+
+
+const FALLBACK_METAL_ARTISTS = [
+  "Gojira", "Meshuggah", "Lamb of God", "Jinjer",
+  "AMATORY", "Architects", "Trivium", "Spiritbox"
+];
+
+async function fetchDeezerArtistTracks(extraArtists = []) {
+  const artists = [...new Set([...extraArtists, ...FALLBACK_METAL_ARTISTS]
+    .map(name => String(name || "").trim()).filter(Boolean))].slice(0, 8);
+  const results = await Promise.allSettled(artists.map(async artist => {
+    const query = 'artist:"' + artist.replace(/["\\]/g, "") + '"';
+    const data = await fetchJson(
+      "https://api.deezer.com/search/track?q=" + encodeURIComponent(query) + "&limit=8",
+      {},
+      3500
+    );
+    return (data?.data || []).map((track, index) => {
+      const artistName = String(track?.artist?.name || artist);
+      const title = String(track?.title || "");
+      const search = [artistName, title].filter(Boolean).join(" ");
+      return {
+        kind: "track",
+        title,
+        artists: [{ name: artistName }],
+        position: index + 1,
+        source: "Deezer · поиск по тяжёлой сцене",
+        chartType: "deezer-artist-search",
+        chartSourceUrl: String(track?.link || ""),
+        url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(search),
+        relevanceScore: 0
+      };
+    }).filter(track => track.title);
+  }));
+  const unique = new Map();
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const track of result.value) {
+      const key = trackKey(track);
+      if (key !== "|" && !unique.has(key)) unique.set(key, track);
+    }
+  }
+  return [...unique.values()];
+}
+
 async function fetchDeezerMetalChart() {
   try {
     const data = await fetchJson("https://api.deezer.com/chart/0/tracks?limit=100", {}, 3500);
@@ -361,14 +406,17 @@ export async function getSongOfDayCandidates(apiKey) {
     fetchYouTubeChart("", extraArtists),
     fetchDeezerMetalChart()
   ]);
-  const candidates = [...youtubeRussia, ...youtubeGlobal, ...yandexRussia, ...yandexWorld, ...deezer]
+  let candidates = [...youtubeRussia, ...youtubeGlobal, ...yandexRussia, ...yandexWorld, ...deezer]
     .map(withYoutubeSearchFallback)
     .filter(track => track?.title && track?.artists?.length);
+  if (!candidates.length) candidates = await fetchDeezerArtistTracks(extraArtists);
   return {
     candidates,
     serperCandidateCount: 0,
     fallbackUsed: true,
-    fallbackSource: "YouTube Music, Яндекс Музыка и Deezer charts"
+    fallbackSource: candidates.some(track => track.chartType === "deezer-artist-search")
+      ? "Deezer artist search → YouTube"
+      : "YouTube Music, Яндекс Музыка и Deezer charts"
   };
 }
 
@@ -407,6 +455,9 @@ export function chooseSongOfDay(candidates, excludedKeys = new Set(), offered = 
 export function buildSongOfDayReason(track) {
   if (String(track?.source || "").startsWith("YouTube")) {
     return "Выбрал официальное музыкальное видео или аудио из подходящих тяжёлых направлений. Учитывал соответствие музыкальному профилю и проверил, чтобы композиция не совпадала с доступной историей Яндекс Музыки и Spotify и недавними рекомендациями.";
+  }
+  if (String(track?.source || "").startsWith("Deezer")) {
+    return "Запасной выбор из каталога Deezer по тяжёлой сцене. Ссылка открывает поиск этой композиции на YouTube; подборка учитывает доступную историю и недавние рекомендации.";
   }
   return "Запасной выбор из музыкальных чартов Яндекс Музыки и YouTube: композиция подходит к тяжёлому музыкальному направлению дайджеста и не найдена в доступной истории прослушивания или недавних рекомендациях.";
 }
@@ -628,8 +679,12 @@ async function handler(req, res, env = {}) {
       }),
       loadPersonalMusicExclusions(chatId, env.DB)
     ]);
-    const songOfDayCandidate = chooseSongOfDay(youtubeSongCandidates, personalExclusions, offeredHistory, selected) ||
+    let songOfDayCandidate = chooseSongOfDay(youtubeSongCandidates, personalExclusions, offeredHistory, selected) ||
       chooseSongOfDay(availableTracks, personalExclusions, offeredHistory, selected);
+    if (!songOfDayCandidate) {
+      const deezerFallback = await fetchDeezerArtistTracks(yandexMetalArtists);
+      songOfDayCandidate = chooseSongOfDay(deezerFallback, personalExclusions, offeredHistory, selected);
+    }
     const songOfDay = songOfDayCandidate ? {
       ...songOfDayCandidate,
       recommendationReason: buildSongOfDayReason(songOfDayCandidate)
