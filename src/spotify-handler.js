@@ -691,6 +691,12 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
   return {
     messages,
     voiceText,
+    voiceRecommendations: enriched.slice(0, 4).map(track => ({
+      id: String(track.id || ""),
+      title: String(track.name || ""),
+      primaryArtist: String((track.artists || [])[0]?.name || ""),
+      artists: (track.artists || []).map(artist => String(artist?.name || "")).filter(Boolean).join(", ")
+    })).filter(track => track.id && track.title),
     afterSend: async (count = enriched.length) => {
       const safeCount = Math.max(1, Math.min(enriched.length, Math.trunc(Number(count) || enriched.length)));
       const delivered = enriched.slice(0, safeCount);
