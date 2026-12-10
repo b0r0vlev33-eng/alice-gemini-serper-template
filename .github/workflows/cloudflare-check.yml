@@ -290,7 +290,7 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{"kind":"film"}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/recommendation-test)"
-          echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, youtubeEnabled, youtubeReviewCount, youtubeCuratedCount, youtubeCurated, candidates}'
+          echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, minimumRating, allRatingsAtLeastMinimum, youtubeEnabled, youtubeReviewCount, youtubeCuratedCount, youtubeCurated, candidates}'
           echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and .dynamicCount >= 1 and .youtubeEnabled == true and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
 
       - name: Validate live series recommendations in isolated Worker
