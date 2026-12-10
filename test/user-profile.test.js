@@ -309,3 +309,28 @@ test("shared profile can resolve its linked Telegram identity", async () => {
   assert.equal(await findLinkedPlatformUserId(db, telegram.id, "telegram"), "user-42");
   assert.equal(await findLinkedPlatformUserId(db, telegram.id, "alice"), "skill:user-99");
 });
+
+
+test("music library refresh removes stale inferred artists but preserves explicit preferences", async () => {
+  const db = fakeD1();
+  const profile = await ensureUserProfile(db, "telegram", "user-library-refresh");
+  await addUserPreference(db, "telegram", "user-library-refresh", {
+    category: "music", sentiment: "avoid", text: "Исполнитель: Architects", source: "explicit"
+  });
+
+  const initial = await syncMusicLibraryPreferences(db, profile.id, {
+    spotify: [
+      { name: "One", artists: [{ name: "Gojira" }] },
+      { name: "Two", artists: [{ name: "Gojira" }] }
+    ],
+    yandex: [{ name: "Three", artists: [{ name: "Gojira" }] }]
+  });
+  assert.equal(initial.preferences.some(item => item.source === "music_library" && item.text === "Исполнитель: Gojira"), true);
+
+  const refreshed = await syncMusicLibraryPreferences(db, profile.id, {
+    spotify: [{ name: "New single", artists: [{ name: "One-off artist" }] }],
+    yandex: []
+  });
+  assert.equal(refreshed.preferences.some(item => item.source === "music_library"), false);
+  assert.equal(refreshed.preferences.some(item => item.text === "Исполнитель: Architects" && item.sentiment === "avoid"), true);
+});

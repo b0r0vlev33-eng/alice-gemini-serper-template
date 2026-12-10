@@ -234,7 +234,9 @@ export async function syncMusicLibraryPreferences(db, profileId, libraries = {})
       };
     });
 
-  if (!inferred.length) return { updated: 0, preferences: current.preferences };
+  // Replace library-derived signals as a snapshot. If an artist is no longer
+  // supported by the current Spotify + Yandex libraries, remove that inferred
+  // signal instead of keeping stale preferences forever.
   const preferences = [...protectedPreferences, ...inferred];
   const unchanged = JSON.stringify(preferences) === JSON.stringify(current.preferences);
   if (!unchanged) await saveUserProfile(db, id, { preferences });

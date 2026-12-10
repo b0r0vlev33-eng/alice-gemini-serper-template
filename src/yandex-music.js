@@ -1,4 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
+import { syncMusicLibraryPreferences } from "./user-profile.js";
 
 const OAUTH = "https://oauth.yandex.ru";
 const API = "https://api.music.yandex.net";
@@ -177,6 +178,18 @@ export async function syncYandexMusicProfile(env) {
     source: "Yandex Music"
   };
   await putJson(env.DB, PROFILE_KEY, profile);
+
+  // A Telegram/Alice-linked user gets one shared music profile. Refresh its
+  // inferred artist preferences immediately after a Yandex library sync, using
+  // both current Yandex likes and the Spotify snapshot already stored in D1.
+  const sharedProfileId = String(env.USER_PROFILE_ID || "").trim();
+  if (sharedProfileId) {
+    const spotifyProfile = await getJson(env.DB, "music-profile/chat-" + sharedProfileId + ".json", null).catch(() => null);
+    await syncMusicLibraryPreferences(env.DB, sharedProfileId, {
+      spotify: spotifyProfile?.saved || [],
+      yandex: profile.saved || []
+    }).catch(error => console.warn("Shared music library preference sync failed:", error?.name || "Error"));
+  }
   return { connected: true, historyCount: profile.recent.length, likedCount: profile.saved.length, stale: false };
 }
 export async function handleYandexConnect(request, env) {
