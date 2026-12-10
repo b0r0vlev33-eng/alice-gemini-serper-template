@@ -24,16 +24,23 @@ export const RSS_FEEDS = {
   ],
   world: [
     { source: "BBC News Русская служба", url: "https://feeds.bbci.co.uk/russian/rss.xml" },
+    { source: "DW · русская служба", url: "https://rss.dw.com/rdf/rss-ru-all" },
     { source: "Google Новости · мир", url: "https://news.google.com/rss/search?q=%D0%BC%D0%B8%D1%80+%D0%BC%D0%B5%D0%B6%D0%B4%D1%83%D0%BD%D0%B0%D1%80%D0%BE%D0%B4%D0%BD%D1%8B%D0%B5+%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" }
   ],
   russia: [
     { source: "Лента.ру", url: "https://lenta.ru/rss" },
     { source: "РИА Новости", url: "https://ria.ru/export/rss2/archive/index.xml" },
+    { source: "Вести.Ru", url: "https://www.vesti.ru/vesti.rss" },
+    { source: "Газета.Ru", url: "https://www.gazeta.ru/export/rss/first.xml" },
+    { source: "Российская газета", url: "https://rg.ru/xml/index.xml" },
     { source: "Google Новости · Россия", url: "https://news.google.com/rss/search?q=%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F+%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" }
   ],
   rostov: [
     { source: "161.ру · официальный RSS", url: "https://161.ru/rss/type/161.ru/news.xml" },
     { source: "News161 · Ростов-на-Дону", url: "https://news161.ru/tag/Rostov-na-Donu/feed/" },
+    { source: "News161 · транспорт", url: "https://news161.ru/category/transport/feed/" },
+    { source: "News161 · афиша Ростова", url: "https://news161.ru/category/afisha-rostov/feed/" },
+    { source: "News161 · общество", url: "https://news161.ru/category/society/feed/" },
     { source: "161.ру · Google Новости", url: "https://news.google.com/rss/search?q=site%3A161.ru+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" },
     { source: "News161", url: "https://news.google.com/rss/search?q=site%3Anews161.ru+%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" },
     { source: "Google Новости · Ростов-на-Дону", url: "https://news.google.com/rss/search?q=%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2-%D0%BD%D0%B0-%D0%94%D0%BE%D0%BD%D1%83+%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D0%B8+when%3A1d&hl=ru&gl=RU&ceid=RU:ru" }
