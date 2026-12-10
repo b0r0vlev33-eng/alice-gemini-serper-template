@@ -198,10 +198,12 @@ async function fetchFreeSearch(provider, query) {
     duckduckgo: "https://html.duckduckgo.com/html/",
     mojeek: "https://www.mojeek.com/search",
     yahoo: "https://search.yahoo.com/search",
-    google: "https://www.google.com/search"
+    google: "https://www.google.com/search",
+    startpage: "https://www.startpage.com/sp/search",
+    aol: "https://search.aol.com/aol/search"
   };
   const url = new URL(endpoints[provider]);
-  url.searchParams.set(provider === "yahoo" ? "p" : "q", String(query || "").slice(0, 300));
+  url.searchParams.set(provider === "yahoo" ? "p" : provider === "startpage" ? "query" : "q", String(query || "").slice(0, 300));
   if (provider === "google") url.searchParams.set("num", "10");
   const response = await fetch(url.toString(), {
     headers: {
@@ -225,7 +227,7 @@ async function checkFreeSearchAlternatives() {
     kinopoisk: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг'
   };
   const output = {};
-  for (const provider of ["duckduckgo", "mojeek", "yahoo", "google"]) {
+  for (const provider of ["duckduckgo", "mojeek", "yahoo", "google", "startpage", "aol"]) {
     try {
       const [ozon, kinopoisk] = await Promise.all([
         fetchFreeSearch(provider, queries.ozon),
