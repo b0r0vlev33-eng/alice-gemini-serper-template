@@ -674,7 +674,9 @@ test("Music feedback accepts Deezer fallback track IDs", async () => {
       "deezer-123": {
         name: "Another Life",
         artists: "Motionless In White",
-        primaryArtist: "Motionless In White"
+        primaryArtist: "Motionless In White",
+        genres: ["Metalcore"],
+        genreSources: ["Altwall"]
       }
     }
   }));
@@ -717,6 +719,7 @@ test("Music feedback accepts Deezer fallback track IDs", async () => {
     const saved = JSON.parse(rows.get("music-recommendations/chat-321.json"));
     assert.equal(saved.feedback["deezer-123"].vote, "like");
     assert.equal(saved.feedback["deezer-123"].primaryArtist, "Motionless In White");
+    assert.deepEqual(saved.feedback["deezer-123"].genres, ["Metalcore"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
