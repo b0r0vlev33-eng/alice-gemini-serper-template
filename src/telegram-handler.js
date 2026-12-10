@@ -491,30 +491,59 @@ export async function getTodayNewsSnapshot() {
     loadToday("rostov", 120)
   ]);
   const seen = new Set();
-  const unique = items => items.filter(item => {
-    const key = normalizeTitle(item.title);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const local = unique(rostovFeed.filter(isRostovRegionNews)
-    .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date))).slice(0, 4);
-  const national = unique(russiaFeed.filter(isMajorNationalNews)
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
-  const world = unique(worldFeed
+  const selectUnique = (items, limit, maxPerSource = 2) => {
+    const selected = [];
+    const localSeen = new Set();
+    const sourceCounts = new Map();
+    const add = (item, enforceSourceLimit) => {
+      const key = normalizeTitle(item.title);
+      if (!key || seen.has(key) || localSeen.has(key)) return false;
+      const source = String(item.source || "Источник");
+      const count = sourceCounts.get(source) || 0;
+      if (enforceSourceLimit && count >= maxPerSource) return false;
+      selected.push(item);
+      localSeen.add(key);
+      seen.add(key);
+      sourceCounts.set(source, count + 1);
+      return true;
+    };
+    for (const item of items) {
+      if (selected.length >= limit) break;
+      add(item, true);
+    }
+    // If only one source has fresh items, fill the remaining slots rather than returning an artificially short digest.
+    if (selected.length < limit) {
+      for (const item of items) {
+        if (selected.length >= limit) break;
+        add(item, false);
+      }
+    }
+    return selected;
+  };
+  const local = selectUnique(rostovFeed.filter(isRostovRegionNews)
+    .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date)), 4, 2);
+  const national = selectUnique(russiaFeed.filter(isMajorNationalNews)
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), 3, 2);
+  const world = selectUnique(worldFeed
     .filter(item => !isRostovRegionNews(item) && !isMajorNationalNews(item))
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), 3, 2);
   const items = [
     ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
     ...national.map(item => ({ ...item, newsGroup: "Россия" })),
     ...world.map(item => ({ ...item, newsGroup: "Мир" }))
   ].slice(0, 10);
+  const sources = feed => [...new Set(feed.map(item => String(item.source || "")).filter(Boolean))].sort();
+  const selectedSources = group => [...new Set(group.map(item => String(item.source || "")).filter(Boolean))].sort();
   return {
     date: todayLabel(),
     groups: { rostov: local.length, russia: national.length, world: world.length },
     currentDayCount: items.filter(item => !item.recentFallback).length,
     recentFallbackCount: items.filter(item => item.recentFallback).length,
     sourceCount: new Set(items.map(item => item.source).filter(Boolean)).size,
+    availableItemCounts: { rostov: rostovFeed.length, russia: russiaFeed.length, world: worldFeed.length },
+    availableSourceCounts: { rostov: sources(rostovFeed).length, russia: sources(russiaFeed).length, world: sources(worldFeed).length },
+    sourceAvailability: { rostov: sources(rostovFeed), russia: sources(russiaFeed), world: sources(worldFeed) },
+    selectedSourceCounts: { rostov: selectedSources(local).length, russia: selectedSources(national).length, world: selectedSources(world).length },
     items
   };
 }
