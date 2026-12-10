@@ -265,6 +265,45 @@ test("voice music summaries are short, plain-text and limited to four recommenda
   assert.doesNotMatch(summary, /Artist 5|Song 5|https?:|<b>/);
 });
 
+test("recommendation links open the catalog that actually supplied the track", () => {
+  const messages = buildTrackRecommendationMessages("Подборка", [
+    {
+      id: "deezer-101",
+      name: "Engine 45",
+      artists: [{ name: "The Ghost Inside" }],
+      album: {
+        name: "Get What You Give",
+        external_urls: {
+          spotify: "https://open.spotify.com/search/Get%20What%20You%20Give",
+          deezer: "https://www.deezer.com/album/456"
+        }
+      },
+      external_urls: {
+        spotify: "https://open.spotify.com/search/Engine%2045",
+        deezer: "https://www.deezer.com/track/101"
+      },
+      _catalogSource: "deezer"
+    },
+    {
+      id: "yandex-202",
+      name: "Another Song",
+      artists: [{ name: "Another Band" }],
+      album: {
+        name: "Another Album",
+        external_urls: { yandex: "https://music.yandex.ru/album/20" }
+      },
+      external_urls: { yandex: "https://music.yandex.ru/album/20/track/202" },
+      _catalogSource: "yandex"
+    }
+  ]);
+  assert.match(messages[0].text, /Открыть в Deezer/);
+  assert.match(messages[0].text, /href="https:\/\/www\.deezer\.com\/track\/101"/);
+  assert.match(messages[0].text, /href="https:\/\/www\.deezer\.com\/album\/456"/);
+  assert.doesNotMatch(messages[0].text, /href="https:\/\/open\.spotify\.com\/search/);
+  assert.match(messages[1].text, /Открыть в Яндекс Музыке/);
+  assert.match(messages[1].text, /href="https:\/\/music\.yandex\.ru\/album\/20\/track\/202"/);
+});
+
 test("music recommendations show visible details and feedback buttons under each individual track message", () => {
   const messages = buildTrackRecommendationMessages("Новые рекомендации", [
     {
