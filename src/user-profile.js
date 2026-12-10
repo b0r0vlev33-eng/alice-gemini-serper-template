@@ -196,13 +196,16 @@ export function parsePreferenceUtterance(value) {
   let text = String(value || "").trim();
   if (!text) return null;
   text = text.replace(/^\/remember\s*/i, "запомни ");
-  const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нравится|я люблю|мне не нравится|я не люблю|не предлагай мне)\s+(.+)$/iu);
+  const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нрав(?:ится|ятся)|я люблю|мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+(.+)$/iu);
   if (!prefix) return null;
-  let preference = normalizePreferenceText(prefix[1]).replace(/[.!?]+$/, "").trim();
+  let preferenceRaw = String(prefix[1] || "").trim();
+  const negativePrefix = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+/iu;
+  const positivePrefix = /^(?:мне нрав(?:ится|ятся)|я люблю)\s+/iu;
+  const sentiment = negativePrefix.test(preferenceRaw) ? "avoid" : "like";
+  preferenceRaw = preferenceRaw.replace(negativePrefix, "").replace(positivePrefix, "");
+  let preference = normalizePreferenceText(preferenceRaw).replace(/[.!?]+$/, "").trim();
   if (preference.length < 2) return null;
   const source = "explicit";
-  let sentiment = "like";
-  if (/^(?:мне не нравится|я не люблю|не предлагай мне)\b/iu.test(text)) sentiment = "avoid";
   const category = /музык|метал|metal|групп|исполнител|альбом|трек|песн|вокал|гитар/iu.test(preference) ? "music" :
     /кино|фильм|сериал|детектив|триллер|ужас|хоррор|режисс[её]р/iu.test(preference) ? "cinema" :
     /новост|политик|наук|технолог|экономик|спорт/iu.test(preference) ? "news" :
