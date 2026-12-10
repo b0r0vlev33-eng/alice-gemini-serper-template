@@ -956,7 +956,10 @@ const LEARNED_MUSIC_GENRES = [
   "progressive metal", "groove metal", "metalcore", "djent", "post-hardcore",
   "nu metal", "deathcore", "death metal", "black metal", "thrash metal",
   "doom metal", "technical death metal", "alternative metal", "industrial metal",
-  "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal",\n  "folk rock", "russian rock", "alternative rock", "hard rock", "melodic metal",\n  "dark folk rock", "folk metal", "symphonic metal", "progressive rock",\n  "punk rock", "post-punk", "indie rock", "visual kei", "experimental", "rock"
+  "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal",
+  "folk rock", "russian rock", "alternative rock", "hard rock", "melodic metal",
+  "dark folk rock", "folk metal", "symphonic metal", "progressive rock",
+  "punk rock", "post-punk", "indie rock", "visual kei", "experimental", "rock"
 ];
 export function prependLikedArtistCandidates(candidates = [], likedArtists = []) {
   const result = [...candidates];
