@@ -101,7 +101,7 @@ function isSearchIntent(text) {
   return /\b(latest|today|current|news|weather|price|prices|exchange rate|recent|search|look up|who won|score|schedule|opening hours|movie|film|series|album|recipe|rating|review|digest)\b|дайджест|обзор за день|коротко о главном|сегодня|сейчас|на данный момент|последн[\p{L}]*|новост[\p{L}]*|погод[\p{L}]*|курс валют|найди|поищи|актуальн[\p{L}]*|сколько стоит|свеж[\p{L}]* данн[\p{L}]*|что нового|кто выиграл|результат[\p{L}]* матч|счёт матч|расписани[\p{L}]*|работает ли сейчас|открыт[\p{L}]* сейчас|цена[\p{L}]* на|подбери .*фильм|посоветуй фильм|что посмотреть|рейтинг[\p{L}]* фильм|кинопоиск|imdb|подбери сериал|посоветуй сериал|нов[\p{L}]* альбом|дискограф[\p{L}]*|похожие исполнител[\p{L}]*|посоветуй музыку|подбери музыку|метал[\p{L}]*|металл[\p{L}]*|heavy metal|death metal|black metal|metalcore|deathcore|progressive metal|Gojira|Meshuggah|Lamb of God|Jinjer|альбом[\p{L}]*|релиз[\p{L}]*|концерт[\p{L}]*|тур[\p{L}]*|дай рецепт|рецепт[\p{L}]*/iu.test(value);
 }
 
-export function isMusicControlIntent(text) {
+function isMusicControlIntent(text) {
   const value = String(text || "").trim();
   if (!value) return false;
   if (/^(?:расширь поиск|расширь жанры|смежные жанры|знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|персональные рекомендации|подбери(?: мне)? музыку|посоветуй музыку|моя музыка|что мне послушать|русская музыка|российская музыка|русский рок|русский металл|русская подборка|зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|синхронизируй(?: историю)? яндекс музыку|обнови(?: историю)? яндекс музыку|ещё музыку|другие музыкальные варианты|\/expand|\/familiar|\/music_ru|\/music_foreign|\/music_recommend|\/music_profile)$/iu.test(value)) return true;
@@ -121,7 +121,7 @@ export function isMusicControlIntent(text) {
   return true;
 }
 
-export function isSongOfDayIntent(text) {
+function isSongOfDayIntent(text) {
   return /^(?:песня дня|какая песня дня|расскажи (?:про )?песню дня|что за песня дня|песня на сегодня|рекомендация дня)[.!?]*$/iu.test(String(text || "").trim());
 }
 
