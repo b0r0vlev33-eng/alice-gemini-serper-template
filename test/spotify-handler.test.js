@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -41,4 +41,69 @@ test("Spotify smoke result distinguishes exhausted pools and provider cooldown f
   const empty = classifySpotifyRecommendationResult({ messages: [] });
   assert.equal(empty.ok, false);
   assert.equal(empty.status, "empty_response");
+});
+
+
+test("music exclusions combine Spotify, Yandex, recommendation history, and dislikes", () => {
+  const exclusionIndex = createMusicExclusionIndex({
+    spotifyProfile: {
+      recent: [{ id: "sp-recent", name: "Recent Song", artists: [{ name: "Recent Artist" }] }],
+      saved: [{ id: "sp-saved", name: "Saved Song", artists: [{ name: "Saved Artist" }] }]
+    },
+    yandexProfile: {
+      recent: [{ id: "ym-recent", name: "Yandex Recent", artists: [{ name: "Yandex Artist" }] }],
+      saved: [{ id: "ym-saved", name: "Yandex Saved", artists: [{ name: "Yandex Saved Artist" }] }]
+    },
+    recommendationState: {
+      recentTrackIds: ["recommended-before"],
+      recentTrackKeys: ["old song|old artist"],
+      feedback: {
+        "disliked-once": { vote: "dislike", name: "Disliked Song", primaryArtist: "One Dislike Artist" }
+      }
+    }
+  });
+
+  for (const id of ["sp-recent", "sp-saved", "ym-recent", "ym-saved", "recommended-before"]) {
+    assert.equal(exclusionIndex.has({ id, name: "Candidate", artists: [{ name: "Other" }] }), true, id);
+  }
+  assert.equal(exclusionIndex.has({ id: "old-id", name: "Old Song", artists: [{ name: "Old Artist" }] }), true);
+  assert.equal(exclusionIndex.has({ id: "disliked-once", name: "Disliked Song", artists: [{ name: "One Dislike Artist" }] }), true);
+  assert.equal(exclusionIndex.has({ id: "different-song", name: "Different Song", artists: [{ name: "One Dislike Artist" }] }), false);
+
+  const repeatedDislikeIndex = createMusicExclusionIndex({
+    recommendationState: {
+      feedback: {
+        first: { vote: "dislike", name: "First Rejection", primaryArtist: "Avoid This Artist" },
+        second: { vote: "dislike", name: "Second Rejection", primaryArtist: "Avoid This Artist" }
+      }
+    }
+  });
+  assert.equal(repeatedDislikeIndex.has({ id: "third", name: "Third Song", artists: [{ name: "Avoid This Artist" }] }), true);
+});
+
+test("music selector prioritizes distinct artists and only relaxes to two tracks when needed", () => {
+  const track = (id, name, artist) => ({ id, name, artists: [{ name: artist }] });
+  const candidates = [
+    track("a-1", "First Song", "Artist A"),
+    track("a-2", "Second Song", "Artist A"),
+    track("b-1", "Third Song", "Artist B"),
+    track("c-1", "Fourth Song", "Artist C"),
+    track("d-1", "Fifth Song", "Artist D")
+  ];
+  const picks = [];
+  const artistCounts = new Map();
+  const rules = { picks, artistCounts, mode: "new", limit: 5, maxTracksPerArtist: 1 };
+
+  addEligibleRecommendationTracks({ candidates, ...rules });
+  assert.deepEqual(picks.map(item => item.id), ["a-1", "b-1", "c-1", "d-1"]);
+
+  addEligibleRecommendationTracks({ candidates, ...rules, maxTracksPerArtist: 2 });
+  assert.deepEqual(picks.map(item => item.id), ["a-1", "b-1", "c-1", "d-1", "a-2"]);
+
+  addEligibleRecommendationTracks({
+    candidates: [track("b-duplicate-id", "Third Song", "Artist B")],
+    ...rules,
+    maxTracksPerArtist: 3
+  });
+  assert.equal(picks.length, 5);
 });
