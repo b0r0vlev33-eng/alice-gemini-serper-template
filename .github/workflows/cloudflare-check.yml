@@ -208,7 +208,7 @@ jobs:
             ((.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") or .checks.ozon.httpStatus == 400) and
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
             ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
-            (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonSearchResults >= 1 and .checks.bingFallback.kinopoiskSearchResults >= 1 and .checks.bingFallback.provider == "bing_rss") and
+            (.checks.bingFallback.status == "ok" and .checks.bingFallback.ozonRawResultCount >= 1 and .checks.bingFallback.kinopoiskRawResultCount >= 1 and .checks.bingFallback.provider == "bing_rss") and
             ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped")'
 
       - name: Allow Spotify rate-limit window to clear
