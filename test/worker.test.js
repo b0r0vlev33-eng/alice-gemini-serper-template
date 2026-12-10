@@ -365,3 +365,18 @@ test("Kinopoisk profile diagnostic is isolated, protected, and read-only", async
   assert.equal(result.status, "invalid_user_id");
   assert.equal(db.rows.size, 0);
 });
+
+
+test("direct marketplace catalog diagnostic is protected and isolated", async () => {
+  const db = fakeD1();
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/marketplace/direct-search-test", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ marketplace: "ozon", query: "Sony WH-1000XM5" })
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: db });
+  assert.equal(unauthorized.status, 401);
+  const hidden = await worker.fetch(new Request("https://worker.test/api/marketplace/direct-search-test", {
+    method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" },
+    body: JSON.stringify({ marketplace: "ozon", query: "Sony WH-1000XM5" })
+  }), { MIGRATION_TEST_MODE: "false", CRON_SECRET: "right", DB: db });
+  assert.equal(hidden.status, 404);
+  assert.equal(db.rows.size, 0);
+});
