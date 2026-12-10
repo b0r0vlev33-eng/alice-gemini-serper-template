@@ -112,14 +112,23 @@ function normalizeWildberriesPayload(payload, query) {
     if (!Number.isSafeInteger(id) || id <= 0 || !title) return null;
     const titleTokens = new Set(tokens(title));
     if ([...requiredModelTokens].some(token => !titleTokens.has(token))) return null;
-    const rawPrice = Number(product?.salePriceU ?? product?.priceU ?? 0);
-    const price = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice / 100) : null;
+    const sizeWithPrice = (Array.isArray(product?.sizes) ? product.sizes : [])
+      .find(size => Number(size?.price?.product ?? size?.price?.sale ?? size?.price?.total ?? 0) > 0);
+    const sizePrice = sizeWithPrice?.price?.product ?? sizeWithPrice?.price?.sale ?? sizeWithPrice?.price?.total ?? null;
+    const sizeBasicPrice = sizeWithPrice?.price?.basic ?? sizeWithPrice?.price?.original ?? null;
+    const rawPrice = [product?.salePriceU, sizePrice, product?.priceU]
+      .map(Number).find(value => Number.isFinite(value) && value > 0) || 0;
+    const rawOriginalPrice = [product?.priceU, sizeBasicPrice]
+      .map(Number).find(value => Number.isFinite(value) && value > rawPrice) || 0;
+    const price = rawPrice > 0 ? Math.round(rawPrice / 100) : null;
+    const originalPrice = rawOriginalPrice > rawPrice ? Math.round(rawOriginalPrice / 100) : null;
     const rating = Number(product?.reviewRating ?? product?.rating ?? 0);
     const feedbacks = Number(product?.feedbacks ?? product?.feedbackCount ?? 0);
     return {
       title: title.slice(0, 180),
       link: "https://www.wildberries.ru/catalog/" + id + "/detail.aspx",
       price,
+      originalPrice,
       rating: Number.isFinite(rating) && rating > 0 ? rating : null,
       reviewCount: Number.isFinite(feedbacks) && feedbacks >= 0 ? feedbacks : null,
       marketplace: "wildberries"
