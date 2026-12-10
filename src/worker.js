@@ -21,6 +21,29 @@ import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
 
+const isolatedMusicProfileSeed = () => {
+  const artists = [
+    "AMATORY", "Black Veil Brides", "Bring Me The Horizon", "The Plot In You",
+    "Gradience", "Trivium", "Carnifex", "Architects", "Gojira", "Meshuggah",
+    "Lamb of God", "Jinjer"
+  ].map(name => ({ name }));
+  return {
+    artists,
+    libraryArtists: artists.map(item => item.name),
+    tracks: [],
+    recent: [
+      { name: "юность", artists: [{ name: "AMATORY" }] },
+      { name: "Moving On", artists: [{ name: "Asking Alexandria" }] },
+      { name: "АМНЕЗИЯ", artists: [{ name: "AMATORY" }, { name: "YAMZY" }] }
+    ],
+    saved: [],
+    genres: ["progressive metal", "groove metal", "metalcore", "djent", "deathcore", "post-hardcore", "alternative metal"],
+    primaryGenres: ["progressive metal", "groove metal", "metalcore", "djent", "deathcore", "post-hardcore", "alternative metal"],
+    snapshotUpdatedAt: new Date().toISOString(),
+    snapshotSources: ["isolated-test-known-music-preferences"]
+  };
+};
+
 /**
  * Cloudflare Worker entry point.
  *
@@ -337,6 +360,27 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/music/profile-seed-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
+      const profile = String(url.searchParams.get("profile") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 100);
+      if (!profile) return Response.json({ ok: false, error: "Profile ID is required" }, { status: 400 });
+      await putJson(env.DB, "music-profile/chat-" + profile + ".json", isolatedMusicProfileSeed());
+      return Response.json({
+        ok: true,
+        testOnly: true,
+        profileSeed: "known music preferences",
+        artists: 12,
+        knownListenedTracksExcluded: 3,
+        spotifySnapshot: "not copied",
+        productionDataAccessed: false
+      });
+    }
+
     if (url.pathname === "/api/music/feedback-test") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
@@ -354,6 +398,7 @@ export default {
       };
       const recommend = async () => {
         const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
+        await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", isolatedMusicProfileSeed());
         const profileEnv = {
           ...env,
           USER_PROFILE_ID: profile.id,
