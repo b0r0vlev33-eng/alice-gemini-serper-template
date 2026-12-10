@@ -228,7 +228,7 @@ function renderAliceNews(category, items) {
   };
   if (!Array.isArray(items) || !items.length) return "В этом разделе сейчас не удалось найти свежие публикации. Попробуй позже.";
   const lines = items.slice(0, 5).map((item, index) => {
-    const detail = stripVoiceMarkup(item.snippet || "").slice(0, 130);
+    const detail = stripVoiceMarkup(item.snippet || item.description || "").slice(0, 130);
     return (index + 1) + ". " + stripVoiceMarkup(item.title) + (detail ? ". " + detail : "") + ".";
   });
   return (labels[category] || "Новости") + ". " + lines.join(" ");
