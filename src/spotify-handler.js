@@ -755,7 +755,9 @@ export function buildVoiceTrackSummary(title, tracks, note = "", limit = 4) {
   const lines = selected.map((track, index) => {
     const artist = (track?.artists || []).map(item => String(item?.name || "").trim()).filter(Boolean).join(", ");
     const year = String(track?.album?.release_date || "").slice(0, 4);
-    return (index + 1) + ". " + (artist ? artist + " — " : "") + String(track?.name || "Без названия") + (year ? ", " + year : "");
+    const genres = (track?.genreInfo?.genres || []).map(item => String(item?.name || "").trim()).filter(Boolean).slice(0, 2);
+    return (index + 1) + ". " + (artist ? artist + " — " : "") + String(track?.name || "Без названия") +
+      (genres.length ? ", жанр: " + genres.join(", ") : "") + (year ? ", " + year : "");
   });
   const parts = [title, note, ...lines].map(value => String(value || "").trim().replace(/[.!?]+$/g, "")).filter(Boolean);
   return parts.length ? parts.join(". ") + "." : "Не удалось подготовить музыкальную подборку.";
@@ -814,7 +816,20 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
   if (!tracks.length) return "Не удалось найти подходящие треки в Spotify.";
   const enriched = accessToken && !options.skipMetadataEnrichment
     ? await enrichTrackMetadata(accessToken, tracks, env)
-    : tracks.map(track => ({ ...track, genreInfo: track.genreInfo || { genres: [], sources: [], sourceCount: 0 } }));
+    : tracks.map(track => {
+        const artistName = String((track.artists || [])[0]?.name || "");
+        const curated = getCuratedArtistGenreSources(artistName);
+        const genres = [...new Map(curated.flatMap(item => item.genres || [])
+          .map(name => [normalizeGenre(name), { name, count: 1, sources: ["Altwall"] }])).values()];
+        return {
+          ...track,
+          genreInfo: track.genreInfo || {
+            genres,
+            sources: curated.length ? [...new Set(curated.map(item => item.source))] : [],
+            sourceCount: curated.length
+          }
+        };
+      });
   let state = null;
   if (chatId) {
     const loaded = stateOverride || await loadMusicRecommendationState(chatId, db);
