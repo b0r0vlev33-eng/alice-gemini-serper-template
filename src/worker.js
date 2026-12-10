@@ -458,7 +458,9 @@ export default {
             excludedAfterRemovingHistoryExclusion: !dislikedTrackRepeated
           },
           nextRecommendations: after.tracks.map(track => ({ title: track.title, artist: track.primaryArtist })),
-          nextRecommendationCount: after.tracks.length
+          nextRecommendationCount: after.tracks.length,
+          nextStatus: after.summary.status,
+          likedArtistReturned: after.tracks.some(track => String(track.primaryArtist || "").toLocaleLowerCase("ru") === String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru"))
         }, { status: ok ? 200 : 502 });
       } catch (error) {
         console.error("Isolated music feedback test failed:", error?.name || "Error");
