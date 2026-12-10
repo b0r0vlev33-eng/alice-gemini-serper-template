@@ -262,7 +262,7 @@ async function rememberTelegramAudio(chatId, audio, db) {
   await putJson(db, pathname, { items, updatedAt: new Date().toISOString() });
   return items.length;
 }
-async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId, platform = "telegram") {
+export async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId, platform = "telegram") {
   const sharedProfile = await findUserProfile(db, platform, userId).catch(() => null);
   const stateKey = sharedProfile?.id || String(chatId);
   const pathname = "music-recommendations/chat-" + String(stateKey) + ".json";
