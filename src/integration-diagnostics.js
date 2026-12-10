@@ -313,9 +313,41 @@ async function checkSpotify(env) {
         error: String(profile.data?.error?.message || profile.data?.error || "unknown").slice(0, 160)
       };
     }
-    return { status: "ok", oauthReady, apiVerified: true };
-  } catch {
-    return { status: "unreachable", oauthReady };
+    const searchParams = new URLSearchParams({ q: "metalcore", type: "track", limit: "1" });
+    const catalog = await requestJson("https://api.spotify.com/v1/search?" + searchParams, {
+      headers: { Authorization: "Bearer " + token.data.access_token }
+    });
+    if (!catalog.ok) {
+      return {
+        status: catalog.status === 429 ? "rate_limited" : "catalog_unavailable",
+        oauthReady,
+        stage: "catalog_search",
+        httpStatus: catalog.status,
+        ...(catalog.retryAfter ? { retryAfter: catalog.retryAfter } : {}),
+        error: String(catalog.data?.error?.message || catalog.data?.error || "unknown").slice(0, 160)
+      };
+    }
+    const firstTrack = Array.isArray(catalog.data?.tracks?.items) ? catalog.data.tracks.items[0] : null;
+    if (!firstTrack?.name) {
+      return { status: "catalog_empty", oauthReady, apiVerified: true, catalogVerified: false };
+    }
+    return {
+      status: "ok",
+      oauthReady,
+      apiVerified: true,
+      catalogVerified: true,
+      sampleTrack: {
+        title: String(firstTrack.name).slice(0, 120),
+        artist: String(firstTrack.artists?.[0]?.name || "").slice(0, 100)
+      }
+    };
+  } catch (error) {
+    return {
+      status: "unreachable",
+      oauthReady,
+      errorType: String(error?.name || "Error").slice(0, 40),
+      error: String(error?.message || "unknown").replace(/(?:Bearer|Basic)\s+[^\s]+/gi, "[redacted]").slice(0, 120)
+    };
   }
 }
 
