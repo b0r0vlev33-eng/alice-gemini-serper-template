@@ -327,6 +327,7 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     const entries = url.includes("161.ru/rss")
       ? [
           ["В Ростове ночью убрали снег с центральных улиц", "Коммунальные службы Ростова работали всю ночь."],
+          ["Городские службы завершили работы", "В Ростове-на-Дону завершили ремонт дороги после аварии."],
           ["В Кремле рассказали о федеральных мерах поддержки", "Правительство объявило о новых выплатах."]
         ]
       : [
@@ -348,6 +349,7 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     assert.match(sentMessage, /Новости Ростова-на-Дону/);
     assert.match(sentMessage, /<b>Ростов и Ростовская область<\/b>/);
     assert.match(sentMessage, /<b>В Ростове ночью убрали снег с центральных улиц<\/b>/);
+    assert.match(sentMessage, /<b>Городские службы завершили работы<\/b>/);
     assert.match(sentMessage, /<b>Важные новости России<\/b>/);
     assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\./);
     assert.match(sentMessage, /Источник:/);
