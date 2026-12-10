@@ -1,6 +1,5 @@
 import { deleteObject, getJson, putJson } from "./d1-store.js";
 import { handleSpotifyCommand } from "./spotify-handler.js";
-import { TELEGRAM_REPLY_KEYBOARD } from "./telegram-keyboard.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
 import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons, renderSavedCoupons, saveCouponMessage } from "./marketplace-compare.js";
 import { sendPendingOzonNotifications } from "./ozon-email.js";
@@ -217,7 +216,7 @@ async function sendTelegramDetailed(botToken, chatId, message) {
     try {
       const response = await fetch("https://api.telegram.org/bot" + botToken + "/sendMessage", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: TELEGRAM_REPLY_KEYBOARD, ...payload }),
+        body: JSON.stringify({ chat_id: chatId, parse_mode: "HTML", disable_web_page_preview: true, ...payload }),
         signal: controller.signal
       });
       const data = await response.json().catch(() => ({}));
@@ -1188,9 +1187,19 @@ async function handler(req, res, env = {}) {
     try {
       if (menuSectionMatch) {
         const menu = renderCommandMenu(menuSectionMatch[1]);
-        await editNewsMessage(botToken, callbackChatId, callback.message.message_id, menu.text, menu.reply_markup);
-        await answerTelegramCallback(botToken, callback.id, "Раздел открыт");
-        return res.status(200).json({ ok: true, menu: menuSectionMatch[1] });
+        await answerTelegramCallback(botToken, callback.id, "Открываю раздел…");
+        try {
+          await editNewsMessage(botToken, callbackChatId, callback.message.message_id, menu.text, menu.reply_markup);
+          return res.status(200).json({ ok: true, menu: menuSectionMatch[1], delivery: "edited" });
+        } catch (editError) {
+          console.warn("Telegram menu edit failed; sending a new menu message:", editError?.name || "Error");
+          const sent = await sendTelegram(botToken, callbackChatId, {
+            text: menu.text,
+            reply_markup: menu.reply_markup
+          });
+          if (!sent) throw new Error("Telegram menu fallback send failed");
+          return res.status(200).json({ ok: true, menu: menuSectionMatch[1], delivery: "new_message" });
+        }
       }
       if (menuActionMatch) {
         const action = COMMAND_MENU_ACTIONS[menuActionMatch[1]];
@@ -1239,9 +1248,10 @@ async function handler(req, res, env = {}) {
       await answerTelegramCallback(botToken, callback.id, result.message);
       return res.status(200).json({ ok: result.ok });
     } catch (error) {
-      console.error("Recommendation feedback save failed:", error?.name || "Error");
-      await answerTelegramCallback(botToken, callback.id, "Не удалось раскрыть информацию. Попробуй ещё раз.");
-      return res.status(200).json({ ok: true });
+      console.error("Telegram callback action failed:", error?.name || "Error", String(error?.message || "").slice(0, 160));
+      await answerTelegramCallback(botToken, callback.id, "Не удалось выполнить действие. Попробуй ещё раз.");
+      await sendTelegram(botToken, callbackChatId, "Не удалось выполнить это действие. Попробуй ещё раз через несколько секунд.");
+      return res.status(200).json({ ok: true, handled: false });
     }
   }
 

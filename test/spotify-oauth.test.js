@@ -72,7 +72,11 @@ test("Spotify OAuth callback exchanges a valid signed state and clears the cooki
       { headers: { cookie } }
     ), env);
     assert.equal(response.status, 200);
-    assert.match(await response.text(), /test-refresh-token/);
+    const successPage = await response.text();
+    assert.match(successPage, /test-refresh-token/);
+    assert.match(successPage, /Cloudflare/);
+    assert.match(successPage, /SPOTIFY_REFRESH_TOKEN/);
+    assert.doesNotMatch(successPage, /GitHub → Settings/);
     assert.equal(exchange.url, "https://accounts.spotify.com/api/token");
     assert.equal(exchange.options.method, "POST");
     assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
