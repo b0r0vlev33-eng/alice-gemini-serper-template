@@ -69,19 +69,22 @@ function candidateScore(item, kind) {
   return rating * (0.65 + confidence * 0.35) + fit + Math.min(4, investigationFit) - (supernatural ? 8 : 0) + (kind === "movie" ? 0.2 : 0);
 }
 
-async function discover(kind, apiKey) {
-  const params = new URLSearchParams({
+export function buildWeeklyCinemaDiscoverParams(kind, apiKey) {
+  return new URLSearchParams({
     api_key: apiKey,
     language: "ru-RU",
     sort_by: "vote_average.desc",
-    "vote_average.gte": "6.5",
-    "vote_average.lte": "7.5",
+    "vote_average.gte": "5.0",
     "vote_count.gte": "150",
-    "include_adult": "false",
-    "with_genres": kind === "movie" ? "80|53|9648|27" : "80|9648|18|27",
-    "without_genres": kind === "movie" ? "14,878" : "10765",
+    include_adult: "false",
+    with_genres: kind === "movie" ? "80|53|9648|27" : "80|9648|18|27",
+    without_genres: kind === "movie" ? "14,878" : "10765",
     page: "1"
   });
+}
+
+async function discover(kind, apiKey) {
+  const params = buildWeeklyCinemaDiscoverParams(kind, apiKey);
   const data = await fetchJson(TMDB_API + "/discover/" + kind + "?" + params);
   return (Array.isArray(data.results) ? data.results : []).map(item => ({
     ...item,
