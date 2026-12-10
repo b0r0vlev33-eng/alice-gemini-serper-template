@@ -431,7 +431,7 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
     Math.min(GEMINI_TIMEOUT_MS, budgetMs)
   );
 
-  const canFallback = fallbackModel !== model && timeoutMs >= 900;
+  const canFallback = env.GEMINI_DISABLE_FALLBACK !== "true" && fallbackModel !== model && timeoutMs >= 900;
   const fallbackReserveMs = canFallback
     ? Math.min(1400, Math.max(700, Math.floor(timeoutMs * 0.35)))
     : 0;
@@ -823,21 +823,45 @@ async function handler(req, res, env = {}) {
 
 export async function diagnoseGemini(env = {}) {
   const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
-  try {
-    // Diagnostics must measure the configured primary model itself, not silently pass via fallback.
-    const diagnosticEnv = { ...env, GEMINI_FALLBACK_MODEL: model };
-    const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, diagnosticEnv);
-    return { status: "ok", model, answer: answer.slice(0, 60) };
-  } catch (error) {
-    const code = String(error?.message || "UNKNOWN_ERROR").slice(0, 80);
+  const configuredFallback = String(env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite").trim();
+  const fallbackModel = configuredFallback === model
+    ? (model === "gemini-3.1-flash-lite" ? DEFAULT_MODEL : "gemini-3.1-flash-lite")
+    : configuredFallback;
+  const inspectModel = async modelName => {
+    try {
+      // Pin both model settings to the same value so this probe tests exactly one model.
+      const diagnosticEnv = { ...env, GEMINI_MODEL: modelName, GEMINI_FALLBACK_MODEL: modelName, GEMINI_DISABLE_FALLBACK: "true" };
+      const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, diagnosticEnv);
+      return { status: "ok", answer: answer.slice(0, 60) };
+    } catch (error) {
+      const code = String(error?.message || "UNKNOWN_ERROR").slice(0, 80);
+      return {
+        status: code === "MISSING_GEMINI_KEY" ? "not_configured" :
+          code === "GEMINI_QUOTA" ? "rate_limited" :
+          code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\\d\\d$/.test(code) || /abort/i.test(code) ? "temporary_error" : "error",
+        errorCode: code
+      };
+    }
+  };
+
+  const primary = await inspectModel(model);
+  // Only spend a second request if the configured primary model is unavailable.
+  const fallback = primary.status === "ok" ? { status: "not_tested" } : await inspectModel(fallbackModel);
+  if (primary.status === "ok" || primary.errorCode === "MISSING_GEMINI_KEY") {
     return {
-      status: code === "MISSING_GEMINI_KEY" ? "not_configured" :
-        code === "GEMINI_QUOTA" ? "rate_limited" :
-        code === "GEMINI_TEMPORARY_ERROR" || /^GEMINI_HTTP_5\d\d$/.test(code) || /abort/i.test(code) ? "temporary_error" : "error",
+      status: primary.status,
       model,
-      errorCode: code
+      ...(primary.answer ? { answer: primary.answer } : { errorCode: primary.errorCode })
     };
   }
+  return {
+    status: primary.status,
+    model,
+    errorCode: primary.errorCode,
+    fallbackModel,
+    fallbackStatus: fallback.status,
+    ...(fallback.answer ? { fallbackAnswer: fallback.answer } : fallback.errorCode ? { fallbackErrorCode: fallback.errorCode } : {})
+  };
 }
 
 export { aliceResponse, buildDigestSearchContext, digestKey, extractProfileLinkCode, filterDigestItems, fitAliceText, isDigestIntent, isMusicControlIntent, isNewsIntent, isSearchIntent, isSongOfDayIntent, profileIntent, renderAliceSongOfDay, safeHistory, updateDigestSeen };
