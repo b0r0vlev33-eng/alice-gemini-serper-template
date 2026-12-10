@@ -9,6 +9,7 @@ import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js
 import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
+import { addUserPreference, createProfileLinkCode, getUserProfile, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
 
 const TIME_ZONE = "Europe/Moscow";
 const RSS_TIMEOUT_MS = 8500;
@@ -22,7 +23,8 @@ const COMMAND_MENU_SECTIONS = {
     rows: [
       [{ text: "📰 Новости", callback_data: "mm:news" }, { text: "🎸 Музыка", callback_data: "mm:music" }],
       [{ text: "🎬 Кино", callback_data: "mm:cinema" }, { text: "🛒 Покупки", callback_data: "mm:shop" }],
-      [{ text: "📅 Полный дайджест", callback_data: "mm:run:digest" }]
+      [{ text: "📅 Полный дайджест", callback_data: "mm:run:digest" }],
+      [{ text: "👤 Мой профиль", callback_data: "mm:run:profile" }, { text: "🔗 Связать Алису", callback_data: "mm:run:link_alice" }]
     ]
   },
   news: {
@@ -90,7 +92,9 @@ const COMMAND_MENU_ACTIONS = {
   products: { command: "ozon", text: "/products" },
   compare: { command: "compare", text: "/compare" },
   coupons: { command: "coupons", text: "/coupons" },
-  digest: { command: "all", text: "/digest" }
+  digest: { command: "all", text: "/digest" },
+  profile: { command: "profile", text: "/profile" },
+  link_alice: { command: "link_alice", text: "/link_alice" }
 };
 
 function renderCommandMenu(sectionKey = "home") {
@@ -258,7 +262,7 @@ async function rememberTelegramAudio(chatId, audio, db) {
   await putJson(db, pathname, { items, updatedAt: new Date().toISOString() });
   return items.length;
 }
-async function recordMusicFeedback(chatId, trackId, vote, db) {
+async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
   const pathname = "music-recommendations/chat-" + String(chatId) + ".json";
   let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
   try {
@@ -277,6 +281,18 @@ async function recordMusicFeedback(chatId, trackId, vote, db) {
     updatedAt: new Date().toISOString()
   };
   await putJson(db, pathname, state);
+  try {
+    await recordProfileEvent(db, "telegram", userId, "music_feedback", {
+      vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
+    });
+    const artist = String(meta.primaryArtist || "").trim();
+    if (artist) await addUserPreference(db, "telegram", userId, {
+      category: "music", sentiment: vote === "like" ? "like" : "avoid",
+      text: "Исполнитель: " + artist, source: "telegram_feedback"
+    });
+  } catch (error) {
+    console.warn("Shared music profile update failed:", error?.name || "Error");
+  }
   return { ok: true, message: vote === "like" ? "Учту: такие рекомендации тебе нравятся 👍" : "Понял. Буду реже предлагать похожее 👎" };
 }
 async function loadToday(category, limit = 80) {
@@ -336,7 +352,7 @@ function isCinemaFeedbackExcluded(item, excludedKeys) {
   return recommendationTitleKeys(item).some(key => excludedKeys.has(key));
 }
 
-async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
+async function recordCinemaFeedback(chatId, recommendationId, vote, db, userId = chatId) {
   const pathname = "recommendations/chat-" + String(chatId) + ".json";
   const state = await loadRecommendationState(chatId, db);
   const meta = state.recommendationMeta?.[recommendationId];
@@ -348,6 +364,18 @@ async function recordCinemaFeedback(chatId, recommendationId, vote, db) {
   state.recentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...keys])];
   state.updatedAt = new Date().toISOString();
   await putJson(db, pathname, state);
+  try {
+    await recordProfileEvent(db, "telegram", userId, "cinema_feedback", {
+      vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
+    });
+    if (vote === "disliked") await addUserPreference(db, "telegram", userId, {
+      category: "cinema", sentiment: "avoid",
+      text: "Не предлагать: " + meta.title + (meta.year ? " (" + meta.year + ")" : ""),
+      source: "telegram_feedback"
+    });
+  } catch (error) {
+    console.warn("Shared cinema profile update failed:", error?.name || "Error");
+  }
   return {
     ok: true,
     message: vote === "watched" ? "Отметил просмотренным — больше не предложу этот фильм или сериал." : "Понял — исключу этот вариант из будущих рекомендаций."
@@ -873,6 +901,37 @@ function renderRockAgenda(items) {
 }
 
 async function handleCommand(command, chatId, originalText = "", env = {}) {
+  const profileUserId = String(env.PROFILE_USER_ID || chatId);
+  if (command === "profile") {
+    const profile = await getUserProfile(env.DB, "telegram", profileUserId);
+    return "<b>Мой общий профиль интересов</b>\n" + escapeHtml(summarizeUserProfile(profile)) +
+      "\n\nДобавить предпочтение: <code>/remember люблю мрачные детективы без мистики</code>." +
+      "\nСвязать с Алисой: <code>/link_alice</code>.";
+  }
+  if (command === "link_alice") {
+    const link = await createProfileLinkCode(env.DB, "telegram", profileUserId);
+    return "<b>Связь Telegram и Алисы</b>\nКод: <code>" + escapeHtml(link.code) +
+      "</code>\n\nСкажи навыку Алисы: «Привяжи мой Telegram, код " + escapeHtml(link.code) +
+      "». Код действует 10 минут и используется один раз.";
+  }
+  if (command === "remember") {
+    const preference = parsePreferenceUtterance(originalText);
+    if (!preference) return "Напиши, что именно запомнить. Например: /remember люблю мрачные детективы без мистики.";
+    const saved = await addUserPreference(env.DB, "telegram", profileUserId, preference);
+    return "Запомнил. Добавил в раздел «" + escapeHtml(preference.category) + "».\n" +
+      escapeHtml(summarizeUserProfile(saved.profile));
+  }
+  if (command === "forget") {
+    const raw = String(originalText || "").toLowerCase();
+    const category = /музык|music/.test(raw) ? "music" :
+      /кино|фильм|сериал|cinema/.test(raw) ? "cinema" :
+      /новост|news/.test(raw) ? "news" :
+      /покуп|товар|shopping/.test(raw) ? "shopping" : "";
+    const result = await removeUserPreferences(env.DB, "telegram", profileUserId, category);
+    return result.removed
+      ? "Удалил " + result.removed + (category ? " предпочтений из выбранного раздела." : " сохранённых предпочтений.")
+      : "В этом разделе пока нет сохранённых предпочтений.";
+  }
   if (command === "compare") {
     const query = extractCompareQuery(originalText);
     if (!query) {
@@ -1023,7 +1082,7 @@ async function handler(req, res, env = {}) {
           return res.status(200).json({ ok: false, menuAction: "unknown" });
         }
         await answerTelegramCallback(botToken, callback.id, "Выполняю…");
-        const reply = await handleCommand(action.command, callbackChatId, action.text, env);
+        const reply = await handleCommand(action.command, callbackChatId, action.text, { ...env, PROFILE_USER_ID: callback.from?.id || callbackChatId });
         let sent = false;
         if (Array.isArray(reply?.messages)) {
           sent = reply.messages.length > 0;
@@ -1056,9 +1115,10 @@ async function handler(req, res, env = {}) {
         if (!sent) await sendTelegram(botToken, callbackChatId, "Не удалось отправить следующую подборку. Нажми «Ещё фильмы» ещё раз.");
         return res.status(200).json({ ok: sent, moreCinema: true });
       }
+      const callbackUserId = callback.from?.id || callbackChatId;
       const result = cinemaMatch
-        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB)
-        : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB);
+        ? await recordCinemaFeedback(callbackChatId, cinemaMatch[2], cinemaMatch[1] === "w" ? "watched" : "disliked", env.DB, callbackUserId)
+        : await recordMusicFeedback(callbackChatId, musicMatch[2], musicMatch[1] === "l" ? "like" : "dislike", env.DB, callbackUserId);
       await answerTelegramCallback(botToken, callback.id, result.message);
       return res.status(200).json({ ok: result.ok });
     } catch (error) {
@@ -1070,6 +1130,7 @@ async function handler(req, res, env = {}) {
 
   const message = update.message;
   const chatId = message?.chat?.id;
+  const telegramUserId = message?.from?.id || chatId;
   const chatType = message?.chat?.type;
   if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
   if (env.DB) {
@@ -1156,7 +1217,14 @@ async function handler(req, res, env = {}) {
       console.warn("Ozon search context unavailable:", error?.name || "Error");
     }
   }
-  if (!command && isMarketplaceCompareIntent(normalized)) command = "compare";
+  if (!command && /^\/profile(?:\s|$)/i.test(normalized)) command = "profile";
+  else if (!command && /^(?:что ты обо мне знаешь|покажи мой профиль|мой общий профиль)(?:[.!?\s]|$)/iu.test(normalized)) command = "profile";
+  else if (!command && /^\/link_alice(?:\s|$)/i.test(normalized)) command = "link_alice";
+  else if (!command && /^\/remember(?:\s|$)/i.test(normalized)) command = "remember";
+  else if (!command && /^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нравится|я люблю|мне не нравится|я не люблю|не предлагай мне)\s+.+$/iu.test(normalized)) command = "remember";
+  else if (!command && /^\/forget(?:\s|$)/i.test(normalized)) command = "forget";
+  else if (!command && /^(?:удали|забудь) мои предпочтения(?:\s+.*)?$/iu.test(normalized)) command = "forget";
+  else if (!command && isMarketplaceCompareIntent(normalized)) command = "compare";
   else if (!command && /^\/(?:coupon|coupons)(?:\s|$)/i.test(normalized)) command = "coupons";
   else if (!command && /^(?:мои купоны|мои промокоды)(?:[.!?\s]|$)/i.test(normalized)) command = "coupons";
   else if (!command && (/^\/(?:ozon|products|shop)(?:\s|$)/i.test(normalized) || /^(?:найти на ozon|найти на озоне|найди на озоне|подбери на озоне|поиск ozon|озон\s*:|ozon\s*:)/i.test(normalized) || isOzonShoppingIntent(normalized))) command = "ozon";
@@ -1195,7 +1263,7 @@ async function handler(req, res, env = {}) {
     return res.status(200).json({ ok: true, unsupported: true });
   }
   try {
-    const reply = await handleCommand(command, chatId, text, env);
+    const reply = await handleCommand(command, chatId, text, { ...env, PROFILE_USER_ID: telegramUserId });
     let sent = false;
     if (Array.isArray(reply?.messages)) {
       sent = reply.messages.length > 0;
