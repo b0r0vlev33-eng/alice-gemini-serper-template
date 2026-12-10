@@ -350,6 +350,23 @@ jobs:
           if ! echo "$response" | jq -e '.ozonCardFound == true or .yandexCardFound == true' >/dev/null; then
             echo "::warning::Serper is configured, but this particular live query returned no parsed product cards; the comparison remains non-blocking."
           fi
+      - name: Probe direct Ozon and Yandex Market catalogues (read-only)
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"query":"Roborock Q8 Max"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/marketplace-direct-diagnostic)"
+          echo "$response" | jq '{readOnly, query, usableMarketplaceCount, results}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and (.results | length == 2)'
+          if ! echo "$response" | jq -e '.usableMarketplaceCount >= 1' >/dev/null; then
+            echo "::warning::Direct Ozon/Yandex Market pages did not expose parseable product cards to the isolated Worker; keep search links as fallback."
+          fi
+
       - name: Smoke-test Alice webhook without spending Gemini quota
         run: |
           response="$(curl --fail --silent --show-error --max-time 12 \
