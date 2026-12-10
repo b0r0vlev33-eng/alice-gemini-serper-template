@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreCinemaCandidate, explainCinemaCandidate } from "../src/recommendation-scoring.js";
+import { scoreCinemaCandidate, explainCinemaCandidate, isCinemaCandidateEligible } from "../src/recommendation-scoring.js";
 
 test("cinema scoring reads TMDB rating fields and favors the preferred 6.5–7.5 band", () => {
   const preferred = scoreCinemaCandidate({
@@ -170,4 +170,13 @@ test("cinema scoring boosts learned detective preferences and demotes avoided su
   };
   assert.ok(scoreCinemaCandidate(groundedDetective, preferences) > scoreCinemaCandidate(genericCrime, preferences));
   assert.ok(scoreCinemaCandidate(groundedDetective, preferences) > scoreCinemaCandidate(supernatural, preferences));
+});
+
+
+test("cinema eligibility accepts ratings from 5.0 and excludes lower ratings, fantasy and supernatural plots", () => {
+  assert.equal(isCinemaCandidateEligible({ type: "film", kpRating: 5.0, genreIds: [80, 53], overview: "A police detective investigates a disappearance." }), true);
+  assert.equal(isCinemaCandidateEligible({ type: "film", tmdbRating: 4.9, genreIds: [80, 53], overview: "A police detective investigates a disappearance." }), false);
+  assert.equal(isCinemaCandidateEligible({ type: "film", kpRating: 4.5, tmdbRating: 5.2, genreIds: [80, 53], overview: "A police detective investigates a disappearance." }), true);
+  assert.equal(isCinemaCandidateEligible({ type: "film", tmdbRating: 7.0, genreIds: [14, 53], overview: "A grounded detective investigation." }), false);
+  assert.equal(isCinemaCandidateEligible({ type: "film", tmdbRating: 7.0, genreIds: [80, 53], overview: "A detective investigates a murder caused by a ghost." }), false);
 });
