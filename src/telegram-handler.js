@@ -297,7 +297,7 @@ export function isWatchedDynamic(item, watchedKeys) {
   ].some(key => watchedKeys.has(key));
 }
 
-const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime", "psychological", "underseen"];
+const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime", "psychological", "underseen", "dystopian"];
 
 function tmdbLaneParams(kind, lane) {
   const isFilm = kind === "film";
@@ -325,6 +325,10 @@ function tmdbLaneParams(kind, lane) {
     underseen: {
       sort: "popularity.desc",
       genres: isFilm ? "80|53|9648|18|27" : "80|53|9648|18"
+    },
+    dystopian: {
+      sort: "vote_average.desc",
+      genres: isFilm ? "53,878" : "80,10765"
     }
   };
   return params[lane] || params.core;
@@ -351,7 +355,7 @@ async function getTmdbPage(kind, page, env, db, lane = "core") {
   });
   const isFilm = kind === "film";
   params.set("with_genres", tmdbLaneParams(kind, lane).genres);
-  params.set("without_genres", isFilm ? "14,16,10751,878" : "10765,16,10762,10751");
+  params.set("without_genres", isFilm ? "14,16,10751" : "14,16,10762,10751");
   if (!isFilm) params.set("first_air_date.gte", "1990-01-01");
 
   const controller = new AbortController();
