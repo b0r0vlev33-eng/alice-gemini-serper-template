@@ -1131,13 +1131,14 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
     if (/^\/similar$/i.test(value)) return "Укажи исполнителя или трек. Например: /similar Gojira";
     if (/^\/genre$/i.test(value)) return "Укажи жанр. Например: /genre progressive metal";
 
-    const similarPrefixes = ["похожее на", "похоже на", "музыка похожая на", "найди похожее на", "в стиле"];
-    const similarPrefix = similarPrefixes.find(prefix => lowerValue.startsWith(prefix));
-    const similarMatch = similarPrefix ? value.slice(similarPrefix.length).trim() : (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
+    const similarMatch = value.match(/(?:похож(?:ее|ую|ие|ая) на|похоже на|в стиле)\\s+(.+)$/iu)?.[1]?.trim() ||
+      (lowerValue.startsWith("/similar ") ? value.slice(9).trim() : "");
     if (similarMatch) return await similarMusic(accessToken, similarMatch, chatId, env.DB, env);
-    const genrePrefixes = ["подборка по жанру", "музыка для настроения", "настроение", "жанр"];
-    const genrePrefix = genrePrefixes.find(prefix => lowerValue.startsWith(prefix));
-    const genreMatch = genrePrefix ? value.slice(genrePrefix.length).trim() : (lowerValue.startsWith("/genre ") ? value.slice(7).trim() : "");
+    const moodOrGenreMatch = value.match(/^(?:музыка|подборка)\\s+в\\s+жанре\\s+(.+)$/iu)?.[1]?.trim();
+    const genrePrefix = ["подборка по жанру", "музыка для настроения", "настроение", "жанр"]
+      .find(prefix => lowerValue.startsWith(prefix));
+    const genreMatch = moodOrGenreMatch || (genrePrefix ? value.slice(genrePrefix.length).trim() : "") ||
+      (lowerValue.startsWith("/genre ") ? value.slice(7).trim() : "");
     if (genreMatch) return await genreMusic(accessToken, genreMatch, chatId, env.DB, env);
 
     if (/^что играет сейчас/i.test(value)) {
@@ -1222,7 +1223,7 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       if (!playlistSearch[1]?.trim()) return "Скажи название плейлиста, который нужно найти.";
       rawRequest = "плейлист " + playlistSearch[1].trim();
     }
-    if (/похожее на|в стиле/i.test(rawRequest)) {
+    if (/похож(?:ее|ую|ие|ая) на|в стиле/i.test(rawRequest)) {
       const similar = rawRequest.replace(/.*?(?:похожее на|в стиле)\s*/i, "").trim();
       const device = await chooseSpotifyDevice(accessToken, false);
       if (!device) return "Не вижу доступного устройства Spotify. Открой Spotify на телефоне или компьютере, затем повтори команду.";
