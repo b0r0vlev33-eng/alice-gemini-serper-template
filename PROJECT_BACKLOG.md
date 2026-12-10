@@ -90,27 +90,32 @@ Additional music discovery modes:
 - [x] Film and series recommendations now have one-tap «Уже смотрел» and «Не интересно» feedback; both choices are persisted per chat and suppress the localized and original title from future batches.
 - [x] Film repeat history now tracks title + year as well as catalogue IDs, preventing duplicate recommendations when the same title appears in both the static and TMDB catalogues.
 - [x] /help now lists the slash commands and their purpose.
-- [ ] Create a separate test bot and verify the complete dialogue, inline feedback, and no-repeat behaviour across personalized, similar-artist, and genre modes. The legacy GitHub secret `TEST_TELEGRAM_BOT_TOKEN` is the live production bot credential; the isolated test Worker must use only `ISOLATED_TEST_TELEGRAM_BOT_TOKEN` and `ISOLATED_TEST_TELEGRAM_CHAT_ID`.
+- [x] User decision: do not create a second Telegram bot. Automated checks and live provider tests run on the isolated Cloudflare test Worker without Telegram bot credentials; final manual Telegram validation uses only the existing `@MyMetalAssistantBot` after the tested code is deployed.
 - [x] Production Telegram webhook was switched to the Cloudflare Worker after explicit approval; Telegram webhook verification passed. Do not overwrite the live bot during test work.
 
 ## E. Film and series recommendations
-- [x] Added a weekly Friday free-cinema report in the Cloudflare Worker: ranks crime/thriller/mystery titles and checks explicit free/ad-supported streaming availability for Germany and Russia; excludes subscription, rental and purchase offers. Requires `TMDB_API_KEY` for live checks.
 
+- [x] Added a weekly Friday free-cinema report in the Cloudflare Worker: ranks crime/thriller/mystery titles and checks explicit free/ad-supported streaming availability for Germany and Russia; excludes subscription, rental and purchase offers. Requires `TMDB_API_KEY` for live checks.
 - [x] Existing viewing history and static recommendation catalogue are in the repository.
-- [x] Previously watched items are excluded using the imported viewing history.
+- [x] Previously watched items are excluded using the imported viewing history (3,081 entries: 2,763 films and 318 series).
 - [x] Per-chat recommendation state is stored in D1 to reduce repeats.
 - [x] Recommendation history is committed only after Telegram confirms successful delivery.
 - [x] Viewing-history title matching includes release year, so a different remake is not hidden by a watched title with the same name.
-- [x] Optional dynamic TMDB discovery and D1 caching are implemented.
-- [x] Dynamic TMDB discovery supplements the static catalogue; candidate ranking now uses crime/thriller/mystery fit, Bayesian rating confidence, popularity, and penalties for supernatural/fantasy/sci-fi premises.
-- [ ] Expand source coverage beyond TMDB and verify whether a supported KinoPoisk data source is available.
-- [x] The full imported viewing-history dataset (3,081 entries: 2,763 films and 318 series) remains in the project; title + year exclusions and one-tap feedback are covered by tests.
-- [ ] Validate dynamic no-repeat behaviour, genre fit, ratings, and fallback behaviour against live production responses.
-- [ ] Current static recommendation catalogue contains 41 entries (23 films, 18 series); dynamic TMDB discovery remains dependent on `TMDB_API_KEY` and needs live validation.
-- [x] Added offline scoring tests for genre fit, rating confidence, supernatural avoidance, and music discovery relevance; one-tap cinema feedback and repeat suppression are covered by webhook tests.
-- [ ] Confirm the latest test workflow run and validate dynamic results with live TMDB credentials.
-- [ ] Validate that the six-row keyboard and natural-language next-batch shortcuts feel clear in a separate Telegram test bot.
-- [ ] Do not claim a title is unseen unless it is checked against the viewing history.
+- [x] Cross-source duplicates are merged by localized/original title + year; curated Kinopoisk metadata is retained while TMDB details fill gaps.
+- [x] Dynamic TMDB discovery is now split into 11 progressive lanes: core quality, popularity, recent releases, crime, psychological thriller, underseen, serial-killer, missing-person, cold-case, Nordic-noir, and grounded dystopian searches.
+- [x] TMDB keyword IDs for serial-killer, missing-person, cold-case and Nordic-noir lanes are looked up dynamically and cached in isolated D1; a keyword lookup failure safely falls back to genre discovery.
+- [x] Discovery lanes rotate round-robin instead of exhausting hundreds of pages from the first lane; the underseen lane accepts 40+ votes while standard lanes require 100+.
+- [x] Ranking now favors the user's stated dark crime/investigation/psychological-thriller/Nordic preferences, keeps films ahead of series, centers ratings near 7.0, and strongly demotes supernatural/fantasy/animation. Curated titles retain their actual Kinopoisk rating when there is no TMDB vote count.
+- [x] Kinopoisk ratings and card links are enriched through the existing Serper search integration when a reliable matching result is available; TMDB rating/link remains an explicit fallback when Kinopoisk data cannot be verified.
+- [x] Added a protected live recommendation smoke endpoint available only in `MIGRATION_TEST_MODE`; it reads the isolated test D1, sends no Telegram messages, and does not commit recommendation history.
+- [x] Live isolated smoke check returned 5 ranked film candidates from a catalogue containing 14 unique TMDB-backed candidates and 18 static candidates; verified real TMDB results and Kinopoisk enrichment without touching production D1 or the live Telegram bot.
+- [x] Static catalogue currently contains 41 entries (23 films, 18 series); 19 remain after the imported history is applied (8 films, 11 series). Dynamic discovery substantially expands beyond this static fallback.
+- [x] Automated regression coverage includes rating-band ranking, preference scoring, supernatural/fantasy demotion, underseen vote thresholds, keyword-lane lookup, progressive lane rotation, cross-source deduplication, and protected smoke endpoint behavior.
+- [x] Latest automated test run passed **165/165**; latest isolated Cloudflare access check passed, including live TMDB recommendation validation.
+- [x] Source audit: Letterboxd's film metadata is supplied by TMDB, so it is not an independent catalogue source; Trakt's personalized recommendations require OAuth; the Kinopoisk Unofficial API requires a separate token (new accounts are limited to 500 requests/day); OMDb offers a free 1,000-request/day key but requires registration; IMDb's structured metadata product is licensed rather than a free public recommendation API.
+- [ ] Optional next sources: add Trakt after user OAuth approval, OMDb after an API key is configured, or the Kinopoisk Unofficial API after a token is provided. No new credentials are required for the current TMDB + Serper/Kinopoisk fallback.
+- [ ] Validate the deployed `/film`, `/series`, and «Ещё фильмы» commands in the existing `@MyMetalAssistantBot`; confirm that the displayed list, KinoPoisk links, inline feedback, and no-repeat history behave correctly.
+- [ ] Do not claim a title is unseen unless it is checked against the imported viewing history.
 
 ## F. Ozon product search
 
