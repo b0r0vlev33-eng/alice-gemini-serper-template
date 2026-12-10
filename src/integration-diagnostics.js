@@ -43,6 +43,16 @@ async function checkTelegram(env) {
   }
 }
 
+function safeProviderError(data) {
+  const value = data?.message || data?.error?.message || data?.error_description ||
+    data?.error?.code || data?.error || data?.detail || "";
+  const raw = typeof value === "string" ? value : JSON.stringify(value);
+  return String(raw || "")
+    .replace(/(?:api[-_ ]?key|authorization|token)(?:\\s+is|\\s*[:=])\\s*[^\\s,;]+/gi, "$1 [redacted]")
+    .replace(/[A-Za-z0-9_-]{32,}/g, "[redacted]")
+    .slice(0, 160);
+}
+
 async function checkSerper(env) {
   if (!env.SERPER_API_KEY) return { status: "not_configured" };
   try {
@@ -58,7 +68,10 @@ async function checkSerper(env) {
         body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 5 })
       })
     ]);
-    if (!primary.ok) return { status: "rejected", httpStatus: primary.status };
+    if (!primary.ok) {
+      const error = safeProviderError(primary.data);
+      return { status: "rejected", httpStatus: primary.status, ...(error ? { error } : {}) };
+    }
     let products = parseOzonProductResults(
       "робот-пылесос",
       primary.data?.organic,
@@ -96,7 +109,10 @@ async function checkKinopoisk(env) {
       headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ q: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', gl: "ru", hl: "ru", num: 5 })
     });
-    if (!result.ok) return { status: "rejected", httpStatus: result.status };
+    if (!result.ok) {
+      const error = safeProviderError(result.data);
+      return { status: "rejected", httpStatus: result.status, ...(error ? { error } : {}) };
+    }
     const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.data?.organic);
     return {
       status: "ok",
