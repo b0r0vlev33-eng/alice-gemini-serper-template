@@ -111,3 +111,41 @@ test("Cached YouTube curated results are revalidated before being shown", async 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("YouTube film recommendations retain a verified Russian Nordic-noir list when live search has no list result", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map([
+    ["cinema/youtube-reviews/film/123.json", JSON.stringify({ expiresAt: Date.now() + 60_000, reviews: [] })]
+  ]);
+  let searchCalls = 0;
+  globalThis.fetch = async () => {
+    searchCalls += 1;
+    return Response.json({ organic: [] });
+  };
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored === undefined ? null : { key, value: stored, content_type: "application/json" };
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  try {
+    const result = await attachYoutubeCinemaContext([{
+      tmdbId: "123", type: "film", title: "Преследователь", originalTitle: "The Chaser", year: 2008
+    }], "film", { SERPER_API_KEY: "test-key" }, db);
+    assert.equal(result.curated.length, 1);
+    assert.match(result.curated[0].title, /Скандинавский нуар/);
+    assert.equal(result.curated[0].url, "https://www.youtube.com/watch?v=YszSA07HS3c");
+    assert.equal(searchCalls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
