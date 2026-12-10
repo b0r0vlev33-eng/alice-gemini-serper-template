@@ -206,10 +206,33 @@ const FALLBACK_METAL_ARTISTS = [
   "AMATORY", "Architects", "Trivium", "Spiritbox"
 ];
 
+export function scoreDeezerFallbackTrack(track, extraArtists = [], artistIndex = 0, trackIndex = 0, now = Date.now()) {
+  const artist = normalize(track?.artist?.name || track?.artists?.[0]?.name || "");
+  const extra = extraArtists.map(normalize);
+  const extraIndex = extra.indexOf(artist);
+  const fallbackIndex = FALLBACK_METAL_ARTISTS.map(normalize).indexOf(artist);
+  const artistFit = extraIndex >= 0
+    ? Math.max(16, 28 - extraIndex * 0.25)
+    : fallbackIndex >= 0
+      ? Math.max(4, 22 - fallbackIndex * 2.5)
+      : 3;
+  const rank = Math.max(0, Number(track?.rank) || 0);
+  const popularityFit = Math.min(12, Math.log10(rank + 1) * 1.8);
+  const releaseDate = String(track?.album?.release_date || track?.release_date || "");
+  const releaseYear = Number(releaseDate.slice(0, 4));
+  const currentYear = new Date(now).getUTCFullYear();
+  const age = Number.isFinite(releaseYear) && releaseYear >= 1900
+    ? Math.max(0, currentYear - releaseYear)
+    : 12;
+  const freshness = Math.max(0, 12 - age * 1.5);
+  const catalogOrderFit = Math.max(0, 7 - Math.max(0, Number(trackIndex) || 0));
+  return Math.round((artistFit + popularityFit + freshness + catalogOrderFit) * 100) / 100;
+}
+
 async function fetchDeezerArtistTracks(extraArtists = []) {
   const artists = [...new Set([...extraArtists, ...FALLBACK_METAL_ARTISTS]
     .map(name => String(name || "").trim()).filter(Boolean))].slice(0, 8);
-  const results = await Promise.allSettled(artists.map(async artist => {
+  const results = await Promise.allSettled(artists.map(async (artist, artistIndex) => {
     const query = 'artist:"' + artist.replace(/["\\]/g, "") + '"';
     const data = await fetchJson(
       "https://api.deezer.com/search/track?q=" + encodeURIComponent(query) + "&limit=8",
@@ -229,7 +252,7 @@ async function fetchDeezerArtistTracks(extraArtists = []) {
         chartType: "deezer-artist-search",
         chartSourceUrl: String(track?.link || ""),
         url: "https://www.youtube.com/results?search_query=" + encodeURIComponent(search),
-        relevanceScore: 0
+        relevanceScore: scoreDeezerFallbackTrack({ ...track, artist: { name: artistName } }, extraArtists, artistIndex, index)
       };
     }).filter(track => track.title);
   }));
@@ -238,7 +261,8 @@ async function fetchDeezerArtistTracks(extraArtists = []) {
     if (result.status !== "fulfilled") continue;
     for (const track of result.value) {
       const key = trackKey(track);
-      if (key !== "|" && !unique.has(key)) unique.set(key, track);
+      const previous = unique.get(key);
+      if (key !== "|" && (!previous || Number(track.relevanceScore || 0) > Number(previous.relevanceScore || 0))) unique.set(key, track);
     }
   }
   return [...unique.values()];
