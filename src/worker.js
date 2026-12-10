@@ -183,7 +183,7 @@ export default {
       let providedToken = "";
       let configuredToken = "";
       try {
-        providedToken = normalizeTelegramToken(String(request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, ""));
+        providedToken = normalizeTelegramToken(String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
         configuredToken = normalizeTelegramToken(env.TELEGRAM_BOT_TOKEN);
       } catch {}
       if (!providedToken || providedToken !== configuredToken) {
