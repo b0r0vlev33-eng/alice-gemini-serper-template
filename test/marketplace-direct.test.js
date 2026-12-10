@@ -47,7 +47,10 @@ test("Wildberries public catalog parser keeps exact model matches and normalizes
     assert.equal(options.headers.Referer, "https://www.wildberries.ru/");
     return new Response(JSON.stringify({
       products: [
-        { id: 12345, brand: "Sony", name: "WH-1000XM5 Black", sizes: [{ price: { product: 2999000, basic: 3499000 } }], reviewRating: 4.8, feedbacks: 1200 },
+        { id: 12345, brand: "Sony", name: "WH-1000XM5 Black", sizes: [
+          { price: { product: 2999000, basic: 3499000 } },
+          { price: { product: 3099000, basic: 3599000 } }
+        ], reviewRating: 4.8, feedbacks: 1200 },
         { id: 67890, brand: "Sony", name: "WF-1000XM5", salePriceU: 1999000, reviewRating: 4.7, feedbacks: 800 }
       ]
     }), { status: 200, headers: { "content-type": "application/json" } });
@@ -58,6 +61,7 @@ test("Wildberries public catalog parser keeps exact model matches and normalizes
   assert.equal(result.itemCount, 1);
   assert.equal(result.items[0].title, "Sony WH-1000XM5 Black");
   assert.equal(result.items[0].price, 29990);
+  assert.equal(result.items[0].originalPrice, 34990);
   assert.equal(result.items[0].rating, 4.8);
   assert.equal(result.items[0].reviewCount, 1200);
   assert.match(result.items[0].link, /wildberries\.ru\/catalog\/12345/);
