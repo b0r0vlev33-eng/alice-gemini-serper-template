@@ -981,6 +981,7 @@ test("Film recommendation batch has an inline More button and callback sends the
       const start = match.index + match[0].length;
       return payload.text.slice(start, payload.text.indexOf("</b>", start));
     };
+    const firstTitles = firstBatch.map(extractCardTitle).filter(Boolean);
     const second = await post({
       callback_query: {
         id: "more-films-callback",
@@ -1001,4 +1002,3 @@ test("Film recommendation batch has an inline More button and callback sends the
     globalThis.fetch = originalFetch;
   }
 });
-    const firstTitles = firstBatch.map(extractCardTitle).filter(Boolean);
