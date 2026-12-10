@@ -25,7 +25,7 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = [], preferred
 
 export function scoreCinemaCandidate(item) {
   // Accept both normalized names and raw TMDB/Kinopoisk fields.
-  const rawRating = Number(item?.voteAverage ?? item?.tmdbRating ?? item?.kpRating ?? 0);
+  const rawRating = Number(item?.voteAverage ?? item?.kpRating ?? item?.tmdbRating ?? 0);
   const rating = Math.max(0, Math.min(10, rawRating));
   const votes = Math.max(0, Number(item?.voteCount ?? item?.vote_count ?? 0));
   const popularity = Math.max(0, Number(item?.popularity || 0));
