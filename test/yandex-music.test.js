@@ -140,6 +140,7 @@ test("Yandex liked-library sync replaces removed favorites and clears an emptied
     { id: 22, albumId: 222 },
     { id: 23, albumId: 223 }
   ];
+  let simulatePartialResolution = false;
   const tracks = new Map([
     ["22", { id: 22, title: "Old Gojira One", artists: [{ id: 1, name: "Gojira" }] }],
     ["23", { id: 23, title: "Old Gojira Two", artists: [{ id: 1, name: "Gojira" }] }],
@@ -159,7 +160,12 @@ test("Yandex liked-library sync replaces removed favorites and clears an emptied
     if (target.endsWith("/users/777/likes/tracks")) return Response.json({ result: { library: { tracks: likedReferences } } });
     if (target.endsWith("/tracks")) {
       const ids = new URLSearchParams(options.body).getAll("track-ids");
-      return Response.json({ result: ids.map(id => tracks.get(id.split(":")[0])).filter(Boolean) });
+      return Response.json({
+        result: ids
+          .filter(id => !(simulatePartialResolution && id.startsWith("33:")))
+          .map(id => tracks.get(id.split(":")[0]))
+          .filter(Boolean)
+      });
     }
     throw new Error("Unexpected URL " + target);
   };
@@ -171,10 +177,23 @@ test("Yandex liked-library sync replaces removed favorites and clears an emptied
     }), state);
     assert.equal((await complete.json()).likedCount, 2);
 
+    likedReferences = [
+      { id: 22, albumId: 222 },
+      { id: 23, albumId: 223 },
+      { id: 33, albumId: 333 }
+    ];
+    simulatePartialResolution = true;
+    const partial = await syncYandexMusicProfile(state);
+    assert.equal(partial.likesStale, true);
+    assert.equal(partial.likedCount, 2);
+    let stored = JSON.parse(state.DB.rows.get("yandex-music/profile.json"));
+    assert.deepEqual(stored.saved.map(track => track.name), ["Old Gojira One", "Old Gojira Two"]);
+
+    simulatePartialResolution = false;
     likedReferences = [{ id: 33, albumId: 333 }];
     const refreshed = await syncYandexMusicProfile(state);
     assert.equal(refreshed.likedCount, 1);
-    let stored = JSON.parse(state.DB.rows.get("yandex-music/profile.json"));
+    stored = JSON.parse(state.DB.rows.get("yandex-music/profile.json"));
     assert.deepEqual(stored.saved.map(track => track.name), ["New Architects Track"]);
     assert.deepEqual(stored.artists.map(artist => artist.name), ["Architects"]);
 
