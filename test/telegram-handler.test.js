@@ -212,8 +212,9 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
     assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
-    assert.match(sentMessage, /<blockquote expandable>Краткое описание новости\.\nИсточник: /);
-    assert.match(sentMessage, /<a href="https:\/\/news\.example\/story">Читать источник<\/a><\/blockquote>/);
+    assert.match(sentMessage, /Краткое описание новости\.\nИсточник: /);
+    assert.match(sentMessage, /<a href="https:\/\/news\.example\/story">Читать источник<\/a>/);
+    assert.doesNotMatch(sentMessage, /<blockquote|Подробнее|expandable/);
     assert.match(sentMessage, /Краткое описание новости\./);
     assert.match(sentMessage, /Читать источник/);
     assert.match(sentMessage, /news\.example\/story/);
@@ -263,6 +264,7 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     assert.match(sentMessage, /<b>Важные новости России<\/b>/);
     assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\./);
     assert.match(sentMessage, /Источник:/);
+    assert.doesNotMatch(sentMessage, /<blockquote|Подробнее|expandable/);
     assert.match(sentMessage, /Читать источник/);
     assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);
