@@ -26,16 +26,18 @@ test("Kinopoisk profile parser distinguishes captcha, login, not-found and empty
 });
 
 test("Kinopoisk public profile inspector validates user ID and parses fetched public page without persisting it", async () => {
-  let requestedUrl = "";
+  const requestedUrls = [];
   const result = await inspectKinopoiskPublicProfile("6549773", async (url, options) => {
-    requestedUrl = String(url);
+    requestedUrls.push(String(url));
     assert.equal(options.redirect, "follow");
     assert.match(options.headers["User-Agent"], /Mozilla/);
+    if (requestedUrls.length === 1) return new Response("<title>Public profile</title>", { status: 200 });
     return new Response('<title>Оценки</title><div class="profileFilmsList"><a href="/film/12345/">Семь</a></div>', {
       status: 200, headers: { "content-type": "text/html; charset=utf-8" }
     });
   });
-  assert.match(requestedUrl, /\/user\/6549773\/votes\/list\/ord\/date\/page\/1/);
+  assert.match(requestedUrls[0], /\/user\/6549773\/$/);
+  assert.match(requestedUrls[1], /\/user\/6549773\/votes\/list\/ord\/date\/page\/1/);
   assert.equal(result.ok, true);
   assert.equal(result.itemCount, 1);
   assert.equal(result.contentType, "text/html; charset=utf-8");
@@ -43,4 +45,25 @@ test("Kinopoisk public profile inspector validates user ID and parses fetched pu
     throw new Error("Fetch must not run for invalid IDs");
   });
   assert.equal(invalid.status, "invalid_user_id");
+});
+
+
+test("Kinopoisk inspector checks the exact public profile URL before the votes list", async () => {
+  const requested = [];
+  const result = await inspectKinopoiskPublicProfile("6549773", async url => {
+    requested.push(String(url));
+    if (requested.length === 1) {
+      return new Response("<title>Public profile</title><div>Profile page</div>", { status: 200 });
+    }
+    return new Response('<title>Votes</title><div class="profileFilmsList"><a href="/film/999/">Example film</a></div>', {
+      status: 200, headers: { "content-type": "text/html" }
+    });
+  });
+  assert.match(requested[0], /\/user\/6549773\/$/);
+  assert.match(requested[1], /\/user\/6549773\/votes\/list\/ord\/date\/page\/1\/$/);
+  assert.equal(result.ok, true);
+  assert.equal(result.itemCount, 1);
+  assert.equal(result.profilePageStatus, "no_public_list");
+  assert.equal(result.votesPageStatus, "ok");
+  assert.equal(result.pagesChecked, 2);
 });
