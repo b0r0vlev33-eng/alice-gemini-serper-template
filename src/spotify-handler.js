@@ -1,6 +1,7 @@
 import { getJson, putJson } from "./d1-store.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
+import { syncMusicLibraryPreferences } from "./user-profile.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -796,6 +797,15 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const liveProfile = await getMusicProfile(accessToken, env, { lightweight: true });
   const p = mergeMusicProfiles(liveProfile, cachedProfile);
   p.yandexMusic = await maybeSyncYandexMusicProfile(env);
+  const libraryLearning = env.USER_PROFILE_ID
+    ? await syncMusicLibraryPreferences(db, env.USER_PROFILE_ID, {
+        spotify: p.saved || [],
+        yandex: p.yandexMusic?.saved || []
+      }).catch(error => {
+        console.warn("Music library preference sync failed:", error?.name || "Error");
+        return null;
+      })
+    : null;
   if (hasUsableMusicProfile(liveProfile)) {
     await putJson(db, profileKey, {
       ...p,
@@ -805,7 +815,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const yandexArtists = p.yandexMusic?.artists || [];
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
-  const learned = normalizeSharedMusicPreferences(env.USER_PROFILE_PREFERENCES || []);
+  const learned = normalizeSharedMusicPreferences(libraryLearning?.preferences || env.USER_PROFILE_PREFERENCES || []);
   const sharedLikedArtists = learned.likedArtists;
   const sharedAvoidArtists = new Set(learned.avoidedArtists.map(term => term.toLocaleLowerCase("ru")));
   const sharedLikedGenres = learned.likedGenres;
