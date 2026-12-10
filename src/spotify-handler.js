@@ -816,18 +816,29 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   let genreBatches = [];
   let batches = [];
   try {
-    genreBatches = await searchInWaves(primarySearchTerms, async item =>
-      (await searchSpotifyTracks(accessToken, item.query, 50).catch(error => { if (error?.status === 429) throw error; return []; }))
-        .map(track => ({ ...track, _discoveryGenre: item.genre }))
-    );
-    batches = mode === "russian" || mode === "familiar"
-      ? await searchInWaves(candidates.slice(0, 8), async name => {
-          try {
-            const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-            return found.filter(track => (track.artists || []).some(a => String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-          } catch (error) { if (error?.status === 429) throw error; return []; }
-        })
-      : [];
+    genreBatches = await searchInWaves(primarySearchTerms, async item => {
+      try {
+        return (await searchSpotifyTracks(accessToken, item.query, 50))
+          .map(track => ({ ...track, _discoveryGenre: item.genre }));
+      } catch (error) {
+        if (error?.status === 429) spotifyRateLimited = true;
+        return [];
+      }
+    });
+    // Search adjacent artists directly as well as genres. Previously this
+    // branch ran only for Russian/familiar modes, leaving the default mode
+    // dependent almost entirely on broad genre queries.
+    const artistSearchLimit = mode === "russian" ? 16 : mode === "familiar" ? 12 : 16;
+    batches = await searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
+      try {
+        const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+        return found.filter(track => (track.artists || []).some(a =>
+          String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+      } catch (error) {
+        if (error?.status === 429) spotifyRateLimited = true;
+        return [];
+      }
+    }, 2);
   } catch (error) {
     if (error?.status !== 429) throw error;
     spotifyRateLimited = true;
@@ -858,9 +869,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const usedArtistNames = new Set();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
-  const rankedTracks = (spotifyRateLimited
-    ? deezerFallback
-    : uniqueTracks([...genreBatches.flat(), ...batches.flat()]))
+  // Keep successful Spotify results even if a later request was rate-limited;
+  // supplement them with Deezer rather than discarding the partial catalog.
+  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat(), ...deezerFallback])
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
   for (const track of rankedTracks) {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
