@@ -200,3 +200,42 @@ test("song of the day falls back to public music charts when Serper has no credi
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("song of the day falls back to Deezer artist search and YouTube when charts are empty", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes("google.serper.dev")) {
+      return Response.json({ message: "Not enough credits" }, { status: 400 });
+    }
+    if (target.includes("api.music.yandex.net/landing3/chart")) {
+      return Response.json({ tracks: [] });
+    }
+    if (target.includes("charts.youtube.com")) {
+      return Response.json({ contents: { sectionListRenderer: { contents: [] } } });
+    }
+    if (target.includes("api.deezer.com/chart/")) return Response.json({ data: [] });
+    if (target.includes("api.deezer.com/search/track")) {
+      return Response.json({
+        data: [{
+          title: "Stranded",
+          artist: { name: "Gojira" },
+          link: "https://www.deezer.com/track/123"
+        }]
+      });
+    }
+    throw new Error("Unexpected URL: " + target);
+  };
+  try {
+    const result = await getSongOfDayCandidates("test-serper-key");
+    assert.equal(result.fallbackUsed, true);
+    assert.equal(result.serperCandidateCount, 0);
+    assert.equal(result.fallbackSource, "Deezer artist search → YouTube");
+    const song = chooseSongOfDay(result.candidates);
+    assert.equal(song.title, "Stranded");
+    assert.match(song.url, /youtube\.com\/results\?search_query=/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
