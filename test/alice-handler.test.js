@@ -404,6 +404,21 @@ test("Alice asks for a track number when spoken music feedback is ambiguous", as
     return response.json();
   };
   await ask("Привяжи Telegram, код " + telegramLink.code);
+  const profileId = db.identities.get("telegram:457").profile_id;
+  const key = "music-recommendations/chat-" + profileId + ".json";
+  db.objects.set(key, {
+    key,
+    value: JSON.stringify({
+      recentTrackIds: ["track-1", "track-2"],
+      recentTrackKeys: [],
+      feedback: {},
+      trackMeta: {
+        "track-1": { name: "Track One", artists: "Gojira", primaryArtist: "Gojira" },
+        "track-2": { name: "Track Two", artists: "Meshuggah", primaryArtist: "Meshuggah" }
+      }
+    }),
+    content_type: "application/json"
+  });
   const state = {
     last_recommendation_type: "music",
     last_music_recommendations: [
