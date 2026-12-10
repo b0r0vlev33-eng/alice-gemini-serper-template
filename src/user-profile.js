@@ -170,6 +170,69 @@ export async function recordProfileEvent(db, platform, platformUserId, eventType
   return { profileId: current.id };
 }
 
+
+function normalizedMusicArtistPreference(value) {
+  return normalizePreferenceText(value)
+    .replace(/^(?:исполнитель|artist):\\s*/iu, "")
+    .toLocaleLowerCase("ru");
+}
+
+export async function syncMusicLibraryPreferences(db, profileId, libraries = {}) {
+  assertDb(db);
+  const id = String(profileId || "").trim();
+  if (!id) return { updated: 0, preferences: null };
+  const snapshots = [
+    libraries.spotify,
+    libraries.yandex
+  ].filter(items => Array.isArray(items) && items.length > 0);
+  if (!snapshots.length) return { updated: 0, preferences: null };
+
+  const row = await loadProfileRow(db, id);
+  if (!row) return { updated: 0, preferences: null };
+  const current = parseProfile(row.profile_json);
+  const counts = new Map();
+
+  for (const tracks of snapshots) {
+    for (const entry of tracks.slice(0, 2000)) {
+      const track = entry?.track && typeof entry.track === "object" ? entry.track : entry;
+      const artists = Array.isArray(track?.artists) ? track.artists : [];
+      const names = new Set(artists.map(artist =>
+        typeof artist === "string" ? artist : artist?.name
+      ).map(name => normalizePreferenceText(name)).filter(Boolean));
+      for (const name of names) {
+        const key = name.toLocaleLowerCase("ru");
+        const item = counts.get(key) || { name, count: 0 };
+        item.count++;
+        counts.set(key, item);
+      }
+    }
+  }
+
+  const protectedPreferences = current.preferences.filter(item => item?.source !== "music_library");
+  const protectedArtists = new Set(protectedPreferences
+    .filter(item => item?.category === "music")
+    .map(item => normalizedMusicArtistPreference(item.text))
+    .filter(Boolean));
+  const inferred = [...counts.entries()]
+    .filter(([key, item]) => item.count >= 2 && !protectedArtists.has(key))
+    .sort((a, b) => b[1].count - a[1].count || a[1].name.localeCompare(b[1].name, "ru"))
+    .slice(0, 12)
+    .map(([key, item]) => ({
+      id: "library-" + key,
+      category: "music",
+      sentiment: "like",
+      text: "Исполнитель: " + item.name,
+      source: "music_library",
+      evidenceCount: item.count,
+      updatedAt: new Date().toISOString()
+    }));
+
+  const preferences = [...protectedPreferences, ...inferred].slice(-MAX_PREFERENCES);
+  const unchanged = JSON.stringify(preferences) === JSON.stringify(current.preferences);
+  if (!unchanged) await saveUserProfile(db, id, { preferences });
+  return { updated: inferred.length, preferences: unchanged ? current.preferences : preferences };
+}
+
 export async function findUserProfile(db, platform, platformUserId) {
   assertDb(db);
   const who = identity(platform, platformUserId);
