@@ -346,7 +346,7 @@ async function checkSpotify(env) {
       status: "unreachable",
       oauthReady,
       errorType: String(error?.name || "Error").slice(0, 40),
-      error: String(error?.message || "unknown").replace(/(?:Bearer|Basic)\\s+[^\\s]+/gi, "[redacted]").slice(0, 120)
+      error: String(error?.message || "unknown").replace(/(?:Bearer|Basic)\s+[^\s]+/gi, "[redacted]").slice(0, 120)
     };
   }
 }
