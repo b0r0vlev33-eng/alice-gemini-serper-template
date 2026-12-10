@@ -646,12 +646,13 @@ test("Telegram /help gives a short, grouped guide and removes the bulky reply ke
       body: JSON.stringify({ message: { chat: { id: 123, type: "private" }, text: "/help" } })
     }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
     assert.equal(response.status, 200);
-    assert.match(sentPayload.text, /Кино/);
-    assert.match(sentPayload.text, /Музыка/);
-    assert.match(sentPayload.text, /Spotify/);
-    assert.match(sentPayload.text, /Покупки/);
-    assert.match(sentPayload.text, /одной кнопке «Команды»/);
-    assert.deepEqual(sentPayload.reply_markup, { remove_keyboard: true });
+    assert.match(sentPayload.text, /Главное меню/);
+    const buttons = sentPayload.reply_markup.inline_keyboard.flat().map(button => button.text);
+    assert.ok(buttons.includes("🎬 Кино"));
+    assert.ok(buttons.includes("🎸 Музыка"));
+    assert.ok(buttons.includes("🛒 Покупки"));
+    assert.ok(buttons.includes("📰 Новости"));
+    assert.equal(sentPayload.reply_markup.keyboard, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }
