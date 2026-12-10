@@ -445,14 +445,19 @@ jobs:
             local validator="$4"
             local response
             local status
-            local started=$SECONDS
             local identity="${5:-voice-$suffix-$GITHUB_RUN_ID}"
+            local started_ms
+            started_ms="$(date +%s%3N)"
             response="$(ask_alice "$command" "$suffix" "$identity")"
             status=$?
-            local elapsed=$((SECONDS - started))
-            echo "Alice scenario: $name (${elapsed}s)"
-            if [[ "$elapsed" -gt 4 ]]; then
-              echo "::warning::Alice $name took ${elapsed}s; target response budget is about 4.2s."
+            local elapsed_ms=$(( $(date +%s%3N) - started_ms ))
+            echo "Alice scenario: $name (${elapsed_ms}ms)"
+            if [[ "$elapsed_ms" -gt 4200 ]]; then
+              echo "::warning::Alice $name took ${elapsed_ms}ms; target response budget is 4200ms."
+              if [[ "$name" == "music" ]]; then
+                echo "::error::Alice music exceeded the 4200ms response target."
+                failures+=("$name: response exceeded 4200ms")
+              fi
             fi
             if [[ "$status" -ne 0 ]]; then
               echo "::error::Alice $name request failed (curl exit $status)."
