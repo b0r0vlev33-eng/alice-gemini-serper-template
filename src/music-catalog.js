@@ -56,10 +56,19 @@ const ROSTOV_ARCHIVE_NAMES = [
   "Фруктовый Кефир", "Хаджигирей", "Чебоза", "Черепахи", "Элен", "Ярополк"
 ];
 const ROSTOV_CURRENT_ARTISTS = [
-  { name: "Зелёный Горошек", genres: ["Folk Rock"], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current" },
-  { name: "Ядрица", genres: ["Folk Rock"], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current" },
-  ...["Поляриs", "Йошкин КотЪ", "Джон Нэш", "Нет Неба", "Ink.Visitor", "8БИТ"].map(name => ({
+  { name: "Зелёный Горошек", genres: ["Russian Rock"], sources: ["Rock-on-Don community report", "BirHof concert archive"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html", "https://beerhof.ru/poster/"], status: "reported-current" },
+  { name: "Ядрица", genres: ["Folk Rock"], sources: ["Rock-on-Don community report", "Rostovchanka", "DON24"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html", "https://rostovchanka-media.ru/dosug-i-kultura/konczertyi/", "https://don24.ru/rubric/afisha/chto-poslushat-v-rostove-kolumbiyskiy-death-metal-elektronnyy-hip-hop-i-old-skul.html"], status: "reported-current" },
+  { name: "Deviltears", genres: ["Melodic Metal"], sources: ["Rostovchanка"], urls: ["https://rostovchanka-media.ru/dosug-i-kultura/konczertyi/deviltears"], status: "last-reported-2019" },
+  { name: "Ink.Visitor", genres: ["Alternative Rock"], sources: ["Rostovchanка"], urls: ["https://rostovchanka-media.ru/dosug-i-kultura/konczertyi/"], status: "reported-in-regional-press" },
+  { name: "Оранжевый Свет", genres: ["Russian Rock"], sources: ["Rostovchanка"], urls: ["https://rostovchanka-media.ru/dosug-i-kultura/konczertyi/"], status: "reported-in-regional-press" },
+  { name: "Морок", genres: ["Dark Folk Rock"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
+  { name: "Альгиз", genres: ["Folk"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
+  { name: "Чёрная Жемчужина", genres: ["Rock"], sources: ["DON24"], urls: ["https://don24.ru/rubric/afisha/chto-poslushat-v-rostove-kolumbiyskiy-death-metal-elektronnyy-hip-hop-i-old-skul.html"], status: "historical-report" },
+  ...["Поляриs", "Йошкин КотЪ", "Джон Нэш", "Нет Неба", "8БИТ"].map(name => ({
     name, genres: [], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current"
+  })),
+  ...["Sacra", "Electric Chinas", "Fire'n'Roll"].map(name => ({
+    name, genres: [], sources: ["BerievRockFest 2015"], urls: ["https://mytaganrog.com/yanews/080915/v-taganroge-vo-vtoroy-raz-proydyot-rok-festival-berievrockfest"], status: "historical-report"
   }))
 ];
 
