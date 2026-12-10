@@ -185,9 +185,9 @@ function renderAliceCinemaRecommendations(result, kind) {
 export function aliceNewsCategory(text) {
   const value = String(text || "").trim().toLocaleLowerCase("ru");
   if (!value) return "";
-  if (/музык[аеиу]\s+сегодня|тренд[ыа]?\s+(?:в\s+)?музык|что\s+в\s+тренде\s+музык|музыкальн[а-яё]*\s+тренд/iu.test(value)) return "music_trends";
+  if (/музык[аеиу]\s+сегодня|тренд[ыа]?\s+(?:в\s+)?музык|что\s+в\s+тренде\s+музык|что\s+нового\s+в\s+музык|музыкальн[а-яё]*\s+тренд/iu.test(value)) return "music_trends";
   if (/новост[а-яё]*\s+(?:в\s+)?музык|музыкальн[а-яё]*\s+новост|новост[а-яё]*\s+(?:метал|тяж[её]л[а-яё]*\s+музык)/iu.test(value)) return "music";
-  if (/новост[а-яё]*\s+кин|кин[оа]\s+сегодня|премьер[а-яё]*\s+(?:кино|фильм)|трейлер[а-яё]*\s+кин/iu.test(value)) return "cinema";
+  if (/новост[а-яё]*\s+кин|что\s+нового\s+в\s+кин|кин[оа]\s+сегодня|премьер[а-яё]*\s+(?:кино|фильм)|трейлер[а-яё]*\s+кин/iu.test(value)) return "cinema";
   if (/рок[- ]?афиш|рок[- ]?концерт|концерт[а-яё]*\s+ростов|афиш[а-яё]*\s+ростов/iu.test(value)) return "rock";
   if (/новост[а-яё]*\s+ростов|ростов\s+(?:и\s+област[а-яё]*\s+)?сегодня/iu.test(value)) return "rostov";
   if (/новост[а-яё]*\s+мир|международн[а-яё]*\s+новост|что\s+происходит\s+в\s+мире/iu.test(value)) return "world";
