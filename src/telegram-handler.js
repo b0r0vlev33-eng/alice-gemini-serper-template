@@ -479,7 +479,7 @@ export async function getTmdbPageCandidates(kind, page, env, db, lane = "core") 
   return { items, totalPages: pageData.totalPages };
 }
 
-async function getRecommendations(kind = "all", chatId, db, env = {}) {
+export async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const state = await loadRecommendationState(chatId, db);
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
   const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
@@ -601,7 +601,7 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
       tmdbLaneIndexSeries: laneIndexSeries,
       updatedAt: new Date().toISOString()
     }, db).catch(error => console.warn("TMDB catalogue cursor could not be saved:", error?.name || "Error"));
-    return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length };
+    return { items: [], unseenCount: uniqueCatalogue.length, remainingCount: remaining.length, dynamicCount: uniqueCatalogue.filter(item => item.tmdbId).length, staticCount: uniqueCatalogue.filter(item => !item.tmdbId).length };
   }
   // Do not consume recommendations until Telegram confirms delivery.
   // Keep the full history: truncating it would eventually allow old repeats.
@@ -630,6 +630,8 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     tmdbLaneIndexFilm: laneIndexFilm,
     tmdbLaneIndexSeries: laneIndexSeries,
     unseenCount: uniqueCatalogue.length,
+    dynamicCount: uniqueCatalogue.filter(item => item.tmdbId).length,
+    staticCount: uniqueCatalogue.filter(item => !item.tmdbId).length,
     remainingCount: uniqueCatalogue.filter(item => !nextRecentSet.has(recommendationKey(item)) && !recommendationTitleKeys(item).some(key => nextRecentTitleKeys.includes(key))).length
   };
 }
