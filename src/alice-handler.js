@@ -22,7 +22,7 @@ export function getAliceIdentityId(body = {}) {
 
 function extractProfileLinkCode(text) {
   const value = String(text || "").trim();
-  const match = value.match(/(?:привяжи|свяжи|подключи)(?:\s+мой)?\s+(?:telegram|телеграм)(?:\s+аккаунт)?[\s,:;]*(?:код[\s,:;]*)?([A-HJ-NP-Z2-9]{4}[-\s]?[A-HJ-NP-Z2-9]{4})/iu)
+  const match = value.match(/(?:привяжи|свяжи|подключи)(?:\s+мой)?\s+(?:telegram|телеграм)(?:\s+аккаунт)?[\s,:;.!?]*(?:код[\s,:;.!?]*)?([A-HJ-NP-Z2-9]{4}[-\s]?[A-HJ-NP-Z2-9]{4})/iu)
     || value.match(/^\/link_alice\s+([A-HJ-NP-Z2-9]{4}[-\s]?[A-HJ-NP-Z2-9]{4})$/iu);
   return match ? match[1] : "";
 }
