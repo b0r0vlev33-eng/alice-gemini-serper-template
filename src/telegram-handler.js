@@ -153,7 +153,7 @@ function isRostovRegionNews(item) {
   // a place mentioned only in the snippet needs a local event/current-affairs cue.
   if (ROSTOV_REGION_PATTERN.test(title)) return true;
   const hasLocalPlace = ROSTOV_REGION_PATTERN.test(snippet);
-  const hasLocalEventContext = /(?:открыл|закрыл|постро|ремонт|убрал|перекрыл|отключ|авари|дтп|пожар|взрыв|затоп|подтоп|снег|дожд|погода|транспорт|дорог|школ|больниц|коммунал|водоканал|трамва|автобус|троллейбус|строитель|благоустрой|набережн|площад|район|концерт|фестивал|выстав|матч|фк\s+ростов|ростов\s+арен)/iu.test(snippet);
+  const hasLocalEventContext = /(?:открыл|закрыл|постро|ремонт|убрал|перекрыл|отключ|авари|дтп|пожар|взрыв|затоп|подтоп|снег|дожд|погода|транспорт|дорог|коммунал|водоканал|трамва|автобус|троллейбус|благоустрой|набережн|концерт|фестивал|выстав|матч|фк\s+ростов|ростов\s+арен)/iu.test(snippet);
   return hasLocalPlace && hasLocalEventContext;
 }
 function rostovNewsScore(item) {
