@@ -15,6 +15,92 @@ const RSS_TIMEOUT_MS = 8500;
 const TELEGRAM_TIMEOUT_MS = 8000;
 const MAX_ITEMS = 10;
 
+const COMMAND_MENU_SECTIONS = {
+  home: {
+    title: "Главное меню",
+    intro: "Выбери основной раздел. Внутри — конкретные команды и функции.",
+    rows: [
+      [{ text: "📰 Новости", callback_data: "mm:news" }, { text: "🎸 Музыка", callback_data: "mm:music" }],
+      [{ text: "🎬 Кино", callback_data: "mm:cinema" }, { text: "🛒 Покупки", callback_data: "mm:shop" }],
+      [{ text: "📅 Полный дайджест", callback_data: "mm:run:digest" }]
+    ]
+  },
+  news: {
+    title: "📰 Новости",
+    intro: "Выбери, что посмотреть в новостной ленте.",
+    rows: [
+      [{ text: "Главные новости", callback_data: "mm:run:news" }, { text: "Топ-10 дня", callback_data: "mm:run:top" }],
+      [{ text: "Ростов и область", callback_data: "mm:run:rostov" }, { text: "Рок-афиша Ростова", callback_data: "mm:run:rock" }],
+      [{ text: "Новости тяжёлой музыки", callback_data: "mm:run:music_today" }, { text: "Новости кино", callback_data: "mm:run:cinema_today" }],
+      [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
+    ]
+  },
+  music: {
+    title: "🎸 Музыка",
+    intro: "Новости, персональные рекомендации и управление музыкальным профилем.",
+    rows: [
+      [{ text: "Музыкальные новости", callback_data: "mm:run:music_today" }, { text: "Рекомендации", callback_data: "mm:run:music_recommend" }],
+      [{ text: "Мой музыкальный профиль", callback_data: "mm:run:music_profile" }],
+      [{ text: "Русская тяжёлая сцена", callback_data: "mm:run:music_ru" }, { text: "Зарубежная сцена", callback_data: "mm:run:music_foreign" }],
+      [{ text: "Похожая музыка", callback_data: "mm:run:similar" }, { text: "Знакомые исполнители", callback_data: "mm:run:familiar" }],
+      [{ text: "Расширить жанры", callback_data: "mm:run:expand" }, { text: "Синхр. Яндекс Музыки", callback_data: "mm:run:yandex_sync" }],
+      [{ text: "Подключить Spotify", callback_data: "mm:run:spotify_connect" }],
+      [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
+    ]
+  },
+  cinema: {
+    title: "🎬 Кино",
+    intro: "Подборки учитывают просмотренное и твои предпочтения. Можно отдельно выбрать фильмы или сериалы.",
+    rows: [
+      [{ text: "Подобрать фильмы", callback_data: "mm:run:film" }, { text: "Подобрать сериалы", callback_data: "mm:run:series" }],
+      [{ text: "Фильмы и сериалы", callback_data: "mm:run:recommend" }, { text: "Новости кино", callback_data: "mm:run:cinema_today" }],
+      [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
+    ]
+  },
+  shop: {
+    title: "🛒 Покупки",
+    intro: "Поиск товаров, сравнение предложений и сохранённые промокоды.",
+    rows: [
+      [{ text: "Найти товар на Ozon", callback_data: "mm:run:products" }],
+      [{ text: "Сравнить Ozon и Маркет", callback_data: "mm:run:compare" }, { text: "Мои купоны", callback_data: "mm:run:coupons" }],
+      [{ text: "↩️ Все разделы", callback_data: "mm:home" }]
+    ]
+  }
+};
+
+const COMMAND_MENU_ACTIONS = {
+  news: { command: "news", text: "/news" },
+  top: { command: "top", text: "/top10" },
+  rostov: { command: "rostov", text: "/rostov" },
+  rock: { command: "rock", text: "/rock_rostov" },
+  music_today: { command: "music", text: "/music_today" },
+  cinema_today: { command: "cinema", text: "/cinema_today" },
+  music_recommend: { command: "spotify", text: "/music_recommend" },
+  music_profile: { command: "spotify", text: "/music_profile" },
+  music_ru: { command: "spotify", text: "/music_ru" },
+  music_foreign: { command: "spotify", text: "/music_foreign" },
+  similar: { command: "spotify", text: "/similar" },
+  familiar: { command: "spotify", text: "/familiar" },
+  expand: { command: "spotify", text: "/expand" },
+  yandex_sync: { command: "spotify", text: "/yandex_sync" },
+  spotify_connect: { command: "spotify-connect", text: "/spotify_connect" },
+  film: { command: "film", text: "/film" },
+  series: { command: "series", text: "/series" },
+  recommend: { command: "recommend", text: "/recommend" },
+  products: { command: "ozon", text: "/products" },
+  compare: { command: "compare", text: "/compare" },
+  coupons: { command: "coupons", text: "/coupons" },
+  digest: { command: "all", text: "/digest" }
+};
+
+function renderCommandMenu(sectionKey = "home") {
+  const section = COMMAND_MENU_SECTIONS[sectionKey] || COMMAND_MENU_SECTIONS.home;
+  return {
+    text: "<b>" + section.title + "</b>\\n" + section.intro,
+    reply_markup: { inline_keyboard: section.rows }
+  };
+}
+
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -917,11 +1003,44 @@ async function handler(req, res, env = {}) {
     const musicMatch = callbackData.match(/^mf:(l|d):([A-Za-z0-9_-]+)$/);
     const cinemaMatch = callbackData.match(/^cf:(w|d):([A-Za-z0-9:_-]{1,48})$/);
     const moreCinemaMatch = callbackData.match(/^cf:m:(f|s)$/);
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch)) {
+    const menuSectionMatch = callbackData.match(/^mm:(home|news|music|cinema|shop)$/);
+    const menuActionMatch = callbackData.match(/^mm:run:([a-z_]+)$/);
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
     try {
+      if (menuSectionMatch) {
+        const menu = renderCommandMenu(menuSectionMatch[1]);
+        await editNewsMessage(botToken, callbackChatId, callback.message.message_id, menu.text, menu.reply_markup);
+        await answerTelegramCallback(botToken, callback.id, "Раздел открыт");
+        return res.status(200).json({ ok: true, menu: menuSectionMatch[1] });
+      }
+      if (menuActionMatch) {
+        const action = COMMAND_MENU_ACTIONS[menuActionMatch[1]];
+        if (!action) {
+          await answerTelegramCallback(botToken, callback.id, "Эта команда пока недоступна.");
+          return res.status(200).json({ ok: false, menuAction: "unknown" });
+        }
+        await answerTelegramCallback(botToken, callback.id, "Выполняю…");
+        const reply = await handleCommand(action.command, callbackChatId, action.text, env);
+        let sent = false;
+        if (Array.isArray(reply?.messages)) {
+          sent = reply.messages.length > 0;
+          for (const payload of reply.messages) {
+            if (!await sendTelegram(botToken, callbackChatId, payload)) { sent = false; break; }
+          }
+        } else {
+          const telegramPayload = typeof reply === "string" ? reply : {
+            text: reply.text,
+            ...(reply.reply_markup ? { reply_markup: reply.reply_markup } : {})
+          };
+          sent = await sendTelegram(botToken, callbackChatId, telegramPayload);
+        }
+        if (sent && typeof reply?.afterSend === "function") await reply.afterSend();
+        if (!sent) await sendTelegram(botToken, callbackChatId, "Не удалось выполнить команду. Попробуй ещё раз через меню.");
+        return res.status(200).json({ ok: sent, menuAction: menuActionMatch[1] });
+      }
       if (moreCinemaMatch) {
         await answerTelegramCallback(botToken, callback.id, "Ищу следующую подборку…");
         const next = await renderRecommendations(moreCinemaMatch[1] === "f" ? "film" : "series", callbackChatId, env.DB, env);
@@ -993,9 +1112,27 @@ async function handler(req, res, env = {}) {
   }
   const normalized = text.toLocaleLowerCase("ru").replace(/@[a-z0-9_]+/gi, "").trim();
   if (/^\/(?:start|help)(?:\s|$)/i.test(normalized)) {
-    await sendTelegram(botToken, chatId,
-      "<b>Привет! Я твой персональный помощник.</b>\nВсе команды собраны в одной кнопке «Команды» рядом с полем ввода. Нажми её и выбери нужную команду.\n\nМожно также писать обычным текстом: «Что посмотреть?», «Новости Ростова», «Включи Gojira» или «Найти на Ozon».\n\nОсновные разделы: Кино, Музыка и Spotify, Новости, Покупки.");
+    await sendTelegram(botToken, chatId, {
+      text: "<b>Привет! Я твой персональный помощник.</b>\nКоманды теперь собраны по основным разделам. Нажми нужный блок ниже — внутри будут конкретные функции. Можно также писать обычным текстом.",
+      ...renderCommandMenu("home")
+    });
     return res.status(200).json({ ok: true });
+  }
+  if (/^\/menu(?:\s|$)/i.test(normalized)) {
+    await sendTelegram(botToken, chatId, renderCommandMenu("home"));
+    return res.status(200).json({ ok: true, menu: "home" });
+  }
+  if (/^\/music(?:\s|$)/i.test(normalized)) {
+    await sendTelegram(botToken, chatId, renderCommandMenu("music"));
+    return res.status(200).json({ ok: true, menu: "music" });
+  }
+  if (/^\/cinema(?:\s|$)/i.test(normalized)) {
+    await sendTelegram(botToken, chatId, renderCommandMenu("cinema"));
+    return res.status(200).json({ ok: true, menu: "cinema" });
+  }
+  if (/^\/shop(?:\s|$)/i.test(normalized)) {
+    await sendTelegram(botToken, chatId, renderCommandMenu("shop"));
+    return res.status(200).json({ ok: true, menu: "shop" });
   }
 
   let command = "";
