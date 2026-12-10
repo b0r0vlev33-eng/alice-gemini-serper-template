@@ -1516,3 +1516,44 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("TMDB cinema discovery accepts ratings from 5.0 and rejects lower-rated or supernatural titles", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const requested = [];
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored ? { key, value: stored, content_type: "application/json" } : null;
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (!target.includes("/discover/movie")) throw new Error("Unexpected request: " + target);
+    requested.push(target);
+    return Response.json({
+      page: 1, total_pages: 1,
+      results: [
+        { id: 501, title: "Ровно пять", original_title: "Exactly Five", release_date: "2020-01-01", vote_average: 5.0, vote_count: 500, popularity: 12, genre_ids: [80, 53], overview: "A detective investigates a disappearance." },
+        { id: 502, title: "Ниже порога", original_title: "Below Five", release_date: "2020-01-01", vote_average: 4.9, vote_count: 500, popularity: 12, genre_ids: [80, 53], overview: "A detective investigates a disappearance." },
+        { id: 503, title: "Призрачное дело", original_title: "Ghost Case", release_date: "2020-01-01", vote_average: 7.2, vote_count: 500, popularity: 12, genre_ids: [80, 53], overview: "A detective investigates a murder involving a ghost." }
+      ]
+    });
+  };
+  try {
+    const result = await getTmdbPageCandidates("film", 1, { TMDB_API_KEY: "tmdb-test-key" }, db, "crime");
+    assert.equal(new URL(requested[0]).searchParams.get("vote_average.gte"), "5.0");
+    assert.deepEqual(result.items.map(item => item.tmdbId), ["501"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
