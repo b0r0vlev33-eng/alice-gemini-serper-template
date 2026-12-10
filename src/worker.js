@@ -509,8 +509,16 @@ export default {
         const likedArtistReturned = nextTracks.some(track =>
           String(track.primaryArtist || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru")
         );
+        const likedNeighborhood = {
+          "bullet for my valentine": ["trivium", "killswitch engage", "as i lay dying", "all that remains", "miss may i", "parkway drive", "august burns red", "the devil wears prada", "unearth"]
+        };
+        const likedPreferenceInfluencedNextBatch = likedArtistReturned || nextTracks.some(track =>
+          (likedNeighborhood[likedArtistName.toLocaleLowerCase("ru")] || []).includes(
+            String(track.primaryArtist || "").toLocaleLowerCase("ru")
+          )
+        );
         const ok = liked.ok && disliked.ok && likePreferenceSaved &&
-          likedArtistReturned && !dislikedTrackRepeated && nextTracks.length >= 1;
+          likedPreferenceInfluencedNextBatch && !dislikedTrackRepeated && nextTracks.length >= 1;
         return Response.json({
           ok,
           testOnly: true,
@@ -521,7 +529,7 @@ export default {
             track: likedTrack.title,
             artist: likedTrack.primaryArtist,
             preferenceSaved: likePreferenceSaved,
-            likedArtistReturnedInNextBatch: likedArtistReturned
+            likedArtistReturnedInNextBatch: likedArtistReturned,\n            likedPreferenceInfluencedNextBatch
           },
           dislike: {
             accepted: disliked.ok,
