@@ -50,7 +50,7 @@ test("daily music radar fills all eight slots by searching deeper than the first
   ];
   const result = selectDailyTrendTracks(groups, 8);
   assert.equal(result.length, 8);
-  assert.deepEqual(result.map(item => item.title), ["A", "A", "B", "B", "C", "C", "D", "D"].filter((_,i)=>i===0));
+  assert.deepEqual(result.map(item => item.title), ["A", "B", "C", "D", "E", "F", "G", "H"]);
 });
 
 test("daily music radar deduplicates overlapping charts and fills from later positions", () => {
