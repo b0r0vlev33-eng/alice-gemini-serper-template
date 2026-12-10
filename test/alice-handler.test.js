@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseGemini, getAliceIdentityId, handleAliceRequest, profileIntent } from "../src/alice-handler.js";
+import { diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, profileIntent } from "../src/alice-handler.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
 // Russian Cyrillic casing is validated explicitly in the isolated webhook workflow.
@@ -110,4 +110,10 @@ test("Alice profile intents detect explicit memory, profile lookup and forgettin
   assert.equal(profileIntent("Что ты обо мне знаешь?"), "show");
   assert.equal(profileIntent("Удали мои предпочтения по музыке"), "forget");
   assert.equal(profileIntent("Расскажи о Gojira"), "");
+});
+
+test("Alice recognizes spoken Telegram linking codes with punctuation", () => {
+  assert.equal(extractProfileLinkCode("Алиса, привяжи мой Telegram, код ABCD-EFGH"), "ABCD-EFGH");
+  assert.equal(extractProfileLinkCode("Привяжи Telegram. Код ABCD-EFGH"), "ABCD-EFGH");
+  assert.equal(extractProfileLinkCode("Привяжи Telegram"), "");
 });
