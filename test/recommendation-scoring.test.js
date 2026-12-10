@@ -79,3 +79,21 @@ test("music discovery does not give a genre bonus to unrelated search lanes", as
   const sameTrack = { ...track, _discoveryGenre: "deathcore" };
   assert.ok(scoreMusicDiscoveryTrack(sameTrack, [], ["deathcore"]) > scoreMusicDiscoveryTrack(track, [], ["deathcore"]));
 });
+
+
+test("cinema scoring keeps grounded science-fiction thrillers eligible", () => {
+  const crime = scoreCinemaCandidate({
+    tmdbRating: 7.1, voteCount: 900, popularity: 22,
+    genreIds: [53, 80, 9648], overview: "A detective investigates a disappearance."
+  });
+  const groundedSciFi = scoreCinemaCandidate({
+    tmdbRating: 7.1, voteCount: 900, popularity: 22,
+    genreIds: [878, 53], overview: "A detective investigates a series of crimes in a near-future city."
+  });
+  const fantasy = scoreCinemaCandidate({
+    tmdbRating: 7.1, voteCount: 900, popularity: 22,
+    genreIds: [14, 53], overview: "A detective investigates a murder caused by a demon curse."
+  });
+  assert.ok(groundedSciFi > fantasy);
+  assert.ok(groundedSciFi > crime - 10);
+});
