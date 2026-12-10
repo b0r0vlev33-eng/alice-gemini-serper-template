@@ -8,6 +8,7 @@ import {
   getUserProfile,
   getUserProfileContext,
   recordProfileEvent,
+  parsePreferenceUtterance,
   removeUserPreferences,
   summarizeUserProfile
 } from "../src/user-profile.js";
@@ -168,4 +169,12 @@ test("profile context is concise and empty profiles do not invent preferences", 
   });
   const summary = await getUserProfileContext(db, "alice", "app-1:user-99");
   assert.match(summary, /Мрачные детективы без мистики/);
+});
+
+test("preference parser classifies explicit likes and avoids without inferring from arbitrary chat", () => {
+  assert.deepEqual(parsePreferenceUtterance("Запомни, что я люблю мрачные детективы без мистики"), {
+    category: "cinema", sentiment: "like", text: "мрачные детективы без мистики", source: "explicit"
+  });
+  assert.equal(parsePreferenceUtterance("Не предлагай мне фильмы с мистикой").sentiment, "avoid");
+  assert.equal(parsePreferenceUtterance("Расскажи о Meshuggah"), null);
 });
