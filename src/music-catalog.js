@@ -6,8 +6,13 @@ const ALT_WALL_GENRES = [
   "Deathcore", "Melodic Death Metal", "Progressive Metalcore",
   "Post-Hardcore", "Mainstream Post-Hardcore", "Melodic Black Metal",
   "Black Metal", "Death Metal", "Progressive Metal", "Groove Metal",
-  "Industrial Metal", "Folk Metal", "Hardcore", "Alternative Rock", "Heavy Metal", "Power Metal", "Symphonic Metal",\n  "Thrash Metal", "Doom Metal", "Speed Metal", "Gothic Metal", "Sludge Metal",\n  "Technical Death Metal", "Progressive Death Metal", "Math Metal", "Melodic Hardcore",\n  "Folk Rock", "Post-Metal", "Modern Metal"
+  "Industrial Metal", "Folk Metal", "Hardcore", "Alternative Rock",
+  "Heavy Metal", "Power Metal", "Symphonic Metal", "Thrash Metal",
+  "Doom Metal", "Speed Metal", "Gothic Metal", "Sludge Metal",
+  "Technical Death Metal", "Progressive Death Metal", "Math Metal",
+  "Melodic Hardcore", "Folk Rock", "Post-Metal", "Modern Metal"
 ];
+
 const SEED_ARTISTS = [
   ["Stigmata", ["Melodic Metalcore"]],
   ["Rashamba", ["Melodic Metalcore"]],
