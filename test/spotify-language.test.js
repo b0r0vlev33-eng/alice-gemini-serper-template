@@ -167,9 +167,32 @@ test("music recommendations exclude Spotify library IDs, recent suggestions, and
   assert.equal(index.has({ id: "spotify-recent-id", name: "Recent Song", artists: [{ name: "Recent Artist" }] }), true);
   assert.equal(index.has({ id: "already-suggested-id", name: "Old Song", artists: [{ name: "Old Artist" }] }), true);
   assert.equal(index.has({ id: "new-id", name: "Already Suggested", artists: [{ name: "Another Band" }] }), true);
-  assert.equal(index.has({ id: "new-disliked-artist", name: "New Track", artists: [{ name: "Disliked Band" }] }), true);
+  assert.equal(index.has({ id: "new-disliked-artist", name: "New Track", artists: [{ name: "Disliked Band" }] }), false);
   assert.equal(index.has({ id: "new-disliked-track", name: "Never Again", artists: [{ name: "Different Artist" }] }), true);
   assert.equal(index.has({ id: "clean-id", name: "Fresh Track", artists: [{ name: "Fresh Artist" }] }), false);
+});
+
+
+test("one disliked track does not blacklist its artist, but repeated dislikes do", () => {
+  const single = createMusicExclusionIndex({
+    recommendationState: {
+      feedback: {
+        "track-1": { vote: "dislike", name: "Bad Song", primaryArtist: "Example Band" }
+      }
+    }
+  });
+  assert.equal(single.has({ id: "track-1", name: "Bad Song", artists: [{ name: "Example Band" }] }), true);
+  assert.equal(single.has({ id: "track-2", name: "Different Song", artists: [{ name: "Example Band" }] }), false);
+
+  const repeated = createMusicExclusionIndex({
+    recommendationState: {
+      feedback: {
+        "track-1": { vote: "dislike", name: "Bad Song", primaryArtist: "Example Band" },
+        "track-2": { vote: "dislike", name: "Another Bad Song", primaryArtist: "Example Band" }
+      }
+    }
+  });
+  assert.equal(repeated.has({ id: "track-3", name: "New Song", artists: [{ name: "Example Band" }] }), true);
 });
 
 
