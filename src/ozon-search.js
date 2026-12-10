@@ -140,7 +140,11 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
     ]);
   } catch (error) {
     console.warn("Ozon search unavailable:", error?.name || "Error");
-    return "Не удалось получить выдачу Ozon через поисковый сервис. Прямая ссылка на поиск:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
+    if (!env.SERPER_API_KEY) {
+      return "Поиск по карточкам Ozon пока не подключён: SERPER_API_KEY отсутствует, а бесплатный резервный поиск временно недоступен. Прямая выдача Ozon:\n" +
+        '<a href="' + escapeHtml(searchUrl) + '">Открыть поиск Ozon</a>';
+    }
+    return "Не удалось получить выдачу Ozon через поисковые сервисы. Прямая ссылка на поиск:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
   let products = parseOzonProductResults(cleanQuery, primary?.organic, reviewSearch?.organic);
   // Strict product-path searches can miss indexed Ozon cards. Retry with a broader
