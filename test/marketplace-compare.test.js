@@ -249,6 +249,9 @@ test("comparison preserves a successful marketplace result when the other provid
     assert.match(result, /Яндекс Маркет/);
     assert.match(result, /Ozon \(HTTP 429/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
+    assert.match(result, /SAVED20/);
+    assert.match(result, /не учтены в цене Wildberries/);
+    assert.match(result, /не вычтены из цен/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -321,7 +324,9 @@ test("comparison offers verified Wildberries cards when Ozon and Yandex Market a
     return new Response("search unavailable", { status: 400 });
   };
   try {
-    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" });
+    const result = await compareMarketplacePrices("Sony WH-1000XM5", { SERPER_API_KEY: "test-key" }, [
+      { code: "SAVED20", merchant: "Ozon", description: "Проверить при оплате", expiresAt: null, source: "Сохранённый купон" }
+    ]);
     assert.match(result, /Ozon и Яндекс Маркет не вернули подтверждённые карточки/);
     assert.match(result, /Альтернативные варианты на Wildberries/);
     assert.match(result, /18\s*000\s*₽/);
