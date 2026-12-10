@@ -348,7 +348,7 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 10000));
+    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 18000));
     if (!response.ok) throw new Error("HTTP " + response.status);
     const darksideEntries = parseDarksideBandEntries(await response.text());
     artists = mergeArtists(artists, darksideEntries.map(item => ({
