@@ -48,6 +48,22 @@ function fakeD1() {
           }
           throw new Error("Unexpected first() SQL: " + sql);
         },
+        async all() {
+          if (sql.includes("FROM interaction_events")) {
+            const profileId = args[0];
+            const category = sql.includes("$.category") ? args[1] : "";
+            const limit = Number(args[category ? 2 : 1]) || 200;
+            const results = events.filter(event => {
+              if (event.profile_id !== profileId) return false;
+              const payload = JSON.parse(event.payload_json || "{}");
+              return !category || payload.category === category;
+            }).slice().reverse().slice(0, limit).map(event => ({
+              event_type: event.event_type, payload_json: event.payload_json, created_at: event.created_at || ""
+            }));
+            return { results };
+          }
+          throw new Error("Unexpected all() SQL: " + sql);
+        },
         async run() {
           if (sql.includes("INSERT INTO user_profiles")) {
             const exists = [...profiles.values()].some(item => item.platform === args[1] && item.platform_user_id === args[2]);
