@@ -48,7 +48,7 @@ function safeProviderError(data) {
     data?.error?.code || data?.error || data?.detail || "";
   const raw = typeof value === "string" ? value : JSON.stringify(value);
   return String(raw || "")
-    .replace(/(?:api[-_ ]?key|authorization|token)(?:\\s+is|\\s*[:=])\\s*[^\\s,;]+/gi, "$1 [redacted]")
+    .replace(/(api[-_ ]?key|authorization|token)(?:\\s+is|\\s*[:=])\\s*[^\\s,;]+/gi, "$1 [redacted]")
     .replace(/[A-Za-z0-9_-]{32,}/g, "[redacted]")
     .slice(0, 160);
 }
