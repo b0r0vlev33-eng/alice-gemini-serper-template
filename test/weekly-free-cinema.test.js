@@ -69,6 +69,97 @@ test("Worker mounts the protected weekly free cinema endpoint", async () => {
   assert.equal(response.status, 503);
 });
 
+test("read-only weekly cinema snapshot returns only verified free/ad-supported titles rated 5+", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    if (url.pathname === "/3/discover/movie" || url.pathname === "/3/discover/tv") {
+      const isMovie = url.pathname.endsWith("/movie");
+      return Response.json({ results: [{
+        id: isMovie ? 101 : 201,
+        title: isMovie ? "Расследование" : undefined,
+        name: isMovie ? undefined : "Криминальный отдел",
+        original_title: isMovie ? "Investigation" : undefined,
+        original_name: isMovie ? undefined : "Crime Unit",
+        release_date: isMovie ? "2024-01-01" : undefined,
+        first_air_date: isMovie ? undefined : "2023-01-01",
+        vote_average: isMovie ? 5.4 : 7.1,
+        vote_count: 500,
+        genre_ids: [80, 53],
+        overview: "Расследование преступления."
+      }] });
+    }
+    if (/\/watch\/providers$/.test(url.pathname)) {
+      return Response.json({ results: {
+        DE: { link: "https://www.justwatch.com/de", free: [{ provider_id: 1, provider_name: "ARD Mediathek" }] },
+        RU: { link: "https://www.justwatch.com/ru", ads: [{ provider_id: 2, provider_name: "VK Видео" }], flatrate: [{ provider_id: 3, provider_name: "Netflix" }] }
+      } });
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  try {
+    const snapshot = await getWeeklyFreeCinemaSnapshot("tmdb-test", [], false, { maxCandidates: 8, maxResults: 7 });
+    assert.equal(snapshot.candidatesChecked, 2);
+    assert.equal(snapshot.availableCount, 2);
+    assert.equal(snapshot.freeTitles, 2);
+    assert.equal(snapshot.newFreeTitles, 0);
+    assert.ok(snapshot.items.every(item => Number(item.vote_average) >= 5));
+    assert.ok(snapshot.items.every(item => item.availability.some(region => region.code === "DE" || region.code === "RU")));
+    assert.match(snapshot.message, /Бесплатно доступен/);
+    assert.ok(snapshot.currentKeys.includes("movie:101:DE"));
+    assert.ok(snapshot.currentKeys.includes("tv:201:RU"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("read-only weekly cinema diagnostic is test-only, protected, and never sends Telegram", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    if (url.pathname === "/3/discover/movie" || url.pathname === "/3/discover/tv") {
+      const movie = url.pathname.endsWith("/movie");
+      return Response.json({ results: [{
+        id: movie ? 301 : 401, title: movie ? "Триллер" : undefined, name: movie ? undefined : "Детектив",
+        release_date: movie ? "2024-01-01" : undefined, first_air_date: movie ? undefined : "2024-01-01",
+        vote_average: 6.2, vote_count: 300, genre_ids: [80, 53], overview: "Расследование."
+      }] });
+    }
+    if (/\/watch\/providers$/.test(url.pathname)) {
+      return Response.json({ results: { DE: { free: [{ provider_id: 1, provider_name: "ARD Mediathek" }] } } });
+    }
+    throw new Error("Unexpected URL: " + url);
+  };
+  try {
+    const unauthorized = await worker.fetch(new Request("https://worker.test/api/cinema/free-digest-test", { method: "POST" }), {
+      MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", TMDB_API_KEY: "tmdb-test"
+    });
+    assert.equal(unauthorized.status, 401);
+
+    const hidden = await worker.fetch(new Request("https://worker.test/api/cinema/free-digest-test", {
+      method: "POST", headers: { authorization: "Bearer right" }
+    }), { MIGRATION_TEST_MODE: "false", CRON_SECRET: "right", TMDB_API_KEY: "tmdb-test" });
+    assert.equal(hidden.status, 404);
+
+    const response = await worker.fetch(new Request("https://worker.test/api/cinema/free-digest-test", {
+      method: "POST", headers: { authorization: "Bearer right" }
+    }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", TMDB_API_KEY: "tmdb-test" });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.readOnly, true);
+    assert.equal(body.telegramDelivery, false);
+    assert.equal(body.minimumRating, 5);
+    assert.equal(body.allRatingsAtLeastMinimum, true);
+    assert.equal(body.freeTitles, 2);
+    assert.ok(calls.length >= 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("weekly cinema Telegram message stays within limit and keeps complete HTML tags", () => {
   const items = Array.from({ length: 14 }, (_, index) => ({
     kind: "movie",
