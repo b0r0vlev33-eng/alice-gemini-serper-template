@@ -419,12 +419,13 @@ jobs:
             local command="$1"
             local suffix="$2"
             local payload
-            payload="$(jq -n --arg command "$command" --arg id "voice-$suffix-$GITHUB_RUN_ID" '{
+            local identity="${3:-voice-$suffix-$GITHUB_RUN_ID}"
+            payload="$(jq -n --arg command "$command" --arg id "voice-$suffix-$GITHUB_RUN_ID" --arg identity "$identity" '{
               request: {command: $command},
               session: {
                 session_id: $id,
-                user: {user_id: $id},
-                application: {application_id: "cloudflare-voice-test"}
+                user: {user_id: $identity},
+                application: {application_id: ""}
               },
               version: "1.0"
             }')"
@@ -442,7 +443,8 @@ jobs:
             local response
             local status
             local started=$SECONDS
-            response="$(ask_alice "$command" "$suffix")"
+            local identity="${5:-voice-$suffix-$GITHUB_RUN_ID}"
+            response="$(ask_alice "$command" "$suffix" "$identity")"
             status=$?
             local elapsed=$((SECONDS - started))
             echo "Alice scenario: $name (${elapsed}s)"
@@ -454,7 +456,7 @@ jobs:
               failures+=("$name: request failed")
               return 0
             fi
-            echo "$response" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationType: .user_state_update.last_recommendation_type, musicRecommendationCount: (.user_state_update.last_music_recommendations | length)}'
+            echo "$response" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationType: .user_state_update.last_recommendation_type, musicRecommendationCount: (.user_state_update.last_music_recommendations | length), musicRecommendations: [.user_state_update.last_music_recommendations[]? | {id, name, primaryArtist}]}'
             if ! echo "$response" | jq -e "$validator" >/dev/null; then
               echo "::error::Alice $name returned an unexpected response."
               failures+=("$name: unexpected response")
@@ -463,7 +465,10 @@ jobs:
 
           run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
           run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
-          run_case "music" "Посоветуй музыку" "music" '.response.text | type == "string" and length > 0 and (.user_state_update.last_music_recommendations | length) == 4'
+          # Seeded by the Spotify recommendation smoke test above: reuse its
+          # isolated profile snapshot so the Alice route tests real personalization,
+          # not an empty synthetic user with a brand-new cache key.
+          run_case "music" "Посоветуй музыку" "music" '(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify"
           run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
           if [[ "${#failures[@]}" -gt 0 ]]; then
