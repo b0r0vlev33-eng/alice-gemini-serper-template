@@ -133,3 +133,9 @@ Owner-only production Telegram self-test requested by the user:
 - Send exactly one read-only diagnostic report to the existing owner chat using @MyMetalAssistantBot.
 - Verify Telegram Bot API, existing webhook, D1 read access, all seven menu screens, 39 inline buttons, 25 menu actions, and 18 handler types.
 - Do not change the webhook, bot token, production data, secrets, or Cron Triggers.
+
+
+Daily digest rendering correction:
+- Distinguish a direct YouTube video/audio URL from a YouTube search-results URL.
+- Label search URLs "Найти на YouTube" and direct media URLs "Открыть на YouTube"; never imply a search page is direct playback.
+- Regression tests cover both link types; full suite passed 258/258.
