@@ -4,7 +4,7 @@ import { inspectDirectMarketplaceCatalogs, parseDirectMarketplaceSearch } from "
 
 test("direct marketplace parser extracts only verified Ozon and Yandex Market product cards", () => {
   const ozon = parseDirectMarketplaceSearch(
-    '<title>Поиск Ozon</title><a href="/product/robot-vacuum-123/"><span>Roborock Q8 Max робот-пылесос</span></a><span>19 990 ₽</span>',
+    '<title>Поиск Ozon</title><a href="/product/robot-vacuum-123/"><span>Roborock Q8 Max робот-пылесос</span><span>19 990 ₽</span></a>',
     "ozon",
     { status: 200, ok: true, url: "https://www.ozon.ru/search/?text=Roborock" }
   );
@@ -12,9 +12,11 @@ test("direct marketplace parser extracts only verified Ozon and Yandex Market pr
   assert.equal(ozon.productCount, 1);
   assert.match(ozon.products[0].url, /^https:\/\/www\.ozon\.ru\/product\//);
   assert.equal(ozon.products[0].price, 19990);
+  const noNearbyPrice = parseDirectMarketplaceSearch('<a href="/product/robot-vacuum-123/">Roborock Q8 Max</a><span>1 ₽</span>', "ozon", { status: 200, ok: true });
+  assert.equal(noNearbyPrice.products[0].price, "", "prices outside a verified card must not be attributed to it");
 
   const yandex = parseDirectMarketplaceSearch(
-    '<title>Яндекс Маркет</title><a href="/product--roborock-q8-max/12345"><span>Roborock Q8 Max</span></a><span>21 490 ₽</span>',
+    '<title>Яндекс Маркет</title><a href="/product--roborock-q8-max/12345"><span>Roborock Q8 Max</span><span>21 490 ₽</span></a>',
     "yandex",
     { status: 200, ok: true, url: "https://market.yandex.ru/search?text=Roborock" }
   );
