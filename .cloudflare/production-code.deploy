@@ -151,3 +151,9 @@ Read-only provider recheck after the previous Spotify Retry-After window:
 - Re-run production integration diagnostics once, after the provider's reported cooldown.
 - Do not retry repeatedly if Spotify still returns HTTP 429; record the new Retry-After and stop.
 - No Telegram message delivery, D1 mutation, webhook change, secret change, or Cron Trigger change is requested.
+
+
+Telegram diagnostic activation requested 2026-12-10:
+- Trigger one controlled production deployment of the latest isolated-tested migration branch.
+- Send exactly one owner-only read-only Telegram self-test to the existing owner chat.
+- Preserve production secrets, bot webhook, D1 data, and Cron Triggers.
