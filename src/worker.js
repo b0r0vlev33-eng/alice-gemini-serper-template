@@ -6,7 +6,7 @@ import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
 import { handleSpotifyCommand, diagnoseSpotifyCatalog } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
-import { handleDailyMetalTrends, searchYouTubeSongCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
+import { handleDailyMetalTrends, getSongOfDayCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
 import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
@@ -55,15 +55,18 @@ export default {
       if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
-      if (!env.SERPER_API_KEY) return Response.json({ ok: false, testOnly: true, error: "SERPER_API_KEY is not configured" }, { status: 503 });
       try {
-        const candidates = await searchYouTubeSongCandidates(env.SERPER_API_KEY);
+        const discovery = await getSongOfDayCandidates(env.SERPER_API_KEY);
+        const candidates = discovery.candidates;
         const song = chooseSongOfDay(candidates);
         return Response.json({
           ok: Boolean(song),
           testOnly: true,
           telegramDelivery: false,
           candidateCount: candidates.length,
+          serperCandidateCount: discovery.serperCandidateCount,
+          fallbackUsed: discovery.fallbackUsed,
+          fallbackSource: discovery.fallbackSource,
           songOfDay: song ? {
             title: song.title,
             artist: song.artists.map(artist => artist.name).join(", "),
@@ -76,7 +79,7 @@ export default {
             artist: item.artists.map(artist => artist.name).join(", "),
             url: item.url,
             officialLabel: item.officialLabel,
-            snippet: item.youtubeSnippet.slice(0, 180),
+            snippet: String(item.youtubeSnippet || "").slice(0, 180),
             relevanceScore: item.relevanceScore
           }))
         }, { status: song ? 200 : 502 });
