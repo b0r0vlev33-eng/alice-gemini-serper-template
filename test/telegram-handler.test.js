@@ -924,3 +924,75 @@ test("Cinema catalog deduplicates localized and original titles while preserving
   assert.equal(merged[0].tmdbId, "12345");
   assert.equal(merged[0].voteCount, 9000);
 });
+
+
+test("Film recommendation batch has an inline More button and callback sends the next unseen batch", async () => {
+  const originalFetch = globalThis.fetch;
+  const rows = new Map();
+  const db = {
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...values) { args = values; return this; },
+        async first() {
+          if (!sql.includes("SELECT key, value")) return null;
+          const value = rows.get(args[0]);
+          return value === undefined ? null : { key: args[0], value, content_type: "application/json" };
+        },
+        async all() { return { results: [] }; },
+        async run() {
+          if (sql.includes("INSERT INTO blob_objects")) rows.set(args[0], args[1]);
+          else if (sql.includes("DELETE FROM blob_objects")) rows.delete(args[0]);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const sent = [];
+  const callbackAnswers = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const payload = JSON.parse(options.body || "{}");
+    if (String(url).includes("answerCallbackQuery")) callbackAnswers.push(payload.text || "");
+    else sent.push(payload);
+    return Response.json({ ok: true, result: { message_id: sent.length + 1 } });
+  };
+  try {
+    const secret = "film-inline-more-button-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const post = (body) => handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify(body)
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+
+    const first = await post({ message: { chat: { id: 986, type: "private" }, text: "/film" } });
+    assert.equal(first.status, 200);
+    const firstBatch = sent.slice();
+    assert.ok(firstBatch.length >= 1);
+    const moreButton = firstBatch[firstBatch.length - 1].reply_markup.inline_keyboard.flat()
+      .find(button => button.text === "Ещё фильмы");
+    assert.ok(moreButton, "the last film card must contain an inline More button");
+    assert.equal(moreButton.callback_data, "cf:m:f");
+
+    const firstTitles = firstBatch.map(payload => payload.text.match(/(?:^|\\n)\\d+\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1]).filter(Boolean);
+    const second = await post({
+      callback_query: {
+        id: "more-films-callback",
+        data: moreButton.callback_data,
+        message: { chat: { id: 986, type: "private" } }
+      }
+    });
+    assert.equal(second.status, 200);
+    const secondBatch = sent.slice(firstBatch.length);
+    assert.ok(secondBatch.length >= 1, "callback must send another recommendation batch");
+    const secondTitles = secondBatch.map(payload => payload.text.match(/(?:^|\\n)\\d+\\. <b>(.*?)<\\/b> \\(\\d{4}\\)/)?.[1]).filter(Boolean);
+    assert.ok(secondTitles.length >= 1);
+    assert.ok(secondTitles.every(title => !firstTitles.includes(title)), "next batch must not repeat the first batch");
+    assert.ok(callbackAnswers.some(answer => /следующую подборку/i.test(answer)));
+    assert.ok(secondBatch[secondBatch.length - 1].reply_markup.inline_keyboard.flat()
+      .some(button => button.text === "Ещё фильмы"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
