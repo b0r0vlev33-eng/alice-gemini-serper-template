@@ -36,20 +36,20 @@ export function scoreCinemaCandidate(item) {
   ].filter(Boolean).join(" "));
 
   const investigationSignals = [
-    /\\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\\b|серийн(?:ый|ого)\\s+убийц|маньяк|охот[аы]\\s+на\\s+преступник/iu,
-    /\\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
-    /\\b(investigation|detective|detectives|investigator|unsolved|forensic|police procedural)\\b|расследован|детектив|следств|нераскрыт|полицейс\\w*\\s+расследован/iu,
-    /\\b(murder|homicide|serial)\\b|убийств|убийц|расправ/iu,
-    /\\b(psychological thriller|psychological drama|mind game)\\b|психологическ(?:ий|ая|ого)\\s+(?:триллер|драм|детектив)/iu,
-    /\\b(nordic noir|scandinavian noir|scandinavian crime)\\b|скандинавск(?:ий|ая|ого)\\s+(?:нуар|детектив|триллер)/iu,
-    /\\b(based on a true story|based on true events)\\b|основан(?:о|ный|ная)\\s+на\\s+реальн/iu
+    /\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\b|серийн(?:ый|ого)\s+убийц|маньяк|охот[аы]\s+на\s+преступник/iu,
+    /\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
+    /\b(investigation|detective|detectives|investigator|unsolved|forensic|police procedural)\b|расследован|детектив|следств|нераскрыт|полицейс\w*\s+расследован/iu,
+    /\b(murder|homicide|serial)\b|убийств|убийц|расправ/iu,
+    /\b(psychological thriller|psychological drama|mind game)\b|психологическ(?:ий|ая|ого)\s+(?:триллер|драм|детектив)/iu,
+    /\b(nordic noir|scandinavian noir|scandinavian crime)\b|скандинавск(?:ий|ая|ого)\s+(?:нуар|детектив|триллер)/iu,
+    /\b(based on a true story|based on true events)\b|основан(?:о|ный|ная)\s+на\s+реальн/iu
   ].filter(pattern => pattern.test(overview)).length;
   const investigationFit = Math.min(7, investigationSignals * 1.15);
 
   const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4.5 : 0) +
     (genres.has(9648) ? 3.5 : 0) + (genres.has(18) ? 0.8 : 0) +
     (genres.has(27) ? 1.5 : 0) + (genres.has(99) ? 0.5 : 0);
-  const supernatural = /\\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession|vampire|werewolf|zombie)\\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим|вампир|оборотн|зомби/iu.test(overview);
+  const supernatural = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession|vampire|werewolf|zombie)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим|вампир|оборотн|зомби/iu.test(overview);
   const genrePenalty = (genres.has(14) ? 8 : 0) + (genres.has(16) ? 6 : 0) +
     (genres.has(10751) ? 4 : 0) + (genres.has(10762) ? 5 : 0) +
     (genres.has(35) ? 1.1 : 0) + (genres.has(10749) ? 1 : 0);
@@ -79,9 +79,9 @@ export function explainCinemaCandidate(item) {
     item?.title, item?.originalTitle, item?.overview, item?.description, item?.why
   ].filter(Boolean).join(" "));
   const reasons = [];
-  if (/serial killer|serial murderer|серийн(?:ый|ого)\\s+убийц|маньяк|охот[аы]\\s+на\\s+преступник/iu.test(text)) reasons.push("охота на серийного убийцу");
+  if (/serial killer|serial murderer|серийн(?:ый|ого)\s+убийц|маньяк|охот[аы]\s+на\s+преступник/iu.test(text)) reasons.push("охота на серийного убийцу");
   if (/missing person|disappearance|kidnapp?ing|пропавш|исчезновени|похищени/iu.test(text)) reasons.push("дело об исчезновении");
-  if (/cold case|unsolved|нераскрыт|стар(?:ое|ого)\\s+дело/iu.test(text)) reasons.push("нераскрытое дело");
+  if (/cold case|unsolved|нераскрыт|стар(?:ое|ого)\s+дело/iu.test(text)) reasons.push("нераскрытое дело");
   if (genres.has(80) || /crime|криминал|преступлен/iu.test(text)) reasons.push("криминальная линия");
   if (genres.has(9648) || /detective|investigation|детектив|расследован/iu.test(text)) reasons.push("детектив и расследование");
   if (genres.has(53)) reasons.push("напряжённый триллер");
