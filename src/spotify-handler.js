@@ -7,6 +7,10 @@ const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
 const SPOTIFY_RATE_LIMIT_KEY = "spotify-api/rate-limit.json";
 let spotifyRateLimitedUntil = 0;
+// Cache the short-lived access token per D1 binding and coalesce concurrent
+// refreshes. This avoids an OAuth round-trip on every Alice/Telegram command.
+const spotifyTokenCache = new WeakMap();
+const spotifyTokenRefreshes = new WeakMap();
 const SCOPES = [
   "user-read-playback-state", "user-modify-playback-state",
   "user-read-currently-playing", "playlist-read-private",
@@ -91,18 +95,38 @@ async function getAccessToken(env) {
   const clientId = requiredEnv("SPOTIFY_CLIENT_ID", env);
   const clientSecret = requiredEnv("SPOTIFY_CLIENT_SECRET", env);
   const refreshToken = requiredEnv("SPOTIFY_REFRESH_TOKEN", env);
-  const basic = base64Encode(`${clientId}:${clientSecret}`);
-  const response = await spotifyFetch(`${AUTH}/api/token`, {
-    method: "POST",
-    headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken })
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.access_token) {
-    console.error("Spotify refresh failed", response.status, data.error || "unknown");
-    throw new Error("Не получилось обновить доступ Spotify. Проверь SPOTIFY_REFRESH_TOKEN в Cloudflare Worker и переподключи аккаунт.");
+  const db = env?.DB;
+  const cacheable = Boolean(db && (typeof db === "object" || typeof db === "function"));
+  const cached = cacheable ? spotifyTokenCache.get(db) : null;
+  if (cached?.accessToken && cached.expiresAt > Date.now() + 60_000) return cached.accessToken;
+  if (cacheable) {
+    const pending = spotifyTokenRefreshes.get(db);
+    if (pending) return pending;
   }
-  return data.access_token;
+  const refresh = async () => {
+    const basic = base64Encode(`${clientId}:${clientSecret}`);
+    const response = await spotifyFetch(`${AUTH}/api/token`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      console.error("Spotify refresh failed", response.status, data.error || "unknown");
+      throw new Error("Не получилось обновить доступ Spotify. Проверь SPOTIFY_REFRESH_TOKEN в Cloudflare Worker и переподключи аккаунт.");
+    }
+    const expiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000;
+    if (cacheable) spotifyTokenCache.set(db, { accessToken: data.access_token, expiresAt });
+    return data.access_token;
+  };
+  if (!cacheable) return refresh();
+  const pending = refresh();
+  spotifyTokenRefreshes.set(db, pending);
+  try {
+    return await pending;
+  } finally {
+    if (spotifyTokenRefreshes.get(db) === pending) spotifyTokenRefreshes.delete(db);
+  }
 }
 
 function cleanQuery(value) {
@@ -1098,7 +1122,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
           console.warn("Yandex Music catalog search failed:", error?.name || "Error");
           return [];
         }
-      }, 4);
+      }, 6);
       return uniqueTracks(yandexBatches.flat());
     } catch (error) {
       console.warn("Yandex Music catalog unavailable:", error?.name || "Error");

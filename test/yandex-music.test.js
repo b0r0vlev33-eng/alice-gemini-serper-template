@@ -10,13 +10,14 @@ import {
 } from "../src/yandex-music.js";
 
 class MemoryD1 {
-  constructor() { this.rows = new Map(); }
+  constructor() { this.rows = new Map(); this.reads = 0; }
   prepare(sql) {
     const db = this;
     let values = [];
     return {
       bind(...args) { values = args; return this; },
       async first() {
+        db.reads++;
         if (sql.includes("SELECT key, value")) {
           const row = db.rows.get(String(values[0]));
           return row ? { key: values[0], value: row, content_type: "application/json", updated_at: null } : null;
@@ -98,6 +99,10 @@ test("Yandex Music Device Flow waits for approval, encrypts token and imports pr
     assert.equal(result.historyCount, 1);
     assert.equal(result.likedCount, 1);
     assert.equal(await getYandexAccessToken(state), "test-access-token");
+    const readsBeforeCachedCalls = state.DB.reads;
+    const concurrentTokens = await Promise.all(Array.from({ length: 6 }, () => getYandexAccessToken(state)));
+    assert.deepEqual(concurrentTokens, Array(6).fill("test-access-token"));
+    assert.equal(state.DB.reads, readsBeforeCachedCalls, "cached Yandex token should avoid repeated D1 reads/decryption");
     const saved = [...state.DB.rows.entries()].find(([key]) => key === "yandex-music/profile.json");
     assert.ok(saved);
     assert.match(saved[1], /History Song/);

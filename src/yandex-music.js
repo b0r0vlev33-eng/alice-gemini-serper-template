@@ -9,6 +9,10 @@ const CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d";
 const CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300";
 const TOKEN_KEY = "yandex-music/oauth/token.json";
 const PROFILE_KEY = "yandex-music/profile.json";
+// Reuse the short-lived token within one Worker isolate and share a single
+// decrypt/refresh operation across concurrent catalog searches.
+const yandexTokenCache = new WeakMap();
+const yandexTokenRefreshes = new WeakMap();
 
 function randomHex(bytes = 24) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), x => x.toString(16).padStart(2, "0")).join("");
@@ -75,12 +79,36 @@ async function refreshToken(token, env) {
   return next;
 }
 export async function getYandexAccessToken(env) {
-  const encrypted = await getJson(env.DB, TOKEN_KEY, null);
-  if (!encrypted) return null;
-  let token = await decryptToken(encrypted, env);
-  if (!token?.accessToken) return null;
-  if (Number(token.expiresAt || 0) < Date.now() + 60000) token = await refreshToken(token, env);
-  return token.accessToken;
+  const db = env?.DB;
+  const cacheable = Boolean(db && (typeof db === "object" || typeof db === "function"));
+  const cached = cacheable ? yandexTokenCache.get(db) : null;
+  if (cached?.accessToken && cached.expiresAt > Date.now() + 60_000) return cached.accessToken;
+  if (cacheable) {
+    const pending = yandexTokenRefreshes.get(db);
+    if (pending) return pending;
+  }
+  const load = async () => {
+    const encrypted = await getJson(env.DB, TOKEN_KEY, null);
+    if (!encrypted) return null;
+    let token = await decryptToken(encrypted, env);
+    if (!token?.accessToken) return null;
+    if (Number(token.expiresAt || 0) < Date.now() + 60_000) token = await refreshToken(token, env);
+    if (cacheable && token?.accessToken) {
+      yandexTokenCache.set(db, {
+        accessToken: token.accessToken,
+        expiresAt: Number(token.expiresAt || Date.now() + 3600_000)
+      });
+    }
+    return token.accessToken;
+  };
+  if (!cacheable) return load();
+  const pending = load();
+  yandexTokenRefreshes.set(db, pending);
+  try {
+    return await pending;
+  } finally {
+    if (yandexTokenRefreshes.get(db) === pending) yandexTokenRefreshes.delete(db);
+  }
 }
 async function yandexRequest(path, token, options = {}) {
   const response = await fetch(API + path, {

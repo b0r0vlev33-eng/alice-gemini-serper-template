@@ -375,6 +375,9 @@ jobs:
           done
 
       - name: Validate YouTube song of the day in isolated Worker
+        # A transient third-party YouTube failure must not skip the independent
+        # Alice voice-route checks later in this isolated workflow.
+        continue-on-error: true
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
