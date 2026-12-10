@@ -340,3 +340,28 @@ test("cinema recommendation smoke endpoint returns live-shaped candidates withou
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("Kinopoisk profile diagnostic is isolated, protected, and read-only", async () => {
+  const db = fakeD1();
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/kinopoisk/profile-diagnostic", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: "6549773" })
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: db });
+  assert.equal(unauthorized.status, 401);
+
+  const productionHidden = await worker.fetch(new Request("https://worker.test/api/kinopoisk/profile-diagnostic", {
+    method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "6549773" })
+  }), { MIGRATION_TEST_MODE: "false", CRON_SECRET: "right", DB: db });
+  assert.equal(productionHidden.status, 404);
+
+  const invalid = await worker.fetch(new Request("https://worker.test/api/kinopoisk/profile-diagnostic", {
+    method: "POST", headers: { authorization: "Bearer right", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "not-an-id" })
+  }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "right", DB: db });
+  const result = await invalid.json();
+  assert.equal(invalid.status, 200);
+  assert.equal(result.readOnly, true);
+  assert.equal(result.status, "invalid_user_id");
+  assert.equal(db.rows.size, 0);
+});
