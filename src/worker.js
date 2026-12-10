@@ -400,7 +400,7 @@ export default {
             bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
-            catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
+            catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group|artist)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
             bandCardSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].filter(match => match[1].split("?")[0].split("/").filter(Boolean).length === 2).slice(0, 10).map(match => {
               const context = body.slice(Math.max(0, match.index - 260), Math.min(body.length, match.index + match[0].length + 520));
               const genreLabels = [...context.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)].map(item => item[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
