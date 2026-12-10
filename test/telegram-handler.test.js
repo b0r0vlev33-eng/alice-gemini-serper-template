@@ -1130,7 +1130,7 @@ test("Telegram menu-only endpoint updates command scopes without changing the we
     const response = await worker.fetch(new Request("https://worker.example/api/telegram-menu", {
       method: "POST",
       headers: { authorization: "Bearer 123:test-token" }
-    }), { TELEGRAM_BOT_TOKEN: "123:test-token" });
+    }), { TELEGRAM_BOT_TOKEN: "bot123:test-token" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, commandCount: 7, menuButton: "commands" });
     assert.deepEqual(methods, ["setMyCommands", "setChatMenuButton"]);
@@ -1143,6 +1143,6 @@ test("Telegram menu-only endpoint updates command scopes without changing the we
 test("Telegram menu-only endpoint rejects unauthorized changes", async () => {
   const response = await worker.fetch(new Request("https://worker.example/api/telegram-menu", {
     method: "POST"
-  }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "123:test-token" });
+  }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "bot123:test-token" });
   assert.equal(response.status, 401);
 });
