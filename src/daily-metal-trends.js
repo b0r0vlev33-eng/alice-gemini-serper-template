@@ -594,13 +594,14 @@ async function handler(req, res, env = {}) {
     const yesterdayArticles = articles.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
       .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
-    await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
     const freshTracks = selected;
     const noRepeatNote = note + " Ранее предложенные треки исключены из всех следующих выпусков.";
     const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote, songOfDay);
     const sent = await sendTelegram(botToken, chatId, message);
     if (!sent) return res.status(502).json({ ok: false, error: "Telegram delivery failed" });
+    // Commit the comparison snapshot only after Telegram confirms delivery.
+    await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     await saveOfferedTracks(env.DB, offeredHistory, songOfDay ? [...freshTracks, songOfDay] : freshTracks);
     const audioMatches = await loadTelegramAudioMatches(chatId, freshTracks, env.DB);
     let audioSent = 0;
