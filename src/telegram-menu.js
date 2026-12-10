@@ -1,6 +1,6 @@
 import { TELEGRAM_BOT_COMMANDS } from "./telegram-setup.js";
 
-function normalizeTelegramToken(value) {
+export function normalizeTelegramToken(value) {
   let token = String(value || "").trim();
   const urlMatch = token.match(/^https?:\/\/api\.telegram\.org\/bot([^/]+)(?:\/.*)?$/i);
   if (urlMatch) token = urlMatch[1];
