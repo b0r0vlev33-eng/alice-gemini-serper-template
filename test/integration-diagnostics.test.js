@@ -56,6 +56,26 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
   }
 });
 
+test("Serper diagnostics expose sanitized provider errors without leaking API keys", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(
+    { message: "Invalid API key" },
+    { status: 400 }
+  );
+  try {
+    const result = await runIntegrationSmokeTest({ SERPER_API_KEY: "serper-secret-value" });
+    assert.deepEqual(result.checks.ozon, {
+      status: "rejected", httpStatus: 400, error: "Invalid API key"
+    });
+    assert.deepEqual(result.checks.kinopoisk, {
+      status: "rejected", httpStatus: 400, error: "Invalid API key"
+    });
+    assert.equal(JSON.stringify(result).includes("serper-secret-value"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("provider smoke test reports missing integrations without attempting network calls", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Network must not be called"); };
