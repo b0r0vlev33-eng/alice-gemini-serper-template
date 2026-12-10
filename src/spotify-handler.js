@@ -724,6 +724,32 @@ export function mergeMusicProfiles(live, cached) {
   };
 }
 
+const LEARNED_MUSIC_GENRES = [
+  "progressive metal", "groove metal", "metalcore", "djent", "post-hardcore",
+  "nu metal", "deathcore", "death metal", "black metal", "thrash metal",
+  "doom metal", "technical death metal", "alternative metal", "industrial metal",
+  "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal"
+];
+export function normalizeSharedMusicPreferences(preferences = []) {
+  const result = { likedArtists: [], avoidedArtists: [], likedGenres: [], avoidedGenres: [] };
+  for (const item of Array.isArray(preferences) ? preferences : []) {
+    if (item?.category !== "music" || typeof item.text !== "string") continue;
+    const sourceText = item.text.trim();
+    const isArtist = /^(?:исполнитель|artist):\s*/iu.test(sourceText);
+    const term = sourceText.replace(/^(?:исполнитель|artist):\s*/iu, "").trim();
+    if (!term) continue;
+    const isAvoid = item.sentiment === "avoid" || item.sentiment === "dislike";
+    const genres = LEARNED_MUSIC_GENRES.filter(genre => term.toLocaleLowerCase("ru").includes(genre));
+    if (genres.length) {
+      (isAvoid ? result.avoidedGenres : result.likedGenres).push(...genres);
+    } else if (isArtist || !/музык|жанр|подборк|тяж[её]лая\s+музык/iu.test(term)) {
+      (isAvoid ? result.avoidedArtists : result.likedArtists).push(term);
+    }
+  }
+  for (const key of Object.keys(result)) result[key] = [...new Set(result[key].map(value => value.trim()).filter(Boolean))];
+  return result;
+}
+
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
   const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
@@ -739,29 +765,28 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const yandexArtists = p.yandexMusic?.artists || [];
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
-  const sharedMusicPreferences = (Array.isArray(env.USER_PROFILE_PREFERENCES) ? env.USER_PROFILE_PREFERENCES : [])
-    .filter(item => item && item.category === "music" && typeof item.text === "string");
-  const genreVocabulary = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "death metal", "black metal", "thrash metal", "doom metal", "technical death metal", "alternative metal", "industrial metal", "post-metal", "melodic death metal"];
-  const preferenceTerm = item => String(item.text || "").replace(/^исполнитель:\\s*/i, "").trim();
-  const sharedLikedArtists = sharedMusicPreferences.filter(item => item.sentiment === "like")
-    .map(preferenceTerm).filter(term => term && !genreVocabulary.some(genre => term.toLowerCase() === genre));
-  const sharedAvoidArtists = new Set(sharedMusicPreferences.filter(item => item.sentiment === "avoid")
-    .map(preferenceTerm).filter(term => term && !genreVocabulary.some(genre => term.toLowerCase() === genre))
-    .map(term => term.toLocaleLowerCase("ru")));
-  const sharedLikedGenres = sharedMusicPreferences.filter(item => item.sentiment === "like")
-    .flatMap(item => genreVocabulary.filter(genre => preferenceTerm(item).toLowerCase().includes(genre)));
-  const sharedAvoidGenres = sharedMusicPreferences.filter(item => item.sentiment === "avoid")
-    .flatMap(item => genreVocabulary.filter(genre => preferenceTerm(item).toLowerCase().includes(genre)));
-  const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || []), ...yandexArtists]
-    .map(a => String(a.name || "").toLocaleLowerCase("ru")));
+  const learned = normalizeSharedMusicPreferences(env.USER_PROFILE_PREFERENCES || []);
+  const sharedLikedArtists = learned.likedArtists;
+  const sharedAvoidArtists = new Set(learned.avoidedArtists.map(term => term.toLocaleLowerCase("ru")));
+  const sharedLikedGenres = learned.likedGenres;
+  const sharedAvoidGenres = learned.avoidedGenres;
+  const profileArtists = [...p.artists, ...(p.libraryArtists || []), ...yandexArtists, ...sharedLikedArtists.map(name => ({ name }))];
+  const familiarArtists = new Set(profileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
   for (const artist of sharedLikedArtists) familiarArtists.add(artist.toLocaleLowerCase("ru"));
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedTrackIds = await getListenedTrackIds(accessToken);
+  const sharedAvoidFeedback = Object.fromEntries([...sharedAvoidArtists].map((name, index) => [
+    "shared-profile-" + index, { vote: "dislike", primaryArtist: name }
+  ]));
+  const recommendationState = {
+    ...state,
+    feedback: { ...(state.feedback || {}), ...sharedAvoidFeedback }
+  };
   const exclusionIndex = createMusicExclusionIndex({
     spotifyProfile: p,
     yandexProfile: p.yandexMusic,
     listenedTrackIds,
-    recommendationState: state
+    recommendationState
   });
   const likedArtistNames = [...new Set([
     ...Object.values(state.feedback || {}).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean),
@@ -770,7 +795,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const libraryGenres = [...new Set([
     ...(p.primaryGenres || p.genres || []).filter(genre => /metal|core|death|groove|djent|post-hardcore|alternative metal|nu metal|industrial metal/i.test(genre)),
     ...sharedLikedGenres
-  ])];
+  ])].filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === String(genre).toLocaleLowerCase("ru")));
 
   // Expand the user's actual top artists into adjacent scenes instead of searching
   // broad genre terms that tend to return the same popular local artist repeatedly.
@@ -793,7 +818,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     "jinjer": ["Spiritbox", "Unprocessed", "Twelve Foot Ninja", "VOLA", "Sicksense", "Tesseract"]
   };
   const candidates = [];
-  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40)];
+  const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
@@ -824,9 +849,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
 
   const adjacentGenres = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "industrial metal"];
-  const searchGenres = mode === "adjacent"
-    ? [...new Set([...libraryGenres, ...adjacentGenres])].slice(0, 10)
-    : libraryGenres.slice(0, 5);
+  const searchGenres = (mode === "adjacent"
+    ? [...new Set([...libraryGenres, ...adjacentGenres])]
+    : libraryGenres).filter(genre =>
+      !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))
+    ).slice(0, mode === "adjacent" ? 10 : 5);
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
   const primarySearchTerms = mode === "russian" || mode === "familiar"
@@ -898,6 +925,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
     if (exclusionIndex.has(track)) continue;
+    if (sharedAvoidGenres.some(genre => String(track._discoveryGenre || "").toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))) continue;
     const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
     const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
     if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
@@ -919,7 +947,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (picks.length < 8 && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     // Broaden discovery progressively when the personalized first pass is short.
     // These are catalog searches, not a relaxation of the duplicate filters.
-    const fallbackTerms = ["groove metal", "alternative metal", "nu metal", "metalcore", "progressive metal"];
+    const fallbackTerms = ["groove metal", "alternative metal", "nu metal", "metalcore", "progressive metal"]
+      .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
     );
