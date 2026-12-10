@@ -97,7 +97,7 @@ test("unrelated 2026 mention in a YouTube snippet does not make the matched song
       snippet: "Pray for Plagues (2026 Repented - Official Lyric Video)"
     },
     {
-      title: "Bring Me The Horizon - Dehumanized (Official Video)",
+      title: "Bring Me The Horizon - Throne (Official Video)",
       link: "https://www.youtube.com/watch?v=abc222",
       snippet: "Official music video"
     }
