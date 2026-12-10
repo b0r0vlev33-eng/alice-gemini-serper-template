@@ -285,7 +285,8 @@ test("comparison refuses to name a winner when requested product variants differ
   };
   try {
     const result = await compareMarketplacePrices("Samsung Galaxy S24 256GB", { SERPER_API_KEY: "test-key" });
-    assert.match(result, /не сравниваю цены как равнозначные/i);
+    assert.match(result, /Нет подтверждённой карточки на одной из площадок/i);
+    assert.match(result, /Яндекс Маркет/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
   } finally {
     globalThis.fetch = originalFetch;
