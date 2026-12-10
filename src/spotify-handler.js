@@ -609,6 +609,17 @@ async function getLastFmGenres(artistName, env) {
     return (data?.toptags?.tag || []).filter(item => Number(item.count || 0) >= 10).slice(0, 10).map(item => item.name);
   } catch { return []; }
 }
+const CURATED_ARTIST_GENRES = new Map([
+  ["the ghost inside", [
+    { source: "Apple Music", genres: ["metalcore"] },
+    { source: "Epitaph Records", genres: ["melodic hardcore"] }
+  ]]
+]);
+
+function getCuratedArtistGenreSources(artistName) {
+  return CURATED_ARTIST_GENRES.get(String(artistName || "").trim().toLocaleLowerCase("en")) || [];
+}
+
 async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   const artistName = String(artist?.name || "").trim();
   const [spotify, musicbrainz, deezer, lastfm] = await Promise.all([
@@ -626,6 +637,10 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
       addGenreVotes(votes, values, source);
     }
   }
+  for (const curated of getCuratedArtistGenreSources(artistName)) {
+    if (!sources.includes(curated.source)) sources.push(curated.source);
+    addGenreVotes(votes, curated.genres, curated.source);
+  }
   const genres = [...votes.values()]
     .map(item => ({ name: item.name, count: item.sources.size, sources: [...item.sources] }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
@@ -633,12 +648,34 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   return { genres, sources, sourceCount: sources.length };
 }
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
-  const cache = new Map();
   const deezerGenreCache = new Map();
   const deezerAlbumCache = new Map();
+  const artistJobs = new Map();
   const empty = { genres: [], sources: [], sourceCount: 0 };
+
+  // Resolve every distinct artist, but limit concurrency so independent catalogs
+  // are not flooded when a ten-track recommendation contains ten new artists.
+  for (const track of tracks) {
+    if (track?._catalogSource === "deezer") continue;
+    const artist = track?.artists?.[0];
+    if (!artist?.name) continue;
+    const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
+    if (!artistJobs.has(key)) artistJobs.set(key, { artist, result: empty });
+  }
+  const jobs = [...artistJobs.entries()];
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < jobs.length) {
+      const [key, job] = jobs[cursor++];
+      try { job.result = await getVerifiedArtistGenres(accessToken, job.artist, env); }
+      catch { job.result = empty; }
+      artistJobs.set(key, job);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(2, jobs.length) }, () => worker()));
+
   return Promise.all(tracks.map(async track => {
-    if (track._catalogSource === "deezer") {
+    if (track?._catalogSource === "deezer") {
       const artistId = track._deezerArtistId || track.artists?.[0]?.id || "";
       const albumId = track._deezerAlbumId || track.album?.id || "";
       if (artistId && !deezerGenreCache.has(artistId)) {
@@ -658,14 +695,10 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         genreInfo: { genres, sources: genres.length ? ["Deezer"] : [], sourceCount: genres.length ? 1 : 0 }
       };
     }
-    const artist = track.artists?.[0];
+    const artist = track?.artists?.[0];
     if (!artist?.name) return { ...track, genreInfo: empty };
-    const key = artist.id || artist.name.toLocaleLowerCase("ru");
-    if (!cache.has(key)) {
-      if (cache.size >= 4) return { ...track, genreInfo: empty };
-      cache.set(key, getVerifiedArtistGenres(accessToken, artist, env));
-    }
-    return { ...track, genreInfo: await cache.get(key) };
+    const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
+    return { ...track, genreInfo: artistJobs.get(key)?.result || empty };
   }));
 }
 export function buildVoiceTrackSummary(title, tracks, note = "", limit = 4) {
@@ -1129,12 +1162,39 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
     addEligibleRecommendationTracks({ candidates: reserveRankedYandex, ...selectionRules });
 
+    // If the first reserve wave nearly fills the list, search a second set of
+    // adjacent artists instead of stopping one or two tracks short.
+    if (picks.length < recommendationTarget) {
+      const nextArtistTerms = candidates.slice(18, 30);
+      const nextYandexBatches = await searchInWaves(nextArtistTerms, async term => {
+        try { return await searchYandexMusicTracks(term, env, 30); }
+        catch (error) {
+          console.warn("Yandex Music extended reserve search failed:", error?.name || "Error");
+          return [];
+        }
+      }, 2);
+      const nextYandex = uniqueTracks(nextYandexBatches.flat());
+      yandexCatalog = uniqueTracks([...yandexCatalog, ...nextYandex]);
+      addEligibleRecommendationTracks({
+        candidates: nextYandex.sort((a, b) =>
+          scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
+          scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms)),
+        ...selectionRules
+      });
+    }
+
     // Deezer is queried only if Yandex still cannot complete the list.
     if (picks.length < recommendationTarget) {
+      const reserveDeezerArtistTerms = candidates.slice(24, 40);
+      const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, async name => {
+        const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
+        return found.filter(track => (track.artists || []).some(artist =>
+          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+      }, 4);
       const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
         searchDeezerTracks(term, 50).catch(() => [])
       ));
-      const reserveDeezer = uniqueTracks(reserveDeezerBatches.flat());
+      const reserveDeezer = uniqueTracks([...reserveDeezerArtistBatches.flat(), ...reserveDeezerBatches.flat()]);
       deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
       reserveDeezer.sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
           scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
