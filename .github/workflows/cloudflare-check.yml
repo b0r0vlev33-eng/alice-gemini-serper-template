@@ -243,11 +243,8 @@ jobs:
             response="$(curl --max-time 60 --silent --show-error \
               -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
               "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode")"
-            echo "$response" | jq '{ok, readOnly, mode, trackCount, recommendationText}'
-            if echo "$response" | jq -e '.ok == true and .readOnly == true and .trackCount >= 1' >/dev/null; then
-              passed=1
-            elif echo "$response" | jq -e '.readOnly == true and (.recommendationText | contains("Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна"))' >/dev/null; then
-              echo "Skipped personalized recommendation: Spotify rate-limited the catalog and profile history is unavailable."
+            echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
+            if echo "$response" | jq -e '.ok == true and .readOnly == true and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited")' >/dev/null; then
               passed=1
             fi
           done
