@@ -1013,7 +1013,7 @@ test("Telegram command list exposes only main sections, not a long flat command 
   assert.ok(TELEGRAM_BOT_COMMANDS.every(item => item.description.length <= 32));
 });
 
-test("Telegram /menu shows the four main blocks, profile controls and a full-digest shortcut", async () => {
+test("Telegram /menu shows six clean top-level sections without mixing in individual actions", async () => {
   const originalFetch = globalThis.fetch;
   let sentPayload;
   globalThis.fetch = async (url, options = {}) => {
@@ -1033,7 +1033,7 @@ test("Telegram /menu shows the four main blocks, profile controls and a full-dig
     assert.match(sentPayload.text, /Главное меню/);
     const buttons = sentPayload.reply_markup.inline_keyboard.flat();
     assert.deepEqual(buttons.map(button => button.text), [
-      "📰 Новости", "🎸 Музыка", "🎬 Кино", "🛒 Покупки", "📅 Полный дайджест", "👤 Мой профиль", "🔗 Связать Алису"
+      "📰 Новости", "🎸 Музыка", "🎬 Кино", "🛒 Покупки", "👤 Мой профиль", "⚙️ Настройки и помощь"
     ]);
     assert.deepEqual(sentPayload.reply_markup.inline_keyboard[0][0], { text: "📰 Новости", callback_data: "mm:news" });
   } finally {
@@ -1073,6 +1073,43 @@ test("Telegram menu section callback edits the current message to show detailed 
     assert.ok(buttons.includes("Рекомендации"));
     assert.ok(buttons.includes("Синхр. Яндекс Музыки"));
     assert.ok(buttons.includes("↩️ Все разделы"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram profile and settings sections open their own detailed submenus", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), payload: JSON.parse(options.body || "{}") });
+    return Response.json({ ok: true, result: true });
+  };
+  try {
+    const secret = "hierarchical-profile-settings-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    for (const [section, expected] of [
+      ["profile", ["Посмотреть мой профиль", "Связать Telegram и Алису", "Забыть мои предпочтения", "↩️ Все разделы"]],
+      ["settings", ["Полный дайджест", "Показать главное меню"]]
+    ]) {
+      calls.length = 0;
+      const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+        body: JSON.stringify({
+          callback_query: {
+            id: "menu-" + section,
+            data: "mm:" + section,
+            message: { message_id: 79, chat: { id: 456, type: "private" } }
+          }
+        })
+      }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+      assert.equal(response.status, 200);
+      const edit = calls.find(call => call.url.includes("/editMessageText"));
+      assert.ok(edit, section + " section should edit the existing menu message");
+      assert.deepEqual(edit.payload.reply_markup.inline_keyboard.flat().map(button => button.text), expected);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
