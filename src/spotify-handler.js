@@ -338,7 +338,7 @@ function uniqueTracks(items) {
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
 export function recommendationTrackKey(track) {
-  const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const title = normalize(track?.name);
   const artist = normalize(track?.artists?.[0]?.name);
   return title && artist ? title + "|" + artist : "";
@@ -717,7 +717,6 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const yandexArtists = p.yandexMusic?.artists || [];
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
-  const yandexTrackKeys = new Set(yandexTracks.map(recommendationTrackKey));
   const familiarArtists = new Set([...p.artists, ...(p.libraryArtists || []), ...yandexArtists].map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedTrackIds = await getListenedTrackIds(accessToken);
