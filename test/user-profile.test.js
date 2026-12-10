@@ -200,3 +200,14 @@ test("preference parser classifies explicit likes and avoids without inferring f
     category: "music", sentiment: "like", text: "Asking Alexandria", source: "explicit"
   });
 });
+
+test("forgetting a category also clears feedback events even without a saved preference", async () => {
+  const db = fakeD1();
+  await recordProfileEvent(db, "telegram", "user-42", "music_feedback", {
+    category: "music", vote: "like", track: "Example track"
+  });
+  const result = await removeUserPreferences(db, "telegram", "user-42", "music");
+  assert.equal(result.removed, 0);
+  assert.equal(db.events.some(event => event.event_type === "music_feedback"), false);
+  assert.ok(db.events.some(event => event.event_type === "preferences_removed"));
+});
