@@ -6,7 +6,7 @@ import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareInte
 import { sendPendingOzonNotifications } from "./ozon-email.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
-import { scoreCinemaCandidate } from "./recommendation-scoring.js";
+import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 
 const TIME_ZONE = "Europe/Moscow";
@@ -297,41 +297,54 @@ export function isWatchedDynamic(item, watchedKeys) {
   ].some(key => watchedKeys.has(key));
 }
 
-const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime", "psychological", "underseen", "dystopian"];
+const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime", "psychological", "underseen", "serialKiller", "missingPersons", "coldCases", "nordic", "dystopian"];
 
 function tmdbLaneParams(kind, lane) {
   const isFilm = kind === "film";
+  const crimeGenres = isFilm ? "80|9648|53" : "80|9648|53|18";
   const params = {
-    core: {
-      sort: "vote_average.desc",
-      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
-    },
-    popular: {
-      sort: "popularity.desc",
-      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
-    },
-    recent: {
-      sort: isFilm ? "primary_release_date.desc" : "first_air_date.desc",
-      genres: isFilm ? "53|80|9648|27" : "80|9648|53|18"
-    },
-    crime: {
-      sort: "vote_average.desc",
-      genres: isFilm ? "80|9648|53" : "80|9648|18"
-    },
-    psychological: {
-      sort: "vote_average.desc",
-      genres: isFilm ? "53|9648|18" : "53|9648|18|80"
-    },
-    underseen: {
-      sort: "popularity.desc",
-      genres: isFilm ? "80|53|9648|18|27" : "80|53|9648|18"
-    },
-    dystopian: {
-      sort: "vote_average.desc",
-      genres: isFilm ? "53,878" : "80,10765"
-    }
+    core: { sort: "vote_average.desc", genres: isFilm ? "53|80|9648|27" : "80|9648|53|18" },
+    popular: { sort: "popularity.desc", genres: isFilm ? "53|80|9648|27" : "80|9648|53|18" },
+    recent: { sort: isFilm ? "primary_release_date.desc" : "first_air_date.desc", genres: isFilm ? "53|80|9648|27" : "80|9648|53|18" },
+    crime: { sort: "vote_average.desc", genres: crimeGenres },
+    psychological: { sort: "vote_average.desc", genres: isFilm ? "53|9648|18|27" : "53|9648|18|80" },
+    underseen: { sort: "popularity.desc", genres: isFilm ? "80|53|9648|18|27" : "80|53|9648|18" },
+    serialKiller: { sort: "vote_average.desc", genres: crimeGenres, keyword: "serial killer" },
+    missingPersons: { sort: "vote_average.desc", genres: crimeGenres, keyword: "missing person" },
+    coldCases: { sort: "vote_average.desc", genres: crimeGenres, keyword: "cold case" },
+    nordic: { sort: "vote_average.desc", genres: crimeGenres, keyword: "nordic noir" },
+    dystopian: { sort: "vote_average.desc", genres: isFilm ? "53,878" : "80,10765" }
   };
   return params[lane] || params.core;
+}
+
+async function getTmdbKeywordId(query, env, db) {
+  const normalized = normalizeTitle(query);
+  const cacheKey = "cinema/tmdb-keyword/" + normalized.replace(/[^a-z0-9]+/g, "-") + ".json";
+  const cached = await getJson(db, cacheKey, null).catch(() => null);
+  if (cached?.expiresAt > Date.now()) return cached.id || null;
+
+  const params = new URLSearchParams({ api_key: env.TMDB_API_KEY, query, page: "1" });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch("https://api.themoviedb.org/3/search/keyword?" + params, {
+      headers: { Accept: "application/json" }, signal: controller.signal
+    });
+    if (!response.ok) throw new Error("TMDB keyword search HTTP " + response.status);
+    const data = await response.json();
+    const results = Array.isArray(data.results) ? data.results : [];
+    const exact = results.find(item => normalizeTitle(item.name) === normalized);
+    const selected = exact || results[0];
+    const id = Number(selected?.id) || null;
+    await putJson(db, cacheKey, {
+      id,
+      expiresAt: Date.now() + (id ? 30 : 7) * 24 * 60 * 60 * 1000
+    }).catch(() => {});
+    return id;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function getTmdbPage(kind, page, env, db, lane = "core") {
@@ -354,8 +367,17 @@ async function getTmdbPage(kind, page, env, db, lane = "core") {
     page: String(page)
   });
   const isFilm = kind === "film";
-  params.set("with_genres", tmdbLaneParams(kind, lane).genres);
+  const laneConfig = tmdbLaneParams(kind, lane);
+  params.set("with_genres", laneConfig.genres);
   params.set("without_genres", isFilm ? "14,16,10751" : "14,16,10762,10751");
+  if (laneConfig.keyword) {
+    try {
+      const keywordId = await getTmdbKeywordId(laneConfig.keyword, env, db);
+      if (keywordId) params.set("with_keywords", String(keywordId));
+    } catch (error) {
+      console.warn("TMDB keyword lookup unavailable:", laneConfig.keyword, error?.name || "Error");
+    }
+  }
   if (!isFilm) params.set("first_air_date.gte", "1990-01-01");
 
   const controller = new AbortController();
@@ -410,9 +432,14 @@ async function getTmdbPageCandidates(kind, page, env, db, lane = "core") {
       why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
     };
   }).filter(item =>
-    item.tmdbId && item.title && item.tmdbRating >= 6.5 && item.voteCount >= 100 &&
+    item.tmdbId && item.title && item.tmdbRating >= 6.5 &&
+    item.voteCount >= (lane === "underseen" ? 40 : 100) &&
     !isWatchedDynamic(item, watchedKeys)
-  ).map(item => ({ ...item, recommendationScore: scoreCinemaCandidate(item) }))
+  ).map(item => ({
+    ...item,
+    why: explainCinemaCandidate(item),
+    recommendationScore: scoreCinemaCandidate(item)
+  }))
     .sort((a, b) => b.recommendationScore - a.recommendationScore);
   return { items, totalPages: pageData.totalPages };
 }
@@ -427,8 +454,6 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     recommendationTitleKeys(item).some(key => recentTitleKeys.has(key));
   const requestedFilmCount = kind === "series" ? 0 : kind === "film" ? 5 : 4;
   const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? 5 : 1;
-  const staticFilms = staticUnseen.filter(item => item.type === "film" && !isAlreadyRecommended(item)).length;
-  const staticSeries = staticUnseen.filter(item => item.type === "series" && !isAlreadyRecommended(item)).length;
 
   let queueFilm = (state.tmdbQueueFilm || []).filter(item =>
     item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
@@ -457,11 +482,14 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
     let cursors = type === "film" ? laneCursorFilm : laneCursorSeries;
     let laneIndex = type === "film" ? laneIndexFilm : laneIndexSeries;
     let loadedThisTurn = 0;
-    while (queue.length < target && laneIndex < TMDB_DISCOVERY_LANES.length && loadedThisTurn < 3) {
+    let skippedExhaustedLanes = 0;
+    while (queue.length < target && laneIndex < TMDB_DISCOVERY_LANES.length &&
+      loadedThisTurn < 3 && skippedExhaustedLanes < TMDB_DISCOVERY_LANES.length) {
       const lane = TMDB_DISCOVERY_LANES[laneIndex];
       const cursor = cursors[lane] || { page: 1, totalPages: 500 };
       if (cursor.page > cursor.totalPages) {
         laneIndex += 1;
+        skippedExhaustedLanes += 1;
         continue;
       }
       try {
@@ -471,7 +499,10 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
         queue.push(...pageResult.items.filter(item => !known.has(recommendationKey(item))));
         cursors[lane] = { page: cursor.page + 1, totalPages };
         loadedThisTurn += 1;
-        if (cursors[lane].page > totalPages) laneIndex += 1;
+        skippedExhaustedLanes = 0;
+        // Sample each discovery lane in turn instead of exhausting hundreds of
+        // pages from the first lane before ever reaching the others.
+        laneIndex += 1;
       } catch (error) {
         console.warn("TMDB catalogue page unavailable:", type, lane, cursor.page, error?.name || "Error");
         break;
@@ -498,7 +529,10 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
 
   const uniqueCatalogue = [...new Map(catalogue
     .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
-    .map(item => [recommendationKey(item), item])).values()];
+    .map(item => [recommendationKey(item), item])).values()]
+    .sort((a, b) => scoreCinemaCandidate(b) - scoreCinemaCandidate(a) ||
+      Number(b.popularity || 0) - Number(a.popularity || 0) ||
+      String(b.year || "").localeCompare(String(a.year || "")));
   const pick = (type, count) => uniqueCatalogue
     .filter(item => item.type === type && !isAlreadyRecommended(item))
     .slice(0, count);
