@@ -335,14 +335,20 @@ export function normalizeYandexSearchResults(result, limit = 20) {
   }).filter(Boolean);
 }
 
-export async function searchYandexMusicTracks(query, env, limit = 20) {
+export async function searchYandexMusicTracks(query, env, limit = 20, timeoutMs = 4500) {
   const text = String(query || "").trim();
   if (!text) return [];
   const token = await getYandexAccessToken(env);
   if (!token) return [];
   const params = new URLSearchParams({ text, type: "track", page: "0" });
-  const result = await yandexRequest("/search?" + params, token);
-  return normalizeYandexSearchResults(result, limit);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(250, Number(timeoutMs) || 4500));
+  try {
+    const result = await yandexRequest("/search?" + params, token, { signal: controller.signal });
+    return normalizeYandexSearchResults(result, limit);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000, executionCtx = null) {
