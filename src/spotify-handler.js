@@ -1,7 +1,8 @@
 import { getJson, putJson } from "./d1-store.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
-import { syncMusicLibraryPreferences } from "./user-profile.js";
+import { findUserProfile, syncMusicLibraryPreferences } from "./user-profile.js";
+import { getMusicCatalogArtists } from "./music-catalog.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -958,7 +959,7 @@ export function prependLikedArtistCandidates(candidates = [], likedArtists = [])
   return result;
 }
 
-export function normalizeSharedMusicPreferences(preferences = []) {
+export function getMusicFeedbackSignals(feedback = {}) {\n  const likedArtists = new Set();\n  const dislikedArtistTracks = new Map();\n  const likedGenres = new Set();\n  const dislikedGenreTracks = new Map();\n  for (const [id, item] of Object.entries(feedback || {})) {\n    const artist = String(item?.primaryArtist || "").trim();\n    const trackKey = String(item?.name || item?.trackName || id).toLocaleLowerCase("ru").trim();\n    if (item?.vote === "like") {\n      if (artist) likedArtists.add(artist);\n      for (const genre of item.genres || []) if (genre) likedGenres.add(String(genre).trim());\n    }\n    if (item?.vote === "dislike") {\n      if (artist) { const key = artist.toLocaleLowerCase("ru"); const set = dislikedArtistTracks.get(key) || new Set(); set.add(trackKey); dislikedArtistTracks.set(key, set); }\n      for (const genre of item.genres || []) { const key = String(genre || "").trim().toLocaleLowerCase("ru"); if (key) { const set = dislikedGenreTracks.get(key) || new Set(); set.add(trackKey); dislikedGenreTracks.set(key, set); } }\n    }\n  }\n  return {\n    likedArtists: [...likedArtists],\n    avoidedArtists: [...dislikedArtistTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name),\n    likedGenres: [...likedGenres],\n    avoidedGenres: [...dislikedGenreTracks.entries()].filter(([, tracks]) => tracks.size >= 2).map(([name]) => name)\n  };\n}\n\nexport function normalizeSharedMusicPreferences(preferences = []) {
   const result = { likedArtists: [], avoidedArtists: [], likedGenres: [], avoidedGenres: [] };
   for (const item of Array.isArray(preferences) ? preferences : []) {
     if (item?.category !== "music" || typeof item.text !== "string") continue;
@@ -1011,8 +1012,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   p.genres = Array.isArray(p.genres) ? p.genres : [];
   p.primaryGenres = Array.isArray(p.primaryGenres) ? p.primaryGenres : [];
   p.yandexMusic = yandexProfile;
-  const libraryLearning = env.USER_PROFILE_ID
-    ? await syncMusicLibraryPreferences(db, env.USER_PROFILE_ID, {
+  const linkedProfile = env.USER_PROFILE_ID
+    ? null
+    : await findUserProfile(db, "telegram", chatId).catch(() => null);
+  const activeProfileId = env.USER_PROFILE_ID || linkedProfile?.id || "";
+  const libraryLearning = activeProfileId
+    ? await syncMusicLibraryPreferences(db, activeProfileId, {
         spotify: p.saved || [],
         yandex: p.yandexMusic?.saved || []
       }).catch(error => {
@@ -1029,7 +1034,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
   const yandexArtists = p.yandexMusic?.artists || [];
   const yandexTracks = [...(p.yandexMusic?.recent || []), ...(p.yandexMusic?.saved || [])];
-  const learned = normalizeSharedMusicPreferences(libraryLearning?.preferences || env.USER_PROFILE_PREFERENCES || []);
+  const learned = normalizeSharedMusicPreferences(env.USER_PROFILE_PREFERENCES || libraryLearning?.preferences || linkedProfile?.preferences || []);
   const sharedLikedArtists = learned.likedArtists;
   const sharedAvoidArtists = new Set(learned.avoidedArtists.map(term => term.toLocaleLowerCase("ru")));
   const sharedLikedGenres = learned.likedGenres;
@@ -1052,7 +1057,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     recommendationState
   });
   const likedArtistNames = [...new Set([
-    ...Object.values(state.feedback || {}).filter(v => v?.vote === "like").map(v => String(v.primaryArtist || "").trim()).filter(Boolean),
+    ...feedbackSignals.likedArtists,
     ...sharedLikedArtists
   ])];
   const libraryGenres = [...new Set([
@@ -1083,7 +1088,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const candidates = [];
   const candidateProfileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
   const familiarArtists = new Set(candidateProfileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
-  const russianArtists = [
+  const catalogArtists = await getMusicCatalogArtists(db, { limit: 180 }).catch(() => []);\n  const catalogArtistNames = catalogArtists.filter(item => item.sources?.includes("Altwall")).map(item => item.name);\n  const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "7000$", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
     "Catharsis", "Оригами", "Jane Air", "Animal ДжаZ", "Порнофильмы",
