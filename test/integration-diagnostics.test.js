@@ -125,8 +125,8 @@ test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fal
     });
     assert.equal(result.checks.bingFallback.status, "ok");
     assert.equal(result.checks.bingFallback.provider, "bing_rss");
-    assert.equal(result.checks.bingFallback.ozonSearchResults, 2);
-    assert.equal(result.checks.bingFallback.kinopoiskSearchResults, 2);
+    assert.equal(result.checks.bingFallback.ozonRawResultCount, 2);
+    assert.equal(result.checks.bingFallback.kinopoiskRawResultCount, 2);
     assert.equal(result.checks.bingFallback.ozonProductResults, 1);
     assert.equal(result.checks.bingFallback.kinopoiskCardFound, true);
     assert.equal(result.checks.bingFallback.kinopoiskRatingFound, true);
