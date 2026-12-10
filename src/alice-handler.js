@@ -630,6 +630,13 @@ async function handler(req, res, env = {}) {
       return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
+    if (isSongOfDayIntent(text)) {
+      const song = await getLatestSongOfDay(env.DB);
+      const answer = renderAliceSongOfDay(song);
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
+    }
+
     if (isSavedCouponsIntent(text)) {
       const telegramUserId = linkedProfile?.id
         ? await findLinkedPlatformUserId(env.DB, linkedProfile.id, "telegram").catch(() => "")
@@ -663,10 +670,18 @@ async function handler(req, res, env = {}) {
     }
 
     if (isMusicControlIntent(text)) {
-      const musicAnswer = await handleSpotifyCommand(text, linkedProfile?.id || aliceIdentityId || body?.session?.session_id || "alice-user", {
+      const musicResult = await handleSpotifyCommand(text, linkedProfile?.id || aliceIdentityId || body?.session?.session_id || "alice-user", {
         ...env,
         USER_PROFILE_PREFERENCES: profilePreferences
       });
+      let musicAnswer = "";
+      if (musicResult && typeof musicResult === "object" && Array.isArray(musicResult.messages)) {
+        musicAnswer = String(musicResult.voiceText || musicResult.messages.slice(0, 4)
+          .map(message => stripVoiceMarkup(message?.text || "")).join(" "));
+        if (typeof musicResult.afterSend === "function") await musicResult.afterSend(4);
+      } else {
+        musicAnswer = stripVoiceMarkup(musicResult);
+      }
       const history = [
         ...oldHistory,
         { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) },
