@@ -452,13 +452,15 @@ export async function recordMusicFeedback(chatId, trackId, vote, db, userId = ch
     name: meta.name,
     artists: meta.artists || "",
     primaryArtist: meta.primaryArtist || "",
+    genres: Array.isArray(meta.genres) ? meta.genres : [],
     updatedAt: new Date().toISOString()
   };
   await putJson(db, pathname, state);
   if (platform !== "alice" || sharedProfile) {
     try {
       await recordProfileEvent(db, platform, userId, "music_feedback", {
-        category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
+        category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || "",
+        genres: Array.isArray(meta.genres) ? meta.genres : []
       });
       const artist = String(meta.primaryArtist || "").trim();
       if (artist) {
@@ -472,6 +474,22 @@ export async function recordMusicFeedback(chatId, trackId, vote, db, userId = ch
           await addUserPreference(db, platform, userId, {
             category: "music", sentiment: vote === "like" ? "like" : "avoid",
             text: "Исполнитель: " + artist, source: "music_feedback"
+          });
+        }
+      }
+      const genres = [...new Set((Array.isArray(meta.genres) ? meta.genres : []).map(value => String(value || "").trim()).filter(Boolean))];
+      for (const genre of genres) {
+        const genreKey = genre.toLocaleLowerCase("ru");
+        const dislikedGenreTracks = new Set(Object.values(state.feedback)
+          .filter(item => item?.vote === "dislike" && (item.genres || []).some(value => String(value || "").toLocaleLowerCase("ru") === genreKey))
+          .map(item => String(item.name || "").toLocaleLowerCase("ru").trim())
+          .filter(Boolean));
+        if (vote === "like" || dislikedGenreTracks.size >= 2) {
+          await addUserPreference(db, platform, userId, {
+            category: "music",
+            sentiment: vote === "like" ? "like" : "avoid",
+            text: "Жанр: " + genre,
+            source: "music_feedback"
           });
         }
       }
