@@ -193,10 +193,7 @@ export async function runIntegrationSmokeTest(env = {}, options = {}) {
     options.skipSpotify === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkSpotify(env),
     options.skipGemini === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkGemini(env)
   ]);
-  const bingFallback = options.forceBing === true ? await checkBingFallback() : { status: "not_requested" };
-  return {
-    ok: true,
-    readOnly: true,
-    checks: { telegram, ozon, cinema, kinopoisk, spotify, gemini, bingFallback }
-  };
+  const checks = { telegram, ozon, cinema, kinopoisk, spotify, gemini };
+  if (options.forceBing === true) checks.bingFallback = await checkBingFallback();
+  return { ok: true, readOnly: true, checks };
 }
