@@ -297,7 +297,7 @@ export function isWatchedDynamic(item, watchedKeys) {
   ].some(key => watchedKeys.has(key));
 }
 
-const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime"];
+const TMDB_DISCOVERY_LANES = ["core", "popular", "recent", "crime", "psychological", "underseen"];
 
 function tmdbLaneParams(kind, lane) {
   const isFilm = kind === "film";
@@ -317,6 +317,14 @@ function tmdbLaneParams(kind, lane) {
     crime: {
       sort: "vote_average.desc",
       genres: isFilm ? "80|9648|53" : "80|9648|18"
+    },
+    psychological: {
+      sort: "vote_average.desc",
+      genres: isFilm ? "53|9648|18" : "53|9648|18|80"
+    },
+    underseen: {
+      sort: "popularity.desc",
+      genres: isFilm ? "80|53|9648|18|27" : "80|53|9648|18"
     }
   };
   return params[lane] || params.core;
@@ -336,8 +344,8 @@ async function getTmdbPage(kind, page, env, db, lane = "core") {
     language: "ru-RU",
     sort_by: tmdbLaneParams(kind, lane).sort,
     "vote_average.gte": "6.5",
-    "vote_average.lte": "7.8",
-    "vote_count.gte": "100",
+    "vote_average.lte": lane === "underseen" ? "8.0" : "7.8",
+    "vote_count.gte": lane === "underseen" ? "40" : "100",
     include_adult: "false",
     page: String(page)
   });
