@@ -622,6 +622,17 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     return { ...track, genreInfo: await cache.get(key) };
   }));
 }
+export function buildVoiceTrackSummary(title, tracks, note = "", limit = 4) {
+  const selected = (Array.isArray(tracks) ? tracks : []).slice(0, Math.max(1, Math.min(4, Number(limit) || 4)));
+  const lines = selected.map((track, index) => {
+    const artist = (track?.artists || []).map(item => String(item?.name || "").trim()).filter(Boolean).join(", ");
+    const year = String(track?.album?.release_date || "").slice(0, 4);
+    return (index + 1) + ". " + (artist ? artist + " — " : "") + String(track?.name || "Без названия") + (year ? ", " + year : "");
+  });
+  const parts = [title, note, ...lines].map(value => String(value || "").trim().replace(/[.!?]+$/g, "")).filter(Boolean);
+  return parts.length ? parts.join(". ") + "." : "Не удалось подготовить музыкальную подборку.";
+}
+
 export function buildTrackRecommendationMessages(title, tracks, note = "") {
   return tracks.map((track, index) => {
     const artists = (track.artists || []).map(artist => artist.name).join(", ");
@@ -667,21 +678,34 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
   }
   const messages = buildTrackRecommendationMessages(title, enriched, note);
   if (!chatId) return messages.map(message => message.text).join("\\n\\n");
-  for (const track of enriched) {
-    if (!track.id) continue;
-    const artists = (track.artists || []).map(artist => artist.name).join(", ");
-    const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
-    state.trackMeta[String(track.id)] = { name: track.name, artists, primaryArtist };
-  }
+  const voiceText = buildVoiceTrackSummary(title, enriched, note, 4);
+  const currentIds = new Set(enriched.map(track => String(track.id)).filter(Boolean));
+  const currentKeys = new Set(enriched.map(recommendationTrackKey).filter(Boolean));
+  // personalizedMusic prepares a provisional state before delivery; remove this
+  // batch from the base so Alice can commit only the tracks she actually speaks.
+  const baseTrackIds = (state.recentTrackIds || []).filter(id => !currentIds.has(String(id)));
+  const baseTrackKeys = (state.recentTrackKeys || []).filter(key => !currentKeys.has(key));
   return {
     messages,
-    afterSend: () => saveMusicRecommendationState(chatId, {
-      ...state,
-      recentTrackIds: [...new Set([...(state.recentTrackIds || []), ...enriched.map(track => String(track.id)).filter(Boolean)])],
-      recentTrackKeys: [...new Set([...(state.recentTrackKeys || []), ...enriched.map(recommendationTrackKey)])],
-      trackMeta: state.trackMeta,
-      updatedAt: new Date().toISOString()
-    }, db)
+    voiceText,
+    afterSend: async (count = enriched.length) => {
+      const safeCount = Math.max(1, Math.min(enriched.length, Math.trunc(Number(count) || enriched.length)));
+      const delivered = enriched.slice(0, safeCount);
+      const trackMeta = { ...(state.trackMeta || {}) };
+      for (const track of delivered) {
+        if (!track.id) continue;
+        const artists = (track.artists || []).map(artist => artist.name).join(", ");
+        const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
+        trackMeta[String(track.id)] = { name: track.name, artists, primaryArtist };
+      }
+      return saveMusicRecommendationState(chatId, {
+        ...state,
+        recentTrackIds: [...new Set([...baseTrackIds, ...delivered.map(track => String(track.id)).filter(Boolean)])],
+        recentTrackKeys: [...new Set([...baseTrackKeys, ...delivered.map(recommendationTrackKey).filter(Boolean)])],
+        trackMeta,
+        updatedAt: new Date().toISOString()
+      }, db);
+    }
   };
 }
 const RUSSIAN_ARTIST_NAMES = new Set([
