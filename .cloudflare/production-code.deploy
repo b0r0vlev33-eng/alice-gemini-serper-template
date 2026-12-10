@@ -41,3 +41,10 @@ Spotify request-budget hardening (PR #20, merge commit d560df1962bf8a89926b1855a
 - Reduce genre and artist catalog searches per recommendation to limit rate-limit pressure.
 - Keep Yandex Music fallback, explicit feedback, cross-source duplicate filtering, and Retry-After cooldown handling.
 - Validation: 229/229 tests passed.
+
+Telegram menu action delivery fix (PR #21, merge commit c455ae587fb7ecf4a9fde172dcad525dc38256cd):
+- Pass the Cloudflare Worker execution context into the Telegram webhook handler.
+- Acknowledge inline menu callbacks immediately and run potentially slow menu commands with ctx.waitUntil(), then send their results directly to the existing private chat.
+- Keep a synchronous fallback for non-Cloudflare/test callers.
+- Preserve the existing bot, webhook URL, secrets, production D1 data, and approved cron schedules.
+- Validation: GitHub Actions test workflow passed.
