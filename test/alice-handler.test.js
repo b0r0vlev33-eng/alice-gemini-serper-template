@@ -533,3 +533,49 @@ test("Alice Rostov news waits long enough for RSS feeds that respond after 1.4 s
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Alice serves the cached current-day news snapshot for Rostov voice requests", async () => {
+  const db = createProfileDb();
+  const date = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow", day: "numeric", month: "long", year: "numeric"
+  }).format(new Date());
+  db.objects.set("news/today-snapshot.json", {
+    key: "news/today-snapshot.json",
+    value: JSON.stringify({
+      date,
+      items: [{
+        title: "В Ростове открыли новый городской парк",
+        snippet: "Городская новость с подтверждённой локальной привязкой.",
+        source: "161.ру",
+        link: "https://news.example/rostov-park",
+        newsGroup: "Ростов и Ростовская область"
+      }, {
+        title: "В России изменили правила выплат",
+        snippet: "Федеральная новость.",
+        source: "РИА Новости",
+        link: "https://news.example/russia",
+        newsGroup: "Россия"
+      }]
+    }),
+    content_type: "application/json"
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("RSS should not be fetched when today's cache exists"); };
+  try {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        request: { command: "Новости Ростова" },
+        session: { user: { user_id: "alice-news-cache-user" }, application: { application_id: "skill-news" } }
+      })
+    }), { DB: db });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(data.response.text, /Новости Ростова и области/);
+    assert.match(data.response.text, /В Ростове открыли новый городской парк/);
+    assert.doesNotMatch(data.response.text, /В России изменили правила выплат/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
