@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseYoutubeReviewResults, parseYoutubeCuratedResults } from "../src/youtube-cinema.js";
+import { parseYoutubeReviewResults, parseYoutubeCuratedResults, attachYoutubeCinemaContext } from "../src/youtube-cinema.js";
 
 test("YouTube film reviews require a matching title, review signal, and real video URL", () => {
   const item = { title: "Пленницы", originalTitle: "Prisoners" };
@@ -69,4 +69,45 @@ test("YouTube curated lists accept public video and playlist links only", () => 
   ]);
   assert.equal(results.length, 2);
   assert.match(results[1].url, /^https:\/\/www\.youtube\.com\/playlist/);
+});
+
+
+test("Cached YouTube curated results are revalidated before being shown", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("cache hit must not fetch"); };
+  const expiresAt = Date.now() + 60_000;
+  const rows = new Map([
+    ["cinema/youtube-reviews/film/123.json", JSON.stringify({ expiresAt, reviews: [] })],
+    ["cinema/youtube-curated/film.json", JSON.stringify({
+      expiresAt,
+      items: [{
+        title: "Suspect HD 2013 (Thriller). Best Film",
+        snippet: "Best Crime Thriller Movies",
+        url: "https://www.youtube.com/watch?v=abcdefghijk"
+      }]
+    })]
+  ]);
+  const db = {
+    prepare(sql) {
+      let key = "";
+      let value = "";
+      return {
+        bind(...args) { key = args[0]; value = args[1]; return this; },
+        async first() {
+          const stored = rows.get(key);
+          return stored === undefined ? null : { key, value: stored, content_type: "application/json" };
+        },
+        async run() { rows.set(key, value); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  try {
+    const result = await attachYoutubeCinemaContext([{
+      tmdbId: "123", type: "film", title: "Пленницы", originalTitle: "Prisoners", year: 2013
+    }], "film", { SERPER_API_KEY: "test-key" }, db);
+    assert.equal(result.enabled, true);
+    assert.equal(result.curated.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
