@@ -104,16 +104,17 @@ export function parseAltwallGenreIndex(html) {
   return [...genres.values()];
 }
 
-export function parseAltwallGenreArtists(html, genreName) {
+export function parseAltwallGenreArtists(html, genreName, genreUrl = "") {
   const artists = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*(?:groups|group)\.php\?show=([^"'&]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const name = normalize(match[2]);
     if (!name || name.length > 100 || /^(?:читать|далее|поиск|группы)$/i.test(name)) continue;
     const key = name.toLocaleLowerCase("ru");
-    const current = artists.get(key) || { name, genres: [], sources: [] };
+    const current = artists.get(key) || { name, genres: [], sources: [], urls: [] };
     if (!current.genres.includes(genreName)) current.genres.push(genreName);
     if (!current.sources.includes("Altwall")) current.sources.push("Altwall");
+    if (genreUrl && !current.urls.includes(genreUrl)) current.urls.push(genreUrl);
     artists.set(key, current);
   }
   return [...artists.values()];
@@ -206,7 +207,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         try {
           const page = await fetchWithTimeout("https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id), timeoutMs);
           if (!page.ok) throw new Error("HTTP " + page.status);
-          return parseAltwallGenreArtists(await page.text(), genre.name);
+          return parseAltwallGenreArtists(await page.text(), genre.name, "https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id));
         } catch (error) {
           diagnostics.failed.push("Altwall:" + genre.name + ":" + (error?.name || "Error"));
           return [];
