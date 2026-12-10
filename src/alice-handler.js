@@ -30,7 +30,7 @@ function extractProfileLinkCode(text) {
 function profileIntent(text) {
   const value = String(text || "").trim();
   if (/^(?:что ты обо мне знаешь|покажи мой профиль|мой профиль|мои предпочтения)(?:[.!?\s]|$)/iu.test(value)) return "show";
-  if (/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нравится|я люблю|мне не нравится|я не люблю|не предлагай мне)\s+.+$/iu.test(value)) return "remember";
+  if (/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нравится|я люблю|люблю|мне не нравится|я не люблю|не люблю|не предлагай(?: мне)?)\s+.+$/iu.test(value)) return "remember";
   if (/^(?:удали|забудь) мои предпочтения(?:\s+.*)?$/iu.test(value)) return "forget";
   return "";
 }
