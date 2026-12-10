@@ -1105,6 +1105,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return [];
     }
   })();
+  // Keep the merged catalog mutable for the existing reserve-expansion path.
   let yandexCatalog = await yandexCatalogPromise;
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
