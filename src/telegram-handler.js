@@ -402,7 +402,7 @@ async function getTmdbPage(kind, page, env, db, lane = "core") {
   }
 }
 
-async function getTmdbPageCandidates(kind, page, env, db, lane = "core") {
+export async function getTmdbPageCandidates(kind, page, env, db, lane = "core") {
   if (!env.TMDB_API_KEY) return { items: [], totalPages: 0 };
   const pageData = await getTmdbPage(kind, page, env, db, lane);
   const isFilm = kind === "film";
