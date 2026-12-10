@@ -225,8 +225,8 @@ test("free search alternative diagnostics run both DuckDuckGo and Mojeek from th
   try {
     const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
     const providers = result.checks.freeSearchAlternatives.providers;
-    assert.equal(providers.duckduckgo.status, "ok");
-    assert.equal(providers.mojeek.status, "ok");
+    assert.equal(providers.duckduckgo.status, "usable_results");
+    assert.equal(providers.mojeek.status, "usable_results");
     assert.equal(providers.duckduckgo.ozonProductResults, 1);
     assert.equal(providers.duckduckgo.kinopoiskCardFound, true);
     assert.equal(providers.mojeek.ozonProductResults, 1);
@@ -253,8 +253,8 @@ test("free search diagnostics parse Google and Yahoo HTML result links", async (
   try {
     const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
     const providers = result.checks.freeSearchAlternatives.providers;
-    assert.equal(providers.google.status, "ok");
-    assert.equal(providers.yahoo.status, "ok");
+    assert.equal(providers.google.status, "usable_results");
+    assert.equal(providers.yahoo.status, "usable_results");
     assert.equal(providers.google.ozonProductResults, 1);
     assert.equal(providers.google.kinopoiskCardFound, true);
     assert.equal(providers.yahoo.ozonProductResults, 1);
@@ -281,8 +281,8 @@ test("free search diagnostics parse Startpage and AOL result links", async () =>
   try {
     const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
     const providers = result.checks.freeSearchAlternatives.providers;
-    assert.equal(providers.startpage.status, "ok");
-    assert.equal(providers.aol.status, "ok");
+    assert.equal(providers.startpage.status, "usable_results");
+    assert.equal(providers.aol.status, "usable_results");
     assert.equal(providers.startpage.ozonProductResults, 1);
     assert.equal(providers.startpage.kinopoiskCardFound, true);
     assert.equal(providers.aol.ozonProductResults, 1);

@@ -236,7 +236,8 @@ async function checkFreeSearchAlternatives() {
       const products = parseOzonProductResults("робот-пылесос", ozon, []);
       const film = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, kinopoisk);
       output[provider] = {
-        status: "ok",
+        status: products.length || film?.kinopoiskUrl ? "usable_results" : "no_relevant_results",
+        transportStatus: "ok",
         ozonRawResultCount: ozon.length,
         ozonProductResults: products.length,
         kinopoiskRawResultCount: kinopoisk.length,
