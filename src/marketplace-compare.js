@@ -270,8 +270,11 @@ export async function compareMarketplacePrices(query, env = {}, coupons = [], ti
         fetch(url, { ...options, signal: AbortSignal.timeout(wbTimeout) })
       );
     } catch { wildberries = null; }
-    if (wildberries?.ok && Array.isArray(wildberries.items) && wildberries.items.length) {
-      const wbItems = wildberries.items.slice(0, 3).map(item =>
+    const pricedWildberriesItems = (Array.isArray(wildberries?.items) ? wildberries.items : [])
+      .filter(item => Number.isFinite(Number(item.price)) && Number(item.price) > 0)
+      .sort((a, b) => Number(a.price) - Number(b.price));
+    if (wildberries?.ok && pricedWildberriesItems.length) {
+      const wbItems = pricedWildberriesItems.slice(0, 3).map(item =>
         "• <b>" + escapeHtml(item.title) + "</b>" +
         (item.price != null ? "\nЦена: " + money(item.price) : "\nЦена не получена") +
         (item.rating != null ? " · рейтинг " + escapeHtml(item.rating) : "") +
