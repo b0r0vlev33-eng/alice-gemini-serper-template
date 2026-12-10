@@ -356,6 +356,8 @@ jobs:
             echo "$response" | jq '{readOnly, marketplace, status, httpStatus, itemCount, items, finalHost}'
             if ! echo "$response" | jq -e '.readOnly == true and .status == "usable_results" and .itemCount >= 1' >/dev/null; then
               echo "::warning::Direct $marketplace catalog did not provide parseable public product cards; it will not be enabled as a fallback."
+            elif [[ "$marketplace" == "wildberries" ]] && ! echo "$response" | jq -e 'any(.items[]; (.price // 0) > 0)' >/dev/null; then
+              echo "::warning::Wildberries returned product cards but no confirmed prices; do not enable price comparison yet."
             fi
           done
 
