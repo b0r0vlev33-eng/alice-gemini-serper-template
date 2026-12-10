@@ -1140,7 +1140,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     "Морок", "Альгиз", "Чёрная Жемчужина", "Sacra", "Electric Chinas", "Fire'n'Roll"
   ];
   if (mode === "russian") {
-    candidates.push(...russianArtists);
+    const russianCatalog = await getMusicCatalogArtists(db, { country: "Россия", limit: 600 }).catch(() => []);
+    candidates.push(...new Set([...russianArtists, ...russianCatalog.map(item => item.name)]));
   } else if (mode === "familiar") {
     for (const artist of candidateProfileArtists) {
       const name = String(artist.name || "").trim();
