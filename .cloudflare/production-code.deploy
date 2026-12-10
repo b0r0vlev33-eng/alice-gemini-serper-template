@@ -1,14 +1,11 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability, shared learning, and expanded Alice voice routes (validated source commit 5f0478fb0dc6341609094f57e5abfc13915daf37; diagnostic workflow formatter fix 580da3ee02b8133350691955a19739151759da6d):
+Telegram stability, shared profile, and Alice quota-safe rollout (validated source commit 066617838f8449c92db6adcf1c3437546d43b54f):
 - Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
 - Keep the grouped Telegram menu and inline actions; shared profile controls are available through /profile, /remember, /forget, and /link_alice.
 - Shared learning profiles connect Telegram and the existing Alice skill through a one-time hashed link code that expires after 10 minutes.
-- Telegram music and cinema feedback are recorded against the shared profile and influence later recommendations.
-- Alice voice routes include cinema recommendations and watched/disliked feedback, news categories, music and daily song, Ozon search, marketplace comparison, saved coupons, shared preferences, and cross-channel linking.
-- Add a read-only production integration diagnostic authenticated with the existing Telegram bot token; it reports the configured Gemini primary model's status without exposing credentials.
-- Tighten the production Alice smoke check so a generic fallback response cannot be mistaken for successful generation.
-- Automated suite: 207/207 passed (run 48489339094).
-- Isolated Cloudflare access check passed for the diagnostic endpoint and production-safe integration routes (run 48489292694).
-- Prior isolated provider checks validated live cinema, YouTube song of the day, marketplace comparison, D1 separation, and Alice Gemini/fallback response.
-- Spotify returned rate-limited during provider checks; live Spotify recommendation smoke was skipped rather than misreported as successful.
-Production deployment must keep the current Telegram webhook URL, all configured secrets, existing D1 records, and scheduled digests unchanged.
+- Telegram music and cinema feedback are recorded against the shared profile; Alice voice routes include cinema, news, Ozon search, marketplace comparison, saved coupons, shared preferences, and cross-channel linking.
+- Gemini quota handling preserves the primary 429/503 classification when the fallback request fails, so Alice returns a clear temporary-unavailability message instead of a generic error.
+- Deployment diagnostics skip live Gemini and Spotify generation/refresh calls to preserve free-tier quotas; smoke tests verify the webhook route without consuming model quota.
+- Automated suite: 210/210 passed (run 48490391510).
+- Isolated Cloudflare access check passed on the same implementation (run 48490376604); the production diagnostic previously confirmed Gemini HTTP 429 quota and Spotify HTTP 429 rate limiting.
+- No paid upgrade or credential rotation is requested. Preserve all existing secrets, webhook configuration, D1 data, and scheduled digests.
