@@ -347,7 +347,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$TEST_CRON_SECRET"
-          for marketplace in ozon yandex; do
+          for marketplace in ozon yandex wildberries; do
             response="$(curl --fail --silent --show-error --max-time 12 \
               -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
               -H "Content-Type: application/json" \

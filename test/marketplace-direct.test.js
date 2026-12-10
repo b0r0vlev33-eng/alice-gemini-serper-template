@@ -39,3 +39,26 @@ test("direct marketplace search builds a safe marketplace URL and reports transp
   assert.equal(result.status, "usable_results");
   assert.equal(result.readOnly, undefined);
 });
+
+test("Wildberries public catalog parser keeps exact model matches and normalizes prices from kopecks", async () => {
+  let requested = "";
+  const result = await searchDirectMarketplace("wildberries", "Sony WH-1000XM5", async (url, options) => {
+    requested = String(url);
+    assert.equal(options.headers.Referer, "https://www.wildberries.ru/");
+    return new Response(JSON.stringify({
+      products: [
+        { id: 12345, brand: "Sony", name: "WH-1000XM5 Black", salePriceU: 2999000, reviewRating: 4.8, feedbacks: 1200 },
+        { id: 67890, brand: "Sony", name: "WF-1000XM5", salePriceU: 1999000, reviewRating: 4.7, feedbacks: 800 }
+      ]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  assert.match(requested, /^https:\/\/search\.wb\.ru\/exactmatch\/ru\/common\/v18\/search\?/);
+  assert.match(requested, /query=Sony\+WH-1000XM5/);
+  assert.equal(result.status, "usable_results");
+  assert.equal(result.itemCount, 1);
+  assert.equal(result.items[0].title, "Sony WH-1000XM5 Black");
+  assert.equal(result.items[0].price, 29990);
+  assert.equal(result.items[0].rating, 4.8);
+  assert.equal(result.items[0].reviewCount, 1200);
+  assert.match(result.items[0].link, /wildberries\.ru\/catalog\/12345/);
+});
