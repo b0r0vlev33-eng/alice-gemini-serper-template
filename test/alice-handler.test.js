@@ -112,6 +112,8 @@ test("Alice profile intents detect explicit memory, profile lookup and forgettin
   assert.equal(profileIntent("Что ты обо мне знаешь?"), "show");
   assert.equal(profileIntent("Удали мои предпочтения по музыке"), "forget");
   assert.equal(profileIntent("Расскажи о Gojira"), "");
+  assert.equal(profileIntent("Люблю Gojira"), "remember");
+  assert.equal(profileIntent("Не люблю фильмы с мистикой"), "remember");
 });
 
 test("Alice recognizes spoken Telegram linking codes with punctuation", () => {
