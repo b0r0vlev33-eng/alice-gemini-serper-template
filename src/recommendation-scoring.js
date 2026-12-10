@@ -64,12 +64,12 @@ export function scoreCinemaCandidate(item) {
     ? (votes / (votes + priorVotes)) * rating + (priorVotes / (votes + priorVotes)) * prior
     : rating > 0 ? rating : prior;
   const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
-  const preferredRatingBonus = rating > 0 ? Math.max(0, 3.5 - Math.abs(rating - 7.2) * 1.8) : 0;
+  const preferredRatingBonus = rating > 0 ? Math.max(0, 4 - Math.abs(rating - 7.0) * 2.5) : 0;
   const formatFit = item?.type === "film" || item?.kind === "movie" ? 0.7 :
     item?.type === "series" || item?.kind === "tv" ? -0.8 : 0;
   const supernaturalPenalty = supernatural ? 7 : 0;
 
-  return Math.round((bayesian * 2 + genreFit + investigationFit + popularitySignal +
+  return Math.round((bayesian * 1.5 + genreFit + investigationFit + popularitySignal +
     preferredRatingBonus + formatFit - supernaturalPenalty - genrePenalty - sciFiPenalty) * 100) / 100;
 }
 
