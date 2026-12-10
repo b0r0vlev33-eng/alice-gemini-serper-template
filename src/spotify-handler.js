@@ -5,6 +5,8 @@ import { syncMusicLibraryPreferences } from "./user-profile.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
+const SPOTIFY_RATE_LIMIT_KEY = "spotify-api/rate-limit.json";
+let spotifyRateLimitedUntil = 0;
 const SCOPES = [
   "user-read-playback-state", "user-modify-playback-state",
   "user-read-currently-playing", "playlist-read-private",
@@ -36,12 +38,24 @@ async function spotifyFetch(url, options = {}) {
 }
 
 async function spotifyRequest(path, accessToken, options = {}) {
+  if (Date.now() < spotifyRateLimitedUntil) {
+    const blocked = new Error("Spotify временно ограничил запросы. Использую резервный каталог Яндекс Музыки.");
+    blocked.status = 429;
+    blocked.retryAfter = Math.ceil((spotifyRateLimitedUntil - Date.now()) / 1000);
+    throw blocked;
+  }
   let response;
   for (let attempt = 0; attempt < 3; attempt++) {
     response = await spotifyFetch(`${SPOTIFY}${path}`, {
       ...options,
       headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
     });
+    if (response.status === 429) {
+      const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + retryAfterSeconds * 1000);
+      }
+    }
     if (response.status !== 429 || attempt === 2) break;
 
     // Respect Spotify's Retry-After header. Never retry earlier than requested;
@@ -638,7 +652,9 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
   return tracks.map((track, index) => {
     const artists = (track.artists || []).map(artist => artist.name).join(", ");
     const primaryArtist = (track.artists || [])[0]?.name || "Исполнитель не указан";
-    const trackUrl = track.external_urls?.spotify || "https://open.spotify.com/track/" + track.id;
+    const trackUrl = track.external_urls?.spotify || track.external_urls?.yandex || (String(track.id || "").startsWith("yandex-")
+      ? "https://music.yandex.ru/"
+      : "https://open.spotify.com/track/" + track.id);
     const youtubeSearchUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(primaryArtist + " " + track.name + " official audio");
     const album = track.album?.name || "Альбом не указан";
     const albumUrl = track.album?.external_urls?.spotify;
@@ -673,7 +689,9 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
 
 async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null) {
   if (!tracks.length) return "Не удалось найти подходящие треки в Spotify.";
-  const enriched = await enrichTrackMetadata(accessToken, tracks, env);
+  const enriched = accessToken
+    ? await enrichTrackMetadata(accessToken, tracks, env)
+    : tracks.map(track => ({ ...track, genreInfo: track.genreInfo || { genres: [], sources: [], sourceCount: 0 } }));
   let state = null;
   if (chatId) {
     const loaded = stateOverride || await loadMusicRecommendationState(chatId, db);
@@ -800,8 +818,20 @@ export function normalizeSharedMusicPreferences(preferences = []) {
 async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const profileKey = "music-profile/chat-" + String(chatId || "default") + ".json";
   const cachedProfile = await getJson(db, profileKey, null).catch(() => null);
-  const liveProfile = await getMusicProfile(accessToken, env, { lightweight: true });
-  const p = mergeMusicProfiles(liveProfile, cachedProfile);
+  const storedLimit = await getJson(db, SPOTIFY_RATE_LIMIT_KEY, null).catch(() => null);
+  const storedUntil = Number(storedLimit?.until || 0);
+  spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, storedUntil);
+  let liveProfile = null;
+  if (accessToken && Date.now() >= spotifyRateLimitedUntil) {
+    try { liveProfile = await getMusicProfile(accessToken, env, { lightweight: true }); }
+    catch (error) {
+      if (error?.status !== 429) console.warn("Spotify profile refresh failed:", error?.name || "Error");
+    }
+  }
+  if (spotifyRateLimitedUntil > Date.now()) {
+    await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
+  }
+  const p = mergeMusicProfiles(liveProfile || {}, cachedProfile);
   p.yandexMusic = await maybeSyncYandexMusicProfile(env);
   const libraryLearning = env.USER_PROFILE_ID
     ? await syncMusicLibraryPreferences(db, env.USER_PROFILE_ID, {
@@ -812,7 +842,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
         return null;
       })
     : null;
-  if (hasUsableMusicProfile(liveProfile)) {
+  if (hasUsableMusicProfile(liveProfile || {})) {
     await putJson(db, profileKey, {
       ...p,
       snapshotUpdatedAt: new Date().toISOString(),
@@ -827,7 +857,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const sharedLikedGenres = learned.likedGenres;
   const sharedAvoidGenres = learned.avoidedGenres;
   const state = await loadMusicRecommendationState(chatId, db);
-  const listenedTrackIds = await getListenedTrackIds(accessToken);
+  const listenedTrackIds = accessToken && Date.now() >= spotifyRateLimitedUntil
+    ? await getListenedTrackIds(accessToken).catch(error => {
+        if (error?.status === 429) spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + Math.max(60, Number(error.retryAfter || 300)) * 1000);
+        return new Set();
+      })
+    : new Set();
   const sharedAvoidFeedback = Object.fromEntries([...sharedAvoidArtists].map((name, index) => [
     "shared-profile-" + index, { vote: "dislike", primaryArtist: name }
   ]));
@@ -914,7 +949,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ? []
     : (searchGenres.length ? searchGenres.slice(0, 3) : ["metalcore", "progressive metal", "deathcore"])
       .map(genre => ({ genre, query: genre }));
-  let spotifyRateLimited = false;
+  let spotifyRateLimited = Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
   let batches = [];
   try {
@@ -948,6 +983,23 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (spotifyRateLimited && ((!p.artists.length && !yandexArtists.length) || (!p.recent.length && !p.saved.length && !p.tracks.length && !yandexTracks.length))) {
     return "Spotify ограничил доступ к каталогу, а история прослушивания сейчас недоступна. Не буду подбирать треки вслепую, чтобы не повторять уже прослушанное.";
   }
+  let yandexCatalog = [];
+  const yandexQueries = [...new Set([
+    ...primarySearchTerms.map(item => item.query),
+    ...candidates.slice(0, mode === "russian" ? 8 : 6)
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, 9);
+  try {
+    const yandexBatches = await searchInWaves(yandexQueries, async query => {
+      try { return await searchYandexMusicTracks(query, env, 20); }
+      catch (error) {
+        console.warn("Yandex Music catalog search failed:", error?.name || "Error");
+        return [];
+      }
+    }, 2);
+    yandexCatalog = uniqueTracks(yandexBatches.flat());
+  } catch (error) {
+    console.warn("Yandex Music catalog unavailable:", error?.name || "Error");
+  }
   let deezerFallback = [];
   if (spotifyRateLimited) {
     // Prefer exact searches for adjacent artists derived from the user's own
@@ -973,7 +1025,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const preferredDiscoveryArtists = candidates.slice(0, 40);
   // Keep successful Spotify results even if a later request was rate-limited;
   // supplement them with Deezer rather than discarding the partial catalog.
-  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat(), ...deezerFallback])
+  const seenRecommendationKeys = new Set();
+  const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback])
+    .filter(track => {
+      const key = recommendationTrackKey(track);
+      if (!key || seenRecommendationKeys.has(key)) return false;
+      seenRecommendationKeys.add(key);
+      return true;
+    })
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
   for (const track of rankedTracks) {
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
@@ -1036,7 +1095,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка" + (spotifyRateLimited ? " · резервный каталог" : "");
   const note = (spotifyRateLimited
-      ? "Spotify временно ограничил поиск. Подборка собрана по Deezer; ссылки открывают поиск трека в Spotify."
+      ? (yandexCatalog.length ? "Spotify временно ограничил запросы. Использую Яндекс Музыку" : "Spotify временно ограничил поиск. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
@@ -1107,6 +1166,18 @@ export async function handleSpotifyCommand(text, chatId, env = {}) {
       const result = await syncYandexMusicProfile(env);
       if (!result.connected) return "Яндекс Музыка пока не подключена. Открой ссылку подключения, чтобы авторизовать аккаунт.";
       return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." + (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "");
+    }
+    const recommendationMatch = /^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend";
+    const expandedMatch = /^(?:расширь поиск|расширь жанры|смежные жанры|\/expand)$/i.test(value);
+    const familiarMatch = /^(?:знакомые исполнители|включи знакомых исполнителей|новые треки знакомых|\/familiar)$/i.test(value);
+    const russianMatch = /^(?:русская музыка|российская музыка|русский рок|русский металл|русская подборка|\/music_ru)$/i.test(value);
+    const foreignMatch = /^(?:зарубежная музыка|иностранная музыка|зарубежный рок|зарубежный металл|зарубежная подборка|\/music_foreign)$/i.test(value);
+    if (recommendationMatch || expandedMatch || familiarMatch || russianMatch || foreignMatch) {
+      let accessToken = null;
+      try { accessToken = await getAccessToken(env); }
+      catch (error) { console.warn("Spotify unavailable; continuing with alternate music catalog:", error?.name || "Error"); }
+      const mode = expandedMatch ? "adjacent" : familiarMatch ? "familiar" : russianMatch ? "russian" : foreignMatch ? "foreign" : "new";
+      return await personalizedMusic(accessToken, chatId, env.DB, env, mode);
     }
     const accessToken = await getAccessToken(env);
 
