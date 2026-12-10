@@ -158,6 +158,31 @@ test("explicit preferences are stored, deduplicated and removable by category", 
   assert.equal(db.events.some(event => event.event_type === "preference_updated" && JSON.parse(event.payload_json).category === "cinema"), false);
 });
 
+test("latest preference sentiment replaces older signals without overriding explicit instructions", async () => {
+  const db = createProfileDb();
+  await addUserPreference(db, "telegram", "user-42", {
+    category: "music", sentiment: "like", text: "Gojira", source: "explicit"
+  });
+  await addUserPreference(db, "telegram", "user-42", {
+    category: "music", sentiment: "avoid", text: "Gojira", source: "telegram_feedback"
+  });
+  let profile = await getUserProfile(db, "telegram", "user-42");
+  assert.equal(profile.preferences.length, 1);
+  assert.equal(profile.preferences[0].sentiment, "like");
+  await addUserPreference(db, "telegram", "user-42", {
+    category: "music", sentiment: "avoid", text: "Gojira", source: "explicit"
+  });
+  profile = await getUserProfile(db, "telegram", "user-42");
+  assert.equal(profile.preferences.length, 1);
+  assert.equal(profile.preferences[0].sentiment, "avoid");
+  await addUserPreference(db, "telegram", "user-42", {
+    category: "music", sentiment: "like", text: "Gojira", source: "telegram_feedback"
+  });
+  profile = await getUserProfile(db, "telegram", "user-42");
+  assert.equal(profile.preferences.length, 1);
+  assert.equal(profile.preferences[0].sentiment, "avoid");
+});
+
 test("interaction events are appended to the shared profile", async () => {
   const db = fakeD1();
   const result = await recordProfileEvent(db, "telegram", "user-42", "music_feedback", {
