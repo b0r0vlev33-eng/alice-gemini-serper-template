@@ -5,7 +5,7 @@ import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareInte
 import { sendPendingOzonNotifications } from "./ozon-email.js";
 import { fetchDigestCategory } from "../api/_rss.js";
 import { VIEWING_HISTORY, RECOMMENDATION_CATALOG } from "../api/_viewing-data.js";
-import { scoreCinemaCandidate, explainCinemaCandidate } from "./recommendation-scoring.js";
+import { scoreCinemaCandidate, explainCinemaCandidate, isCinemaCandidateEligible } from "./recommendation-scoring.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
 import { addUserPreference, createProfileLinkCode, ensureUserProfile, findUserProfile, getUserProfile, listUserProfileEvents, parsePreferenceUtterance, recordProfileEvent, removeUserPreferences, summarizeUserProfile } from "./user-profile.js";
@@ -693,7 +693,7 @@ async function getTmdbPage(kind, page, env, db, lane = "core") {
     api_key: env.TMDB_API_KEY,
     language: "ru-RU",
     sort_by: tmdbLaneParams(kind, lane).sort,
-    "vote_average.gte": "6.5",
+    "vote_average.gte": "5.0",
     "vote_average.lte": lane === "underseen" ? "8.0" : "7.8",
     "vote_count.gte": lane === "underseen" ? "40" : "100",
     include_adult: "false",
@@ -765,7 +765,7 @@ export async function getTmdbPageCandidates(kind, page, env, db, lane = "core") 
       why: "Ранжировано по близости к криминальным триллерам и детективам, качеству рейтинга и отсутствию мистики."
     };
   }).filter(item =>
-    item.tmdbId && item.title && item.tmdbRating >= 6.5 &&
+    item.tmdbId && item.title && isCinemaCandidateEligible(item, 5) &&
     item.voteCount >= (lane === "underseen" ? 40 : 100) &&
     !isWatchedDynamic(item, watchedKeys)
   ).map(item => ({
@@ -823,7 +823,9 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
   }
   const cinemaPreferences = (sharedProfile?.preferences || []).filter(item => item?.category === "cinema");
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || []), ...eventFeedbackKeys]);
-  const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
+  const staticUnseen = getUnseenRecommendations().filter(item =>
+    isCinemaCandidateEligible(item, 5) && !isCinemaFeedbackExcluded(item, feedbackExcluded)
+  );
   const recent = new Set(state.recentIds);
   const recentTitleKeys = new Set(state.recentTitleKeys || []);
   const isAlreadyRecommended = item => recent.has(recommendationKey(item)) ||
@@ -833,11 +835,11 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
   const requestedSeriesCount = kind === "film" ? 0 : kind === "series" ? requestedLimit : 1;
 
   let queueFilm = (state.tmdbQueueFilm || []).filter(item =>
-    item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
+    item?.tmdbId && item.title && isCinemaCandidateEligible(item, 5) && !isWatchedDynamic(item, watchedTitleKeys()) &&
     !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
   );
   let queueSeries = (state.tmdbQueueSeries || []).filter(item =>
-    item?.tmdbId && item.title && !isWatchedDynamic(item, watchedTitleKeys()) &&
+    item?.tmdbId && item.title && isCinemaCandidateEligible(item, 5) && !isWatchedDynamic(item, watchedTitleKeys()) &&
     !isCinemaFeedbackExcluded(item, feedbackExcluded) && !isAlreadyRecommended(item)
   );
   let laneCursorFilm = { ...(state.tmdbLaneCursorFilm || {}) };
@@ -905,7 +907,7 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
   let catalogue = [...staticUnseen, ...queueFilm, ...queueSeries];
 
   const uniqueCatalogue = mergeCinemaCandidates([catalogue
-    .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))])
+    .filter(item => isCinemaCandidateEligible(item, 5) && !isCinemaFeedbackExcluded(item, feedbackExcluded))])
     .sort((a, b) => scoreCinemaCandidate(b, cinemaPreferences) - scoreCinemaCandidate(a, cinemaPreferences) ||
       Number(b.popularity || 0) - Number(a.popularity || 0) ||
       String(b.year || "").localeCompare(String(a.year || "")));
@@ -1056,9 +1058,9 @@ async function renderRecommendations(kind = "all", chatId, db, env = {}) {
     const hasKinopoiskCard = Boolean(item.kinopoiskUrl || item.kinopoiskId);
     const cardLabel = hasKinopoiskCard ? "Карточка на Кинопоиске" : "Карточка TMDB";
     const kpRating = Number(item.kpRating || 0);
-    const hasKinopoiskRating = Number.isFinite(kpRating) && kpRating >= 1 && kpRating <= 10;
+    const hasKinopoiskRating = Number.isFinite(kpRating) && kpRating >= 5 && kpRating <= 10;
     const rating = hasKinopoiskRating ? kpRating : Number(item.tmdbRating || 0);
-    const ratingLabel = hasKinopoiskRating ? "Кинопоиск" : isTmdb ? "TMDB" : "Кинопоиск";
+    const ratingLabel = hasKinopoiskRating ? "Кинопоиск" : "TMDB";
     const imdbLink = item.id ? '\n<a href="https://www.imdb.com/title/' + escapeHtml(item.id) + '/">IMDb</a>' : "";
     const youtubeLines = (item.youtubeReviews || []).map(review => {
       const tone = review.tone === "positive" ? " · позитивная оценка" :

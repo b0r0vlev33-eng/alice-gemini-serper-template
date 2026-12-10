@@ -112,7 +112,7 @@ export default {
         const candidates = items.map(item => {
           const kpRating = Number(item.kpRating || 0);
           const tmdbRating = Number(item.tmdbRating || 0);
-          const hasKpRating = kpRating >= 1 && kpRating <= 10;
+          const hasKpRating = kpRating >= 5 && kpRating <= 10;
           const kpSection = item.type === "series" ? "series" : "film";
           return {
             title: item.title,
@@ -132,12 +132,14 @@ export default {
           };
         });
         return Response.json({
-          ok: candidates.length > 0,
+          ok: candidates.length > 0 && candidates.every(item => Number(item.rating) >= 5),
           testOnly: true,
           telegramDelivery: false,
           recommendationStateCommitted: false,
           kind,
           candidateCount: candidates.length,
+          minimumRating: 5,
+          allRatingsAtLeastMinimum: candidates.every(item => Number(item.rating) >= 5),
           youtubeEnabled: youtube.enabled,
           youtubeReviewCount: candidates.reduce((sum, item) => sum + item.youtubeReviews.length, 0),
           youtubeCuratedCount: youtube.curated.length,
@@ -147,7 +149,7 @@ export default {
           unseenCount: result.unseenCount || 0,
           remainingCount: result.remainingCount || 0,
           candidates
-        }, { status: candidates.length ? 200 : 502 });
+        }, { status: candidates.length > 0 && candidates.every(item => Number(item.rating) >= 5) ? 200 : 502 });
       } catch (error) {
         console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
