@@ -1113,7 +1113,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     ])].filter(term => !sharedAvoidGenres.some(avoid =>
       avoid.toLocaleLowerCase("ru") === String(term).toLocaleLowerCase("ru")
     )).slice(0, 6);
-    const reserveYandexBatches = await searchInWaves(reserveTerms, async term => {
+    const reserveArtistTerms = candidates.slice(6, 18);
+    const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, 18);
+    const reserveYandexBatches = await searchInWaves(reserveYandexQueries, async term => {
       try { return await searchYandexMusicTracks(term, env, 30); }
       catch (error) {
         console.warn("Yandex Music reserve search failed:", error?.name || "Error");
@@ -1156,7 +1158,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   }
   const title = mode === "familiar" ? "Новые треки знакомых исполнителей" : mode === "adjacent" ? "Расширенная подборка" : mode === "russian" ? "Русская музыка · персональная подборка" : mode === "foreign" ? "Зарубежная музыка · персональная подборка" : "Персональная подборка" + (spotifyRateLimited ? " · резервный каталог" : "");
   const note = (spotifyRateLimited
-      ? (yandexCatalog.length ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку" : "Spotify сейчас недоступен или ограничен. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
+      ? (yandexCatalog.length && deezerFallback.length
+          ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку и Deezer."
+          : yandexCatalog.length
+            ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку."
+            : deezerFallback.length
+              ? "Spotify сейчас недоступен или ограничен. Использую Deezer; Яндекс Музыка не вернула подходящие результаты."
+              : "Spotify сейчас недоступен или ограничен. Резервные каталоги не вернули подходящие результаты.")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
     (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
