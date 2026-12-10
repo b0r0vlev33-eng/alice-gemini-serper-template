@@ -751,6 +751,11 @@ export function isRussianLanguageTrack(track) {
   return hasCyrillic || knownRussianAct;
 }
 
+export function isMusicProfileFresh(profile, maxAgeMs = 6 * 60 * 60 * 1000, now = Date.now()) {
+  const updatedAt = Date.parse(profile?.snapshotUpdatedAt || "");
+  return Number.isFinite(updatedAt) && now >= updatedAt && now - updatedAt < maxAgeMs;
+}
+
 export function hasUsableMusicProfile(profile) {
   return Boolean(profile && (
     (profile.artists || []).length || (profile.tracks || []).length ||
@@ -822,7 +827,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const storedUntil = Number(storedLimit?.until || 0);
   spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, storedUntil);
   let liveProfile = null;
-  if (accessToken && Date.now() >= spotifyRateLimitedUntil) {
+  const cachedProfileFresh = isMusicProfileFresh(cachedProfile);
+  if (accessToken && !cachedProfileFresh && Date.now() >= spotifyRateLimitedUntil) {
     try { liveProfile = await getMusicProfile(accessToken, env, { lightweight: true }); }
     catch (error) {
       if (error?.status !== 429) console.warn("Spotify profile refresh failed:", error?.name || "Error");
@@ -864,12 +870,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const sharedLikedGenres = learned.likedGenres;
   const sharedAvoidGenres = learned.avoidedGenres;
   const state = await loadMusicRecommendationState(chatId, db);
-  const listenedTrackIds = accessToken && Date.now() >= spotifyRateLimitedUntil
-    ? await getListenedTrackIds(accessToken).catch(error => {
-        if (error?.status === 429) spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + Math.max(60, Number(error.retryAfter || 300)) * 1000);
-        return new Set();
-      })
-    : new Set();
+  // The cached profile already includes top tracks, recent plays, and saved tracks.
+  // Avoid a second round of overlapping /me endpoints on every recommendation request.
+  const listenedTrackIds = new Set();
   const sharedAvoidFeedback = Object.fromEntries([...sharedAvoidArtists].map((name, index) => [
     "shared-profile-" + index, { vote: "dislike", primaryArtist: name }
   ]));
@@ -954,7 +957,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   // If the account exposes no genre metadata, use a small set of broad terms.
   const primarySearchTerms = mode === "russian" || mode === "familiar"
     ? []
-    : (searchGenres.length ? searchGenres.slice(0, 3) : ["metalcore", "progressive metal", "deathcore"])
+    : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
       .map(genre => ({ genre, query: genre }));
   let spotifyRateLimited = !accessToken || Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
@@ -971,7 +974,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
         }
       });
       // Search adjacent artists directly as well as genres.
-      const artistSearchLimit = mode === "russian" ? 16 : mode === "familiar" ? 12 : 16;
+      const artistSearchLimit = mode === "russian" ? 6 : mode === "familiar" ? 6 : 6;
       batches = await searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
         try {
           const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
@@ -1072,7 +1075,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   if (picks.length < 8 && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     // Broaden discovery progressively when the personalized first pass is short.
     // These are catalog searches, not a relaxation of the duplicate filters.
-    const fallbackTerms = ["groove metal", "alternative metal", "nu metal", "metalcore", "progressive metal"]
+    const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
       searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
