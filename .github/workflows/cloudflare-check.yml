@@ -468,7 +468,7 @@ jobs:
           # Seeded by the Spotify recommendation smoke test above: reuse its
           # isolated profile snapshot so the Alice route tests real personalization,
           # not an empty synthetic user with a brand-new cache key.
-          run_case "music" "Посоветуй музыку" "music" '.response.text | type == "string" and length > 0 and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify"
+          run_case "music" "Посоветуй музыку" "music" '(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify"
           run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
           if [[ "${#failures[@]}" -gt 0 ]]; then
