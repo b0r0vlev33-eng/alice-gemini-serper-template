@@ -64,12 +64,14 @@ test("Serper diagnostics expose sanitized provider errors without leaking API ke
   );
   try {
     const result = await runIntegrationSmokeTest({ SERPER_API_KEY: "serper-secret-value" });
-    assert.deepEqual(result.checks.ozon, {
-      status: "rejected", httpStatus: 400, error: "Invalid API key"
-    });
-    assert.deepEqual(result.checks.kinopoisk, {
-      status: "rejected", httpStatus: 400, error: "Invalid API key"
-    });
+    assert.equal(result.checks.ozon.status, "rejected");
+    assert.equal(result.checks.ozon.httpStatus, 400);
+    assert.match(result.checks.ozon.error, /Invalid API key/);
+    assert.match(result.checks.ozon.error, /Bing fallback failed/);
+    assert.equal(result.checks.kinopoisk.status, "rejected");
+    assert.equal(result.checks.kinopoisk.httpStatus, 400);
+    assert.match(result.checks.kinopoisk.error, /Invalid API key/);
+    assert.match(result.checks.kinopoisk.error, /Bing fallback failed/);
     assert.equal(JSON.stringify(result).includes("serper-secret-value"), false);
   } finally {
     globalThis.fetch = originalFetch;
