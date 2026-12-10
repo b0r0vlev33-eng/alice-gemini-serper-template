@@ -20,6 +20,7 @@ import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate, scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
+import { refreshMusicCatalog } from "./music-catalog.js";
 
 const isolatedMusicProfileSeed = () => {
   const artists = [
@@ -732,6 +733,9 @@ export default {
         headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
       });
       if (isDaily) {
+        const musicCatalogPromise = refreshMusicCatalog(env.DB)
+          .then(result => console.log("Music catalog refreshed", result))
+          .catch(error => console.warn("Music catalog refresh failed:", error?.name || "Error"));
         const newsSnapshotPromise = getTodayNewsSnapshot()
           .then(async snapshot => {
             await putJson(env.DB, "news/today-snapshot.json", snapshot);
