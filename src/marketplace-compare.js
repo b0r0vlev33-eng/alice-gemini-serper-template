@@ -115,7 +115,7 @@ function requiredModelTokens(query) {
   const tokens = tokenize(query).filter(token => token.length > 1);
   const required = new Set();
   for (let index = 0; index < tokens.length; index += 1) {
-    if (!/\\d/.test(tokens[index])) continue;
+    if (!/\d/.test(tokens[index])) continue;
     required.add(tokens[index]);
     const previous = tokens[index - 1] || "";
     const next = tokens[index + 1] || "";
