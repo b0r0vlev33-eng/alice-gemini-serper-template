@@ -1,83 +1,40 @@
-# Яндекс Алиса + Gemini + Serper на Vercel
+# Personal Assistant — Cloudflare production
 
-Готовый шаблон вебхука для навыка Яндекс Алисы. Вам не нужно редактировать код: разместите этот репозиторий в Vercel, добавьте ключ Gemini, при желании ключ Serper, и укажите адрес вебхука в Яндекс Диалогах.
+The active production application runs on **Cloudflare Workers + D1**. The repository branch used for production is `cloudflare/migration-foundation`.
 
-## Самый простой способ — Fork
+## Live services
 
-1. На GitHub нажмите **Fork** и создайте свою копию репозитория.
-2. Откройте https://vercel.com/dashboard и нажмите **Add New… → Project**.
-3. В списке **Import Git Repository** выберите свою копию и нажмите **Import**.
-4. Нажмите **Deploy** и дождитесь завершения первого развёртывания.
-5. В проекте Vercel откройте **Settings → Environment Variables**.
-6. Создайте переменную **GEMINI_API_KEY** для окружения **Production** — ключ из Google AI Studio: https://aistudio.google.com/app/apikey.
-7. При необходимости добавьте **SERPER_API_KEY** из https://serper.dev: он нужен для расширенного поиска по произвольным вопросам, но не нужен для новостей и дайджеста на RSS.
-8. Нажмите Redeploy для применения переменных и дождитесь статуса Ready.
-9. В Vercel откройте **Settings → Domains**, скопируйте свой домен и добавьте в конец /api. Например: https://YOUR-PROJECT.vercel.app/api.
-10. Откройте свой навык в Яндекс Диалогах. В настройках Backend вставьте этот полный адрес в **Webhook URL** и сохраните изменения.
-11. Включите опцию **Использовать хранилище данных в навыке**, чтобы сохранять контекст между репликами.
+- Cloudflare Worker: https://personal-assistant.b0r0vlev33.workers.dev
+- Telegram bot: `@MyMetalAssistantBot`
+- Telegram webhook: `/api/telegram-webhook` on the production Worker
+- Yandex Alice webhook: `/api` and `/api/alice` on the production Worker
+- Production data: Cloudflare D1 database `personal-assistant-db`
+- Daily music radar: 07:00 Europe/Moscow
+- Friday heavy-music and free-cinema digests: 19:00 Europe/Moscow
 
-Названия разделов могут немного отличаться при обновлении интерфейса. Используйте только свой домен Vercel — не копируйте адрес автора шаблона.
+## Development and verification
 
-## Если вы скачали ZIP
+Install Node.js 22, then run:
 
-1. Распакуйте ZIP двойным кликом.
-2. В своём GitHub нажмите **+ → New repository** и создайте репозиторий.
-3. Откройте его и выберите **Add file → Upload files**.
-4. Перетащите содержимое распакованной папки в браузер. Не потеряйте папку api и файл api/index.js внутри неё.
-5. Нажмите **Commit changes**.
-6. Вернитесь к шагу 2 в разделе выше и импортируйте репозиторий в Vercel.
+```bash
+npm install
+npm test
+```
 
-## Какие ключи нужны
+Cloudflare deployment and resource configuration are documented in:
 
-- **GEMINI_API_KEY** обязателен для ответов нейросети.
-- **SERPER_API_KEY** включает расширенный веб-поиск по произвольным запросам. Если он не задан, обычные ответы Gemini и новости из RSS всё равно работают, но общий веб-поиск недоступен.
-- **GEMINI_MODEL** необязателен. По умолчанию используется gemini-3.5-flash-lite: более быстрая модель выбрана с учётом ограничения Яндекс Диалогов на ответ около 4,5 секунды. Для более сложных ответов можно попробовать gemini-3.8-flash, но она может не успеть ответить в срок.
-   - **APP_TIME_ZONE** необязателен. По умолчанию Europe/Moscow; укажите свой часовой пояс в формате IANA, например Europe/Berlin.
+- [Cloudflare migration status](CLOUDFLARE_MIGRATION.md)
+- [Cloudflare secrets guide](CLOUDFLARE_SECRETS.md)
+- [Project backlog](PROJECT_BACKLOG.md)
 
-Ключи вводятся только в **Vercel → Settings → Environment Variables**. Не размещайте их в исходном коде, GitHub, README, Яндекс Диалогах или сообщениях. Если ключ попал в открытый доступ, отзовите его и создайте новый.
+Use `wrangler.toml` only for production resources. Use `wrangler.test.toml` only for the isolated migration test Worker and test D1 database. Never point the test Worker at production resources.
 
-## Как проверить навык — без команд и программирования
+## Vercel compatibility
 
-**Самый простой способ — проверить его голосом на колонке или через приложение с Алисой.**
+Vercel is no longer the active runtime for Telegram, Alice, storage, or scheduled digests. Its previous deployment is retained temporarily as a rollback/reference only while Cloudflare scheduled delivery is verified. Do not configure production webhooks or Cron Jobs on Vercel.
 
-1. Убедитесь, что в Яндекс Диалогах у навыка указан ваш адрес Vercel в поле **Webhook URL**, который заканчивается на `/api`.
-2. В настройках навыка выберите тип доступа **Приватный** и сделайте навык доступным для тестирования. Для голосового запуска войдите на колонке или в приложении с Алисой в тот же аккаунт Яндекса, которым вы пользуетесь в консоли разработчика.
-3. Скажите: **«Алиса, запусти навык [название или активационное имя вашего навыка]»**. Например, вместо скобок произнесите настоящее название, которое вы указали в настройках навыка.
-4. Когда Алиса запустит навык, задайте обычный вопрос и проверьте, что она отвечает.
+The `@vercel/blob` dependency and `scripts/import-vercel-blob-to-d1.js` are retained only for the one-time, read-only export of legacy private Blob state into D1. The importer must not delete source Blob objects. Do not remove this migration utility until the legacy data import has been verified and the rollback window has ended.
 
-Если Алиса не находит навык или вы ещё не сделали его доступным для голосового запуска, откройте Яндекс Диалоги → свой навык → **Тестирование**. Этот встроенный тестер подходит для первой проверки до публикации и показывает ответ навыка.
+## Security
 
-Если всё работает в тестере, но не работает через колонку, проверьте, что навык доступен для голосового запуска, на колонке выбран тот же аккаунт Яндекса и произносится правильное активационное имя. Инструкция Яндекса: https://yandex.ru/dev/dialogs/alice/doc/ru/test
-
-## Если навык не отвечает
-
-1. Проверьте, что имена переменных написаны без опечаток и выбрано окружение **Production**.
-2. После изменения ключей выполните **Redeploy** и дождитесь статуса **Ready**.
-3. Проверьте правильность **Webhook URL**: домен должен быть вашим, путь должен заканчиваться на /api.
-4. Откройте последнее развёртывание в Vercel и проверьте логи. Перед отправкой логов в ChatGPT удалите из них секретные данные.
-
-## Ограничение времени ответа
-
-Яндекс Диалоги ожидают ответ от навыка около 4,5 секунды. Поэтому шаблон ограничивает время поиска и генерации, чтобы не зависать на слишком долгом запросе. При медленном ответе Gemini сервер возвращает краткое сообщение о повторной попытке. Это помогает снизить число таймаутов, но не гарантирует полный ответ при медленной сети или высокой нагрузке.
-
-
-## Еженедельный метал-дайджест в Telegram
-
-После настройки бот будет присылать в личный Telegram свежие публикации о тяжёлой музыке каждую пятницу примерно в 19:00 по Москве. На бесплатном тарифе Vercel время может сдвигаться в пределах часа. Источники — бесплатные RSS-ленты DARKSIDE.ru и Google Новости; Serper для этого дайджеста не нужен.
-
-1. В Telegram откройте официальный аккаунт **@BotFather**, отправьте `/newbot` и следуйте инструкциям. Сохраните выданный токен бота.
-2. Откройте созданного бота по ссылке, которую выдаст BotFather, нажмите **Start** и отправьте ему любое сообщение.
-3. Чтобы узнать свой Telegram chat ID, откройте в браузере адрес `https://api.telegram.org/botВАШ_ТОКЕН/getUpdates`. Найдите в ответе фрагмент `"chat":{"id":123456789` — число после `id` и есть chat ID. Не публикуйте эту ссылку и токен: любой, у кого есть токен, сможет управлять ботом.
-4. В Vercel откройте **Project → Settings → Environment Variables** и добавьте для **Production**:
-   - `TELEGRAM_BOT_TOKEN` — токен от BotFather;
-   - `TELEGRAM_CHAT_ID` — ваш числовой chat ID;
-   - `CRON_SECRET` — длинный случайный секрет, придуманный вами (не используйте токен Telegram).
-5. Нажмите **Redeploy** для Production, чтобы новые переменные вступили в силу.
-
-Расписание: пятница, 16:00 UTC (около 19:00 по Москве). На Vercel Hobby запуск может произойти в любой момент соответствующего часа. В настройках Vercel Cron Jobs после Production-деплоя должен появиться путь `/api/weekly-metal-digest`.
-
-Для проверки после настройки можно вызвать endpoint вручную, передав заголовок `Authorization: Bearer ВАШ_CRON_SECRET`. Не присылайте мне токен бота или секреты — достаточно сообщить, что переменные добавлены.
-
-## Голосовое управление музыкой
-
-Навык распознаёт команды управления воспроизведением и пока честно сообщает, что Spotify ещё не подключён. После отдельной Spotify OAuth-настройки можно будет включить команды вроде «включи Meshuggah», «пауза», «следующий трек», «предыдущий трек», «что сейчас играет». Фактическое управление будет возможно только на активном устройстве Spotify Connect; совместимость Яндекс Станции BORK как такого устройства нужно будет проверить отдельно. Для запуска воспроизведения через Spotify Web API требуется Premium у аккаунта Spotify.
+Never commit or share bot tokens, OAuth refresh tokens, API keys, Cloudflare credentials, or user identifiers. Store runtime credentials in Cloudflare Worker Secrets and CI credentials in GitHub Actions Secrets. Never paste secrets into chat or logs.
