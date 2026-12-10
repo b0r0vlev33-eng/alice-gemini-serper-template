@@ -1,6 +1,6 @@
+import { searchWebResults } from "./search-provider.js";
 import { getJson, putJson } from "./d1-store.js";
 
-const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const NEGATIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -91,14 +91,7 @@ async function searchKinopoisk(item, apiKey) {
   let best = null;
   for (const title of titles) {
     const query = 'site:kinopoisk.ru/' + section + '/ "' + title + '" ' + String(item?.year || "") + " рейтинг";
-    const response = await fetch(SERPER_ENDPOINT, {
-      method: "POST",
-      headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ q: query, gl: "ru", hl: "ru", num: 5 }),
-      signal: AbortSignal.timeout(6000)
-    });
-    if (!response.ok) throw new Error("Kinopoisk lookup HTTP " + response.status);
-    const data = await response.json();
+    const data = await searchWebResults(query, apiKey, { gl: "ru", hl: "ru", num: 5, timeoutMs: 6000 });
     const match = parseKinopoiskResult(item, data?.organic);
     if (match?.kpRating) return match;
     if (match && !best) best = match;
@@ -107,7 +100,7 @@ async function searchKinopoisk(item, apiKey) {
 }
 
 export async function attachKinopoiskMetadata(items, env = {}, db) {
-  if (!env.SERPER_API_KEY || !Array.isArray(items) || !items.length) return items || [];
+  if (!Array.isArray(items) || !items.length) return items || [];
   return Promise.all(items.map(async item => {
     const key = "cinema/kinopoisk-cache/" + (item.type === "series" ? "series" : "film") + "/" +
       String(item.tmdbId || item.id || "").replace(/[^a-zA-Z0-9_-]/g, "") + ".json";
