@@ -1171,9 +1171,13 @@ test("Telegram profile commands save explicit preferences and issue a one-time A
     const remember = await sendCommand("/remember люблю мрачные детективы без мистики");
     assert.equal(remember.status, 200);
     assert.match(sent.at(-1).text, /Запомнил/);
+    const directRemember = await sendCommand("Люблю Gojira");
+    assert.equal(directRemember.status, 200);
+    assert.match(sent.at(-1).text, /Запомнил/);
     const profile = await sendCommand("/profile");
     assert.equal(profile.status, 200);
     assert.match(sent.at(-1).text, /мрачные детективы без мистики/);
+    assert.match(sent.at(-1).text, /Gojira/);
     const link = await sendCommand("/link_alice");
     assert.equal(link.status, 200);
     assert.match(sent.at(-1).text, /Связь Telegram и Алисы/);
