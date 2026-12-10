@@ -104,3 +104,26 @@ test("Spotify HTTP 429 is reported as a rate limit rather than invalid credentia
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("deployment diagnostics can skip live Gemini and Spotify calls to preserve free-tier quota", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    throw new Error("No external calls should be made for skipped providers");
+  };
+  try {
+    const result = await runIntegrationSmokeTest({
+      GEMINI_API_KEY: "gemini-secret",
+      SPOTIFY_CLIENT_ID: "spotify-id",
+      SPOTIFY_CLIENT_SECRET: "spotify-secret",
+      SPOTIFY_REFRESH_TOKEN: "refresh-secret"
+    }, { skipGemini: true, skipSpotify: true });
+    assert.deepEqual(result.checks.gemini, { status: "skipped", reason: "deployment_quota_sparing" });
+    assert.deepEqual(result.checks.spotify, { status: "skipped", reason: "deployment_quota_sparing" });
+    assert.equal(calls.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

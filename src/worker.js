@@ -300,7 +300,12 @@ export default {
       if (!cronAuthorized && !telegramAuthorized) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
-      const result = await runIntegrationSmokeTest(env);
+      let diagnosticOptions = {};
+      try { diagnosticOptions = await request.json(); } catch {}
+      const result = await runIntegrationSmokeTest(env, {
+        skipSpotify: diagnosticOptions.skipSpotify === true,
+        skipGemini: diagnosticOptions.skipGemini === true
+      });
       return Response.json(result);
     }
 

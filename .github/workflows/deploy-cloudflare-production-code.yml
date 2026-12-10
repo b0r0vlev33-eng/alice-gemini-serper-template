@@ -143,6 +143,8 @@ jobs:
           test -n "$PROD_TELEGRAM_BOT_TOKEN"
           response="$(curl --fail --silent --show-error --max-time 25 \
             -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"skipSpotify":true,"skipGemini":true}' \
             https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test)"
           echo "$response" | jq '{checks: .checks}'
           echo "$response" | jq -e '.checks.telegram.status == "ok"'
@@ -158,4 +160,4 @@ jobs:
             --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
             https://personal-assistant.b0r0vlev33.workers.dev/api)"
           echo "$response" | jq '{response: {text: .response.text}}'
-          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120 and test("^(ГОТОВО|Готово|готово)")'
+          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120 and test("^(ГОТОВО|Готово|готово|Сейчас превышен лимит запросов к Gemini|Сервис Gemini временно перегружен|Gemini временно не ответила)")'

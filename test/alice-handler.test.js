@@ -52,6 +52,29 @@ test("Alice retries Gemini with the free fallback model when the primary model i
   }
 });
 
+test("Alice reports the primary quota when the Gemini fallback request itself fails", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) return Response.json({ error: { code: 429, message: "rate limited" } }, { status: 429 });
+    throw new Error("fallback network unavailable");
+  };
+  try {
+    const response = await handleAliceRequest(new Request("https://example.com/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command: "Привет" }, state: { session: { history: [] }, user: {} } })
+    }), { GEMINI_API_KEY: "test-key" });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(data.response.text, /лимит запросов к Gemini/i);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Alice retries Gemini with the free fallback model when the primary model rejects the request", async () => {
   const originalFetch = globalThis.fetch;
   const requestedModels = [];

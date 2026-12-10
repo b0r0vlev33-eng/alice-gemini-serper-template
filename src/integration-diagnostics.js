@@ -168,14 +168,14 @@ async function checkSpotify(env) {
   }
 }
 
-export async function runIntegrationSmokeTest(env = {}) {
+export async function runIntegrationSmokeTest(env = {}, options = {}) {
   const [telegram, ozon, cinema, kinopoisk, spotify, gemini] = await Promise.all([
     checkTelegram(env),
     checkSerper(env),
     checkTmdb(env),
     checkKinopoisk(env),
-    checkSpotify(env),
-    checkGemini(env)
+    options.skipSpotify === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkSpotify(env),
+    options.skipGemini === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkGemini(env)
   ]);
   return {
     ok: true,

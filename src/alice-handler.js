@@ -394,18 +394,33 @@ async function askGemini(text, history, searchContext, timeoutMs, env = {}, prof
 
   let { response, data } = await requestModel(model, timeoutMs);
   const primaryStatus = Number(response.status);
+  let fallbackAttempted = false;
   if (!response.ok && (primaryStatus === 400 || primaryStatus === 429 || primaryStatus === 503) &&
       fallbackModel !== model) {
     const remainingMs = timeoutMs - (Date.now() - requestStartedAt);
     if (remainingMs >= 300) {
+      fallbackAttempted = true;
       console.warn("Gemini primary model is temporarily limited; trying " + fallbackModel + ".");
-      ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      try {
+        ({ response, data } = await requestModel(fallbackModel, remainingMs));
+      } catch (fallbackError) {
+        console.warn("Gemini fallback request failed:", fallbackError?.name || "Error");
+        if (primaryStatus === 429) throw new Error("GEMINI_QUOTA");
+        if (primaryStatus === 503) throw new Error("GEMINI_TEMPORARY_ERROR");
+        throw new Error("GEMINI_REQUEST_FAILED");
+      }
     }
   }
 
   if (!response.ok) {
     const status = Number(response.status);
     console.error("Gemini request failed with HTTP", status);
+    if (fallbackAttempted && primaryStatus === 429 && status !== 401 && status !== 403) {
+      throw new Error("GEMINI_QUOTA");
+    }
+    if (fallbackAttempted && primaryStatus === 503 && status !== 401 && status !== 403) {
+      throw new Error("GEMINI_TEMPORARY_ERROR");
+    }
     if (status === 401 || status === 403) throw new Error("GEMINI_KEY_REJECTED");
     if (status === 429) throw new Error("GEMINI_QUOTA");
     if (status >= 500) throw new Error("GEMINI_HTTP_" + status);
@@ -443,6 +458,9 @@ function errorForUser(error) {
       return "Вопрос оказался слишком сложным для быстрого ответа. Попробуйте немного уточнить его.";
     case "GEMINI_TEMPORARY_ERROR":
       return "Сервис Gemini временно перегружен. Попробуйте ещё раз чуть позже.";
+    case "GEMINI_REQUEST_FAILED":
+    case "GEMINI_EMPTY_RESPONSE":
+      return "Gemini временно не ответила. Попробуйте ещё раз немного позже.";
     case "TIME_BUDGET_EXHAUSTED":
     case "AbortError":
       return "Не успела подготовить ответ. Попробуйте задать вопрос ещё раз, чуть короче.";
