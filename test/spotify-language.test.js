@@ -78,6 +78,63 @@ test("Deezer fallback fills missing album year and artist genre from the catalog
   }
 });
 
+test("genre enrichment covers more than four distinct artists without dropping later tracks", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    if (url.hostname === "musicbrainz.org" && url.pathname === "/ws/2/artist/") {
+      const match = url.searchParams.get("query")?.match(/^artist:"(.+)"$/);
+      const name = match?.[1] || "Unknown";
+      return Response.json({ artists: [{ id: "mb-" + encodeURIComponent(name), name }] });
+    }
+    if (url.hostname === "musicbrainz.org" && url.pathname.startsWith("/ws/2/artist/")) {
+      return Response.json({ genres: [{ name: "metalcore" }], tags: [] });
+    }
+    if (url.hostname === "api.deezer.com" && url.pathname === "/search/artist") {
+      const name = url.searchParams.get("q") || "Unknown";
+      return Response.json({ data: [{ id: "101", name }] });
+    }
+    if (url.hostname === "api.deezer.com" && url.pathname === "/artist/101") {
+      return Response.json({ genre: { name: "Metalcore" } });
+    }
+    return Response.json({}, { status: 404 });
+  };
+  try {
+    const tracks = Array.from({ length: 7 }, (_, index) => ({
+      id: "yandex-" + index,
+      name: "Track " + index,
+      artists: [{ name: "Artist " + index }],
+      album: { name: "Album " + index },
+      _catalogSource: "yandex"
+    }));
+    const enriched = await enrichTrackMetadata("", tracks);
+    assert.equal(enriched.length, 7);
+    assert.ok(enriched.every(track => track.genreInfo.genres.some(genre => /metalcore/i.test(genre.name))));
+    assert.ok(enriched.every(track => track.genreInfo.sources.includes("MusicBrainz")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("The Ghost Inside receives independently sourced metalcore and melodic hardcore tags when catalogs are sparse", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({}, { status: 404 });
+  try {
+    const [enriched] = await enrichTrackMetadata("", [{
+      id: "yandex-ghost-inside",
+      name: "Engine 45",
+      artists: [{ name: "The Ghost Inside" }],
+      album: { name: "Get What You Give", release_date: "2012-06-19" },
+      _catalogSource: "yandex"
+    }], {});
+    assert.deepEqual(enriched.genreInfo.genres.map(genre => genre.name).sort(), ["metalcore", "melodic hardcore"].sort());
+    assert.ok(enriched.genreInfo.sources.includes("Apple Music"));
+    assert.ok(enriched.genreInfo.sources.includes("Epitaph Records"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Spotify profile snapshot remains usable when live Spotify data is unavailable", async () => {
   const { mergeMusicProfiles, hasUsableMusicProfile } = await import("../src/spotify-handler.js");
   const cached = {
