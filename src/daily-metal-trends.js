@@ -277,15 +277,18 @@ export function parseYouTubeSongResults(organic = []) {
     const snippet = String(item?.snippet || "").slice(0, 500);
     const officialLabel = officialMatch[0];
     const seedArtist = /^(?:gojira|meshuggah|lamb of god|jinjer|amatory|black veil brides|bring me the horizon|the plot in you|trivium|carnifex|architects|asking alexandria|spiritbox|northlane|parkway drive|behemoth|rammstein)$/i.test(artist);
+    const publishedDate = String(item?.date || item?.datePublished || "");
     const relevanceScore = (/official music video|official video/i.test(officialLabel) ? 4 : 3) +
-      (/2026|new single|new song|нов(?:ый|ая|ое) сингл|нов(?:ая|ый) песня/i.test(rawTitle + " " + snippet) ? 2 : 0) +
+      // A year or "new single" in a generic search snippet may describe a different track.
+      // Only the matched video title or its own publication date can increase the freshness score.
+      (/2026|new single|new song|нов(?:ый|ая|ое) сингл|нов(?:ая|ый) песня/i.test(rawTitle + " " + publishedDate) ? 2 : 0) +
       (/metalcore|deathcore|progressive metal|djent|alternative metal|post.?hardcore/i.test(rawTitle + " " + snippet) ? 1 : 0) +
       (seedArtist ? 1.5 : 0) - index * 0.01;
     output.push({
       kind: "track", title, artists: [{ name: artist }], url,
-      source: "YouTube · поиск новых тяжёлых релизов",
+      source: "YouTube · официальные музыкальные видео",
       youtubeTitle: rawTitle, youtubeSnippet: snippet, officialLabel,
-      publishedDate: String(item?.date || item?.datePublished || ""), relevanceScore
+      publishedDate, relevanceScore
     });
   }
   const unique = new Map();
@@ -360,7 +363,7 @@ export function chooseSongOfDay(candidates, excludedKeys = new Set(), offered = 
 
 export function buildSongOfDayReason(track) {
   if (String(track?.source || "").startsWith("YouTube")) {
-    return "Нашёл через YouTube в поиске новых metalcore / progressive metal / deathcore-релизов. Это отдельный клип или аудио, а не обзор или реакция; проверил, чтобы композиция не совпадала с доступной историей Яндекс Музыки и Spotify и недавними рекомендациями.";
+    return "Выбрал официальное музыкальное видео или аудио из подходящих тяжёлых направлений. Учитывал соответствие музыкальному профилю и проверил, чтобы композиция не совпадала с доступной историей Яндекс Музыки и Spotify и недавними рекомендациями.";
   }
   return "Запасной выбор из музыкальных чартов Яндекс Музыки и YouTube: композиция подходит к тяжёлому музыкальному направлению дайджеста и не найдена в доступной истории прослушивания или недавних рекомендациях.";
 }
