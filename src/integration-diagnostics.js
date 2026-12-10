@@ -341,8 +341,13 @@ async function checkSpotify(env) {
         artist: String(firstTrack.artists?.[0]?.name || "").slice(0, 100)
       }
     };
-  } catch {
-    return { status: "unreachable", oauthReady };
+  } catch (error) {
+    return {
+      status: "unreachable",
+      oauthReady,
+      errorType: String(error?.name || "Error").slice(0, 40),
+      error: String(error?.message || "unknown").replace(/(?:Bearer|Basic)\\s+[^\\s]+/gi, "[redacted]").slice(0, 120)
+    };
   }
 }
 
