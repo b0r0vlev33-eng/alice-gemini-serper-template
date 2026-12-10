@@ -54,3 +54,9 @@ test("DARKSIDE catalog preserves Russian country metadata for discovery", () => 
     { name: "Amatory", country: "" }
   ]);
 });
+
+
+test("DARKSIDE parser reads Russian country from the surrounding band row", () => {
+  const entries = parseDarksideBandEntries('<tr><td><a href="/band/77/">Abdication</a></td><td>Россия</td></tr>');
+  assert.deepEqual(entries, [{ name: "Abdication", country: "Россия" }]);
+});
