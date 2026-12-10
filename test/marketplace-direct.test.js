@@ -66,3 +66,17 @@ test("Wildberries public catalog parser keeps exact model matches and normalizes
   assert.equal(result.items[0].reviewCount, 1200);
   assert.match(result.items[0].link, /wildberries\.ru\/catalog\/12345/);
 });
+
+
+test("Wildberries parser hides ratings with fewer than ten reviews", async () => {
+  const result = await searchDirectMarketplace("wildberries", "Sony WH-1000XM5", async () => Response.json({
+    products: [
+      { id: 12345, brand: "Sony", name: "WH-1000XM5 Black", sizes: [{ price: { product: 2999000 } }], reviewRating: 5, feedbacks: 1 },
+      { id: 67890, brand: "Sony", name: "WH-1000XM5 Silver", sizes: [{ price: { product: 3099000 } }], reviewRating: 4.7, feedbacks: 20 }
+    ]
+  }));
+  assert.equal(result.items[0].rating, null);
+  assert.equal(result.items[0].reviewCount, 1);
+  assert.equal(result.items[1].rating, 4.7);
+  assert.equal(result.items[1].reviewCount, 20);
+});
