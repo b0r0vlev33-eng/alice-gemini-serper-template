@@ -24,31 +24,72 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = [], preferred
 }
 
 export function scoreCinemaCandidate(item) {
-  // Accept both the normalized names and the raw TMDB/Kinopoisk fields.
-  const rating = Math.max(0, Math.min(10, Number(item?.voteAverage ?? item?.tmdbRating ?? item?.kpRating ?? 0)));
+  // Accept both normalized names and raw TMDB/Kinopoisk fields.
+  const rawRating = Number(item?.voteAverage ?? item?.tmdbRating ?? item?.kpRating ?? 0);
+  const rating = Math.max(0, Math.min(10, rawRating));
   const votes = Math.max(0, Number(item?.voteCount ?? item?.vote_count ?? 0));
   const popularity = Math.max(0, Number(item?.popularity || 0));
-  const genres = new Set((item?.genreIds || []).map(Number));
-  const overview = normalize([item?.title, item?.originalTitle, item?.overview].filter(Boolean).join(" "));
-  // Extra relevance for investigations, serial killers, manhunts and missing-person cases.
+  const genres = new Set((item?.genreIds || item?.genre_ids || []).map(Number));
+  const overview = normalize([
+    item?.title, item?.originalTitle, item?.overview, item?.description, item?.why,
+    ...(Array.isArray(item?.keywords) ? item.keywords : [])
+  ].filter(Boolean).join(" "));
+
   const investigationSignals = [
-    /\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\b|серийн(?:ый|ого)\s+убийц|маньяк|охот[аы]\s+на\s+преступник/iu,
-    /\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
-    /\b(investigation|detective|detectives|investigator|unsolved|forensic)\b|расследован|детектив|следств|нераскрыт/iu,
-    /\b(murder|homicide|serial)\b|убийств|убийц|расправ/iu
+    /\\b(serial killer|serial murderer|manhunt|cold case|crime scene|murder investigation|true crime)\\b|серийн(?:ый|ого)\\s+убийц|маньяк|охот[аы]\\s+на\\s+преступник/iu,
+    /\\b(missing person|missing girl|missing child|disappearance|kidnapp?ing|abduction)\\b|пропавш(?:ий|ая|его|ей)|исчезновени|похищени/iu,
+    /\\b(investigation|detective|detectives|investigator|unsolved|forensic|police procedural)\\b|расследован|детектив|следств|нераскрыт|полицейс\\w*\\s+расследован/iu,
+    /\\b(murder|homicide|serial)\\b|убийств|убийц|расправ/iu,
+    /\\b(psychological thriller|psychological drama|mind game)\\b|психологическ(?:ий|ая|ого)\\s+(?:триллер|драм|детектив)/iu,
+    /\\b(nordic noir|scandinavian noir|scandinavian crime)\\b|скандинавск(?:ий|ая|ого)\\s+(?:нуар|детектив|триллер)/iu,
+    /\\b(based on a true story|based on true events)\\b|основан(?:о|ный|ная)\\s+на\\s+реальн/iu
   ].filter(pattern => pattern.test(overview)).length;
-  const investigationFit = Math.min(4, investigationSignals * 1.1);
-  // Bayesian rating dampens titles with very few votes.
+  const investigationFit = Math.min(7, investigationSignals * 1.15);
+
+  const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4.5 : 0) +
+    (genres.has(9648) ? 3.5 : 0) + (genres.has(18) ? 0.8 : 0) +
+    (genres.has(27) ? 1.5 : 0) + (genres.has(99) ? 0.5 : 0);
+  const supernatural = /\\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession|vampire|werewolf|zombie)\\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим|вампир|оборотн|зомби/iu.test(overview);
+  const genrePenalty = (genres.has(14) ? 8 : 0) + (genres.has(16) ? 6 : 0) +
+    (genres.has(10751) ? 4 : 0) + (genres.has(10762) ? 5 : 0) +
+    (genres.has(35) ? 1.1 : 0) + (genres.has(10749) ? 1 : 0);
+  const sciFiPenalty = genres.has(878) || genres.has(10765) ? 0.8 : 0;
+
+  // Bayesian confidence is useful for TMDB results. Static Kinopoisk entries
+  // have no vote count, so preserve their actual rating instead of flattening
+  // every title to the same prior.
   const prior = 6.8;
   const priorVotes = 250;
-  const bayesian = votes > 0 ? (votes / (votes + priorVotes)) * rating + (priorVotes / (votes + priorVotes)) * prior : prior;
-  const genreFit = (genres.has(53) ? 5 : 0) + (genres.has(80) ? 4 : 0) +
-    (genres.has(9648) ? 3 : 0) + (genres.has(18) ? 1 : 0) + (genres.has(27) ? 1.25 : 0);
-  const supernaturalPenalty = /\b(ghost|demon|supernatural|paranormal|haunted|haunting|witch|wizard|magic|curse|exorcism|possession)\b|призрак|демон|паранорм|сверхъестеств|колдун|ведьм|магическ|проклят|экзорц|одержим/iu.test(overview) ? 5 : 0;
-  const sciFiPenalty = genres.has(14) ? 8 : (genres.has(878) || genres.has(10765) ? 1.25 : 0);
+  const bayesian = votes > 0
+    ? (votes / (votes + priorVotes)) * rating + (priorVotes / (votes + priorVotes)) * prior
+    : rating > 0 ? rating : prior;
   const popularitySignal = Math.min(2, Math.log10(popularity + 1) * 0.7);
-  // User's preferred rating band is roughly 6.5–7.5: reward the middle,
-  // but keep stronger titles eligible instead of applying a hard cutoff.
-  const preferredRatingBonus = Math.max(0, 3 - Math.abs(rating - 7.0) * 2);
-  return Math.round((bayesian * 2 + genreFit + investigationFit + popularitySignal + preferredRatingBonus - supernaturalPenalty - sciFiPenalty) * 100) / 100;
+  const preferredRatingBonus = rating > 0 ? Math.max(0, 3.5 - Math.abs(rating - 7.2) * 1.8) : 0;
+  const formatFit = item?.type === "film" || item?.kind === "movie" ? 0.7 :
+    item?.type === "series" || item?.kind === "tv" ? -0.8 : 0;
+  const supernaturalPenalty = supernatural ? 7 : 0;
+
+  return Math.round((bayesian * 2 + genreFit + investigationFit + popularitySignal +
+    preferredRatingBonus + formatFit - supernaturalPenalty - genrePenalty - sciFiPenalty) * 100) / 100;
+}
+
+export function explainCinemaCandidate(item) {
+  const genres = new Set((item?.genreIds || item?.genre_ids || []).map(Number));
+  const text = normalize([
+    item?.title, item?.originalTitle, item?.overview, item?.description, item?.why
+  ].filter(Boolean).join(" "));
+  const reasons = [];
+  if (/serial killer|serial murderer|серийн(?:ый|ого)\\s+убийц|маньяк|охот[аы]\\s+на\\s+преступник/iu.test(text)) reasons.push("охота на серийного убийцу");
+  if (/missing person|disappearance|kidnapp?ing|пропавш|исчезновени|похищени/iu.test(text)) reasons.push("дело об исчезновении");
+  if (/cold case|unsolved|нераскрыт|стар(?:ое|ого)\\s+дело/iu.test(text)) reasons.push("нераскрытое дело");
+  if (genres.has(80) || /crime|криминал|преступлен/iu.test(text)) reasons.push("криминальная линия");
+  if (genres.has(9648) || /detective|investigation|детектив|расследован/iu.test(text)) reasons.push("детектив и расследование");
+  if (genres.has(53)) reasons.push("напряжённый триллер");
+  if (genres.has(27)) reasons.push("психологический хоррор");
+  if (/nordic noir|scandinavian|скандинав/iu.test(text)) reasons.push("скандинавская атмосфера");
+  if (genres.has(878) || genres.has(10765)) reasons.push("научно-фантастический элемент без фэнтези");
+  const unique = [...new Set(reasons)].slice(0, 3);
+  return unique.length
+    ? "Подходит по темам: " + unique.join(", ") + "."
+    : "Подобран по жанровой близости и рейтингу; мистические и фэнтезийные сюжеты понижены в выдаче.";
 }
