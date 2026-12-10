@@ -93,7 +93,7 @@ function normalizePreferenceText(value) {
 }
 
 function preferenceKey(item) {
-  return [item.category, item.sentiment, normalizePreferenceText(item.text).toLocaleLowerCase("ru")].join("|");
+  return [item.category, normalizePreferenceText(item.text).toLocaleLowerCase("ru")].join("|");
 }
 
 export async function addUserPreference(db, platform, platformUserId, input = {}) {
@@ -116,14 +116,20 @@ export async function addUserPreference(db, platform, platformUserId, input = {}
   };
   const key = preferenceKey(next);
   const existing = current.profile.preferences.find(item => preferenceKey(item) === key);
+  // Explicit user instructions outrank inferred feedback. Within the same
+  // source class, the latest signal replaces the previous sentiment.
+  const keepExplicit = existing?.source === "explicit" && next.source !== "explicit";
+  const chosen = keepExplicit ? existing : next;
   const preferences = existing
-    ? current.profile.preferences.map(item => preferenceKey(item) === key ? { ...item, updatedAt: now, source: next.source } : item)
+    ? current.profile.preferences.map(item => preferenceKey(item) === key
+      ? { ...item, sentiment: chosen.sentiment, text: chosen.text, source: chosen.source, updatedAt: now }
+      : item)
     : [...current.profile.preferences, next].slice(-MAX_PREFERENCES);
   const saved = await saveUserProfile(db, current.id, { preferences });
   await recordProfileEvent(db, platform, platformUserId, "preference_updated", {
     category, sentiment, text, source: next.source
   }).catch(error => console.warn("Preference event could not be recorded:", error?.name || "Error"));
-  return { profileId: current.id, preference: existing || next, profile: saved };
+  return { profileId: current.id, preference: chosen, profile: saved };
 }
 
 export async function removeUserPreferences(db, platform, platformUserId, category = "") {
