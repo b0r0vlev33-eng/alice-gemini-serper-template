@@ -262,6 +262,34 @@ export async function handleYandexStatus(request, env) {
     return jsonError("Не удалось проверить подключение Яндекс Музыки.", 503);
   }
 }
+export async function searchYandexMusicTracks(query, env, limit = 20) {
+  const text = String(query || "").trim();
+  if (!text) return [];
+  const token = await getYandexAccessToken(env);
+  if (!token) return [];
+  const params = new URLSearchParams({ text, type: "track", page: "0" });
+  const result = await yandexRequest("/search?" + params, token);
+  const section = result?.tracks || result?.tracksWithAds || result?.searchResult?.tracks;
+  const items = Array.isArray(section?.results) ? section.results
+    : Array.isArray(section) ? section
+    : Array.isArray(result?.results) ? result.results : [];
+  return items.slice(0, Math.max(1, Math.min(50, Number(limit) || 20))).map(item => {
+    const raw = item?.track || item?.data?.fullModel || item;
+    const track = normalizeTrack(raw, "catalog");
+    if (!track) return null;
+    const albumId = track.album?.id;
+    const yandexId = track.yandexId;
+    return {
+      ...track,
+      external_urls: {
+        yandex: albumId ? "https://music.yandex.ru/album/" + encodeURIComponent(albumId) + "/track/" + encodeURIComponent(yandexId) : "https://music.yandex.ru/"
+      },
+      album: { ...track.album, external_urls: albumId ? { yandex: "https://music.yandex.ru/album/" + encodeURIComponent(albumId) } : {} },
+      _catalogSource: "yandex"
+    };
+  }).filter(Boolean);
+}
+
 export async function maybeSyncYandexMusicProfile(env, maxAgeMs = 6 * 60 * 60 * 1000) {
   try {
     const current = await getJson(env.DB, PROFILE_KEY, null);
