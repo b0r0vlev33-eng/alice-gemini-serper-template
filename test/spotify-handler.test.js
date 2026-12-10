@@ -171,11 +171,11 @@ test("Alice voice summary includes genre labels when verified metadata is availa
     "like-1": { vote: "like", name: "Song A", primaryArtist: "Band A", genres: ["Melodic Metalcore"] }
   });
   assert.deepEqual(liked.likedArtists, ["Band A"]);
-  assert.deepEqual(liked.likedGenres, ["Melodic Metalcore"]);
+  assert.deepEqual(liked.likedGenres, ["Melodic Metalcore"]);\n  assert.deepEqual(prependLikedArtistCandidates(["Band B", "Band C"], liked.likedArtists), ["Band A", "Band B", "Band C"]);
   const candidates = [
     { id: "a1", name: "Fresh A", artists: [{ name: "Band A" }], _discoveryGenre: "Melodic Metalcore" },
     { id: "b1", name: "Fresh B", artists: [{ name: "Band B" }], _discoveryGenre: "Melodic Metalcore" },
-    { id: "c1", name: "Fresh C", artists: [{ name: "Band C" }], _discoveryGenre: "Deathcore" }
+    { id: "c1", name: "Fresh C", artists: [{ name: "Band C" }], _discoveryGenre: "Deathcore" },\n    { id: "d3", name: "Fresh D", artists: [{ name: "Band D" }], _discoveryGenre: "Metalcore" }
   ];
   const likedPicks = [];
   addEligibleRecommendationTracks({ candidates, picks: likedPicks, likedArtists: new Set(liked.likedArtists.map(x => x.toLocaleLowerCase("ru"))), limit: 3 });
