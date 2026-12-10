@@ -187,7 +187,7 @@ Additional music discovery modes:
 - [x] Added an inbound-email event handler for Ozon pickup-ready messages, strict sender/status checks, D1 deduplication, and a pending Telegram notification queue.
 - [x] Added a Telegram chat-id registration step so the next bot interaction can deliver queued notifications.
 - [ ] Configure a Cloudflare Email Routing address on a domain already managed by Cloudflare DNS, then forward only Ozon order emails to that address. Cloudflare Email Routing is available on Workers Free, but it requires a domain.
-- [ ] Configure a separate test Telegram bot/chat and verify a real Ozon pickup-ready email end to end.
+- [ ] Validate an Ozon pickup-ready email without creating a second Telegram bot; keep the existing production bot isolated and use a safe, explicitly approved test path.
 - [ ] Voice announcement on BORK is not implemented: the standard Yandex Dialogs webhook responds during an active user session and is not a general unsolicited TTS channel. Do not claim that the Station can speak proactively until a supported local/third-party TTS bridge is configured.
 
 ## H. Hosting and migration gates
@@ -198,7 +198,7 @@ Additional music discovery modes:
 - [x] Blob import workflow is available; one object was imported from the approved prefixes, and the Vercel source was not modified.
 - [x] Public-repository security notice added; secrets are excluded from source code and commits.
 - [ ] Transfer test-only credentials into GitHub Actions Secrets and then the isolated Worker Secrets using the secure setup flow.
-- [ ] Create separate Telegram test bot and separate Yandex Dialogs test skill; never reuse production Telegram credentials for tests.
+- [x] User decision: do not create a second Telegram bot. Isolated Cloudflare tests use a separate Worker/D1 without production bot credentials; validate production Telegram only after tested deployment. Keep the existing Yandex skill as the target rather than creating a duplicate test skill.
 - [x] Production Spotify OAuth refresh and read-only `/me` API smoke check passed; the production Worker has valid Spotify credentials.
 - [x] Production cutover completed after explicit approval: Telegram webhook now targets Cloudflare; production Worker health, D1, Telegram, Alice, Spotify, Ozon, and cinema provider checks passed.
 - [x] Cloudflare production Cron Triggers are active: daily `0 4 * * *` (07:00 MSK) and Friday `0 16 * * 5` (19:00 MSK).
@@ -215,3 +215,10 @@ Additional music discovery modes:
 ## Current safety boundary
 
 Cloudflare Worker is now the live production backend and Telegram webhook target. Cloudflare D1 and production schedules are active. Vercel is no longer the scheduled sender; its project and stored Blob data are retained as rollback/reference until stability is confirmed. Do not alter production secrets, the live Telegram webhook, or production D1 data during tests. Never place secrets in this public repository, chat, logs, issues, pull requests, or build artifacts.
+
+## Telegram stability checkpoint (10 December 2026)
+- [x] Fixed Gemini diagnostics so they probe the configured primary model directly and classify upstream 5xx failures correctly (source commit d0844e51e51fcdd149da8ef9ac2ff3230e8ba2e8).
+- [x] Full automated suite passed: 183/183.
+- [x] Isolated Cloudflare access check passed: separate D1, health/integration readiness, provider smoke checks, D1 read/write/delete, Telegram/Alice route protection, live cinema recommendations, YouTube song of the day, marketplace comparison, Gemini webhook, and scheduled-route protection.
+- [x] Production Worker deployment succeeded (run 48483436454); health and D1 connected, all required integrations and scheduled digests ready, grouped Telegram menu registered with 7 commands, existing webhook unchanged with 0 pending updates, and production Alice webhook smoke test passed.
+- [ ] User-side confirmation that /menu and at least one action work in the existing @MyMetalAssistantBot. Do not create a second bot.
