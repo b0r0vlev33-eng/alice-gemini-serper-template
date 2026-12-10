@@ -502,3 +502,30 @@ test("Alice music voice route gives a safe provider-status answer without statio
   assert.match(data.response.text, /Spotify сейчас не подключён|история Spotify и Яндекс Музыки сейчас недоступна/i);
   assert.equal(data.response.end_session, false);
 });
+
+
+test("Alice Rostov news waits long enough for RSS feeds that respond after 1.4 seconds", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    await new Promise(resolve => setTimeout(resolve, 1650));
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>В Ростове открыли новый городской парк</title><link>https://news.example/rostov-park</link><description>В Ростове завершили благоустройство нового парка.</description><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        request: { command: "Новости Ростова" },
+        session: { user: { user_id: "alice-rostov-rss-user" }, application: { application_id: "skill-news" } }
+      })
+    }), {});
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.match(data.response.text, /Новости Ростова и области/);
+    assert.match(data.response.text, /В Ростове открыли новый городской парк/);
+    assert.doesNotMatch(data.response.text, /не удалось найти свежие публикации/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

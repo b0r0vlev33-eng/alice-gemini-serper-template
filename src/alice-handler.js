@@ -12,7 +12,7 @@ const MAX_HISTORY_MESSAGE_CHARS = 1200;
 const MAX_ALICE_TEXT = 1024;
 const TOTAL_RESPONSE_BUDGET_MS = 4200;
 const SERPER_TIMEOUT_MS = 900;
-const RSS_TIMEOUT_MS = 1400;
+const RSS_TIMEOUT_MS = 2600;
 // The Alice webhook still enforces its 4.2s total budget; diagnostics can wait longer.
 
 const GEMINI_TIMEOUT_MS = 5000;
