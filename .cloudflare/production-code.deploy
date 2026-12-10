@@ -1,4 +1,9 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram webhook hardening: retry one transient Telegram send failure and catch unexpected handler exceptions so Telegram updates are not left with webhook HTTP 500 responses. Unit tests: 155 passed, 0 failed.
-Cinema catalogue: expanded TMDB discovery to seven lanes, including psychological thrillers, underseen crime titles, and grounded science-fiction thrillers. Preserve the 3,081-item watched history exclusion. Kinopoisk lookup now retries with original titles and uses a shorter negative-cache lifetime. Unit tests: 155 passed, 0 failed.
-Isolated Cloudflare access check completed successfully on the tested branch. Production deploy must preserve the existing webhook, secrets, and schedules.
+Morning music digest improvement (commit f5253dc0a173a3757d119c616a96933510dd1bfe):
+- Filter recent repeats before selecting tracks, not after selecting the first few chart positions.
+- Search all available positions in each source chart until eight unique tracks are selected.
+- Deduplicate across Yandex Music Russia/world, YouTube Charts Russia/global, and Deezer.
+- Suppress repeats for 30 days, then allow older chart tracks to reappear; retain offer history for 90 days for audit/rotation.
+- Preserve the existing 07:00 Moscow scheduled digest and Telegram delivery destination.
+Verification: 158 automated tests passed. Isolated Cloudflare access check passed for the same Worker source changes (commit 0ea7d5fbfa88be5782d4ecb199974ef8de2fe8bd); final commit only corrected the chart-depth test expectation.
+Production deployment must preserve existing Telegram webhook, secrets, and schedules.
