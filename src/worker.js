@@ -396,7 +396,7 @@ export default {
         const artist = normalize(track?.primaryArtist);
         return title && artist ? title + "|" + artist : "";
       };
-      const recommend = async () => {
+      const recommend = async (command = "персональные рекомендации") => {
         const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
         await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", isolatedMusicProfileSeed());
         const profileEnv = {
@@ -404,7 +404,7 @@ export default {
           USER_PROFILE_ID: profile.id,
           USER_PROFILE_PREFERENCES: profile.profile.preferences || []
         };
-        const result = await handleSpotifyCommand("персональные рекомендации", profile.id, profileEnv);
+        const result = await handleSpotifyCommand(command, profile.id, profileEnv);
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
         if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
@@ -434,7 +434,7 @@ export default {
           recentTrackIds: (state.recentTrackIds || []).filter(id => String(id) !== String(dislikedTrack.id)),
           recentTrackKeys: (state.recentTrackKeys || []).filter(key => key !== dislikedKey)
         });
-        const after = await recommend();
+        const after = await recommend("знакомые исполнители");
         const dislikedTrackRepeated = after.tracks.some(track =>
           String(track.id) === String(dislikedTrack.id) || keyFor(track) === dislikedKey
         );
