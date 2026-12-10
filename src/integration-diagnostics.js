@@ -116,8 +116,8 @@ async function checkKinopoisk(env) {
 async function checkBingFallback() {
   try {
     const [ozon, kinopoisk] = await Promise.all([
-      searchWebResults("Ozon робот-пылесос купить цена", "", { gl: "ru", hl: "ru", num: 10, forceBing: true }),
-      searchWebResults("Кинопоиск Семь 1995 рейтинг", "", { gl: "ru", hl: "ru", num: 10, forceBing: true })
+      searchWebResults("site:ozon.ru/product робот-пылесос", "", { gl: "ru", hl: "ru", num: 10, forceBing: true }),
+      searchWebResults('site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', "", { gl: "ru", hl: "ru", num: 10, forceBing: true })
     ]);
     const products = parseOzonProductResults("робот-пылесос", ozon.organic, []);
     const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, kinopoisk.organic);
