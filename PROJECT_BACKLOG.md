@@ -21,6 +21,17 @@ This is the consolidated record of the feature list agreed on 8 December 2026. U
 - [x] Production Worker secrets are configured; production integration smoke checks passed.
 - [ ] Validate daily snapshots, previous-day date selection, trend deltas, and duplicate suppression against the first real scheduled delivery (next run: 10 December, 07:00 MSK).
 
+
+**Hierarchical Telegram command menu (10 December 2026)**
+- [x] Replace the long flat Bot API command list with seven concise root commands: /start, /menu, /help, /news, /music, /cinema, /shop.
+- [x] Add an inline main menu with four primary blocks: News, Music, Cinema, Shopping, plus a one-tap full daily digest.
+- [x] Add in-message submenus with detailed actions: news sources and Rostov rock agenda; Spotify/Yandex music profile, recommendations and discovery; film/series recommendations; Ozon search, marketplace comparison and saved coupons.
+- [x] Add back-to-main navigation and direct callback execution so users can choose actions without typing slash commands.
+- [x] Keep the bottom reply keyboard removed; navigation is via compact inline buttons inside the message.
+- [x] Add a dedicated authenticated menu-only endpoint and production deployment step that updates Telegram commands without calling setWebhook.
+- [x] Automated suite: 181/181 passed.
+- [ ] Production rollout pending final isolated Cloudflare access-check success.
+
 **Song of the day (added 10 December 2026)**
 - [x] Add a dedicated morning-digest section with exactly one recommended song and a concise explanation.
 - [x] Search YouTube through the existing Serper integration for official metalcore, progressive-metal, deathcore, and Russian heavy-music videos/audio; reject reviews, reactions, covers, playlists, and full-album uploads.
