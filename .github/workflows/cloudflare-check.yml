@@ -6,6 +6,7 @@ on:
       - "cloudflare/migration-foundation"
     paths:
       - "src/**"
+      - "api/**"
       - "test/**"
       - "migrations/**"
       - "wrangler.toml"
