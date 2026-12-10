@@ -472,7 +472,7 @@ jobs:
           }
 
           run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
-          run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
+          run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and contains("Новости Ростова и области") and (contains("1.") or contains("2.") or contains("3.") or contains("4.") or contains("5."))'
           # Reuse the fresh, per-run test profile seeded by the Spotify smoke
           # test. A unique key prevents old recommendation history from exhausting
           # the unseen-track pool across repeated CI runs.
