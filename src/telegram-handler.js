@@ -596,6 +596,8 @@ export async function getTmdbPageCandidates(kind, page, env, db, lane = "core") 
 
 export async function getRecommendations(kind = "all", chatId, db, env = {}) {
   const state = await loadRecommendationState(chatId, db);
+  const sharedProfile = await findUserProfile(db, "telegram", chatId).catch(() => null);
+  const cinemaPreferences = (sharedProfile?.preferences || []).filter(item => item?.category === "cinema");
   const feedbackExcluded = new Set([...(state.watchedKeys || []), ...(state.dislikedKeys || [])]);
   const staticUnseen = getUnseenRecommendations().filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded));
   const recent = new Set(state.recentIds);
@@ -679,7 +681,7 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}) {
 
   const uniqueCatalogue = mergeCinemaCandidates([catalogue
     .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))])
-    .sort((a, b) => scoreCinemaCandidate(b) - scoreCinemaCandidate(a) ||
+    .sort((a, b) => scoreCinemaCandidate(b, cinemaPreferences) - scoreCinemaCandidate(a, cinemaPreferences) ||
       Number(b.popularity || 0) - Number(a.popularity || 0) ||
       String(b.year || "").localeCompare(String(a.year || "")));
   const pick = (type, count) => uniqueCatalogue
