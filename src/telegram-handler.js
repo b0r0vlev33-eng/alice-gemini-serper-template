@@ -257,6 +257,101 @@ async function answerTelegramCallback(botToken, callbackQueryId, message) {
     console.warn("Telegram callback acknowledgement failed:", error?.name || "Error");
   }
 }
+function isTelegramOwner(env, chatId, userId) {
+  const configured = String(env.TELEGRAM_ADMIN_USER_ID || env.TELEGRAM_CHAT_ID || "").trim();
+  return /^-?\d+$/.test(configured) &&
+    configured === String(chatId || "") &&
+    configured === String(userId || "");
+}
+
+async function readTelegramApi(botToken, method) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + botToken + "/" + method, {
+      method: "GET",
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.ok !== true) {
+      throw new Error(data?.description || ("Telegram " + method + " HTTP " + response.status));
+    }
+    return data.result || {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runTelegramSelfTest(botToken, chatId, env) {
+  const checks = [];
+  let botName = "не определён";
+  try {
+    const me = await readTelegramApi(botToken, "getMe");
+    botName = me.username ? "@" + me.username : String(me.first_name || "бот");
+    checks.push({ label: "Telegram Bot API", ok: Boolean(me.id), detail: botName });
+  } catch (error) {
+    checks.push({ label: "Telegram Bot API", ok: false, detail: error?.name === "AbortError" ? "тайм-аут" : "ошибка авторизации/API" });
+  }
+
+  try {
+    const webhook = await readTelegramApi(botToken, "getWebhookInfo");
+    let matchesProduction = false;
+    try {
+      const url = new URL(String(webhook.url || ""));
+      matchesProduction = url.hostname === "personal-assistant.b0r0vlev33.workers.dev" &&
+        url.pathname === "/api/telegram-webhook";
+    } catch {}
+    checks.push({
+      label: "Production webhook",
+      ok: matchesProduction,
+      detail: matchesProduction
+        ? "подключён к текущему Cloudflare Worker"
+        : webhook.url ? "адрес отличается от ожидаемого production webhook" : "webhook не установлен",
+      pending: Number(webhook.pending_update_count || 0),
+      lastError: webhook.last_error_message ? String(webhook.last_error_message).slice(0, 120) : ""
+    });
+  } catch (error) {
+    checks.push({ label: "Production webhook", ok: false, detail: error?.name === "AbortError" ? "тайм-аут" : "не удалось прочитать состояние" });
+  }
+
+  try {
+    const result = env.DB ? await env.DB.prepare("SELECT 1 AS ok").first() : null;
+    checks.push({ label: "D1 database", ok: result?.ok === 1, detail: result?.ok === 1 ? "чтение доступно" : "нет соединения" });
+  } catch {
+    checks.push({ label: "D1 database", ok: false, detail: "ошибка чтения" });
+  }
+
+  const requiredMusicActions = [
+    "music_today", "music_recommend", "music_profile", "music_ru", "music_foreign",
+    "similar", "familiar", "expand", "yandex_sync"
+  ];
+  const menuActionsOk = requiredMusicActions.every(key => Boolean(COMMAND_MENU_ACTIONS[key])) &&
+    Array.isArray(COMMAND_MENU_SECTIONS.music?.rows);
+  checks.push({
+    label: "Music menu routing",
+    ok: menuActionsOk,
+    detail: menuActionsOk ? "все 9 команд связаны с обработчиками" : "есть отсутствующая команда"
+  });
+
+  const passed = checks.filter(check => check.ok).length;
+  const lines = checks.map(check =>
+    (check.ok ? "✅ " : "❌ ") + "<b>" + escapeHtml(check.label) + "</b> — " + escapeHtml(check.detail) +
+    (check.pending ? " · ожидают обновления: " + check.pending : "") +
+    (check.lastError ? "\nПоследняя ошибка: " + escapeHtml(check.lastError) : "")
+  );
+  const message = {
+    text: "<b>Самопроверка " + escapeHtml(botName) + "</b>\n" +
+      "Результат: <b>" + passed + " из " + checks.length + "</b> проверок пройдено.\\n\n" +
+      lines.join("\n") +
+      "\n\\nНажми кнопку, чтобы отдельно проверить доставку нажатий inline-клавиатуры.",
+    reply_markup: {
+      inline_keyboard: [[{ text: "Проверить кнопку", callback_data: "st:ping" }]]
+    }
+  };
+  const sent = await sendTelegramDetailed(botToken, chatId, message);
+  return Boolean(sent);
+}
+
 async function rememberTelegramAudio(chatId, audio, db) {
   const pathname = "music-trends/telegram-audio-chat-" + String(chatId) + ".json";
   let items = [];
@@ -1180,11 +1275,22 @@ async function handler(req, res, env = {}, executionContext = null) {
     const moreCinemaMatch = callbackData.match(/^cf:m:(f|s)$/);
     const menuSectionMatch = callbackData.match(/^mm:(home|news|music|cinema|shop|profile|settings)$/);
     const menuActionMatch = callbackData.match(/^mm:run:([a-z_]+)$/);
-    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch)) {
+    const selfTestPing = callbackData === "st:ping";
+    if (!callback.id || !callbackChatId || callbackChatType !== "private" || (!musicMatch && !cinemaMatch && !moreCinemaMatch && !menuSectionMatch && !menuActionMatch && !selfTestPing)) {
       await answerTelegramCallback(botToken, callback.id, "Не удалось распознать действие.");
       return res.status(200).json({ ok: true, ignored: true });
     }
     try {
+      if (selfTestPing) {
+        const callbackUserId = callback.from?.id || "";
+        if (!isTelegramOwner(env, callbackChatId, callbackUserId)) {
+          await answerTelegramCallback(botToken, callback.id, "Недоступно.");
+          return res.status(200).json({ ok: true, ignored: true });
+        }
+        await answerTelegramCallback(botToken, callback.id, "Кнопка работает.");
+        await sendTelegram(botToken, callbackChatId, "✅ Проверка пройдена: Telegram передал нажатие, а Worker обработал callback.");
+        return res.status(200).json({ ok: true, selfTestCallback: true });
+      }
       if (menuSectionMatch) {
         const menu = renderCommandMenu(menuSectionMatch[1]);
         await answerTelegramCallback(botToken, callback.id, "Открываю раздел…");
@@ -1274,6 +1380,15 @@ async function handler(req, res, env = {}, executionContext = null) {
   const telegramUserId = message?.from?.id || chatId;
   const chatType = message?.chat?.type;
   if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
+  const incomingText = String(message?.text || "").trim();
+  if (/^\/selftest(?:@\w+)?$/i.test(incomingText)) {
+    if (!isTelegramOwner(env, chatId, telegramUserId)) {
+      await sendTelegram(botToken, chatId, "Команда самопроверки доступна только владельцу бота.");
+      return res.status(200).json({ ok: true, selfTest: "forbidden" });
+    }
+    const sent = await runTelegramSelfTest(botToken, chatId, env);
+    return res.status(200).json({ ok: sent, selfTest: sent ? "sent" : "delivery_failed" });
+  }
   if (env.DB) {
     try {
       await putJson(env.DB, "ozon:telegram-chat-id", String(chatId));
