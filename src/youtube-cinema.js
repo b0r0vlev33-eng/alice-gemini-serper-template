@@ -124,7 +124,7 @@ export async function attachYoutubeCinemaContext(items, kind, env = {}, db) {
   try {
     const cached = await getJson(db, curatedKey, null).catch(() => null);
     if (cached?.expiresAt > Date.now() && Array.isArray(cached.items) && cached.items.length) curated = parseYoutubeCuratedResults(cached.items);
-    else {
+    if (!curated.length) {
       const query = kind === "series"
         ? 'site:youtube.com/watch ("лучшие детективные сериалы" OR "best crime series") подборка'
         : 'site:youtube.com/watch ("лучшие криминальные триллеры" OR "лучшие детективные фильмы" OR "best crime thriller movies") подборка';
