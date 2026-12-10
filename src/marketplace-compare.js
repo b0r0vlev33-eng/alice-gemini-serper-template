@@ -111,6 +111,27 @@ function extractPrices(text) {
   });
   return { price: values[0]?.value || null, cardPrice: cardPrice?.value || null };
 }
+function requiredModelTokens(query) {
+  const tokens = tokenize(query).filter(token => token.length > 1);
+  const required = new Set();
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (!/\\d/.test(tokens[index])) continue;
+    required.add(tokens[index]);
+    const previous = tokens[index - 1] || "";
+    const next = tokens[index + 1] || "";
+    // Short model-family prefixes distinguish variants such as Sony WH- vs WF-1000XM5.
+    if (/^[a-z]{1,3}$/i.test(previous)) required.add(previous);
+    // Short suffixes distinguish named variants such as Q8 Max or iPhone Pro.
+    if (/^[a-z]{1,4}$/i.test(next)) required.add(next);
+  }
+  return [...required];
+}
+function matchesRequestedModel(query, title) {
+  const required = requiredModelTokens(query);
+  if (!required.length) return true;
+  const titleTokens = new Set(tokenize(title));
+  return required.every(token => titleTokens.has(token));
+}
 function relevance(query, title, snippet) {
   const q = new Set(tokenize(query).filter(token => token.length > 1));
   const titleTokens = new Set(tokenize(title));
@@ -129,6 +150,8 @@ export function parseMarketplaceResults(query, organic, marketplace) {
     const title = cleanText(item.title);
     if (!link || !title) continue;
     const snippet = cleanText(item.snippet);
+    // Never present a different model family as a match just because it shares a suffix.
+    if (!matchesRequestedModel(query, title)) continue;
     const score = relevance(query, title, snippet);
     if (score === 0) continue;
     const prices = extractPrices(title + " " + snippet);
