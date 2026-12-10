@@ -2,7 +2,7 @@ import { getJson, putJson } from "./d1-store.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
 import { findUserProfile, syncMusicLibraryPreferences } from "./user-profile.js";
-import { getMusicCatalogArtists } from "./music-catalog.js";
+import { getMusicCatalogArtist, getMusicCatalogArtists } from "./music-catalog.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -672,12 +672,13 @@ export function getCuratedArtistGenreSources(artistName) {
 
 async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   const artistName = String(artist?.name || "").trim();
-  const [spotify, musicbrainz, deezer, lastfm] = await Promise.all([
+  const [spotify, musicbrainz, deezer, lastfm, catalogEntry] = await Promise.all([
     artist?.id ? spotifyRequest("/artists/" + encodeURIComponent(artist.id), accessToken)
       .then(({ response, data }) => response.ok && Array.isArray(data?.genres) ? data.genres : []).catch(() => []) : [],
     getMusicBrainzGenres(artistName),
     getDeezerGenres(artistName),
-    getLastFmGenres(artistName, env)
+    getLastFmGenres(artistName, env),
+    getMusicCatalogArtist(env.DB, artistName).catch(() => null)
   ]);
   const votes = new Map();
   const sources = [];
@@ -691,11 +692,18 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
     if (!sources.includes(curated.source)) sources.push(curated.source);
     addGenreVotes(votes, curated.genres, curated.source);
   }
+  if (catalogEntry?.genres?.length) {
+    for (const source of catalogEntry.sources || ["Altwall"]) {
+      if (!sources.includes(source)) sources.push(source);
+      addGenreVotes(votes, catalogEntry.genres, source);
+    }
+  }
+  const sourceLinks = [...new Set([...(catalogEntry?.urls || []), ...getCuratedArtistGenreSources(artistName).map(item => item.url).filter(Boolean)])];
   const genres = [...votes.values()]
     .map(item => ({ name: item.name, count: item.sources.size, sources: [...item.sources] }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, 4);
-  return { genres, sources, sourceCount: sources.length };
+  return { genres, sources, sourceCount: sources.length, sourceLinks };
 }
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const deezerGenreCache = new Map();
