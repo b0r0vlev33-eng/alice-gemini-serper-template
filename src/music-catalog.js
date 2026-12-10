@@ -42,6 +42,27 @@ const SEED_ARTISTS = [
   ["AMATORY", ["Alternative Metal", "Modern Metal"]]
 ];
 
+
+const ROSTOV_ARCHIVE_NAMES = [
+  "Coda", "Decayed Core", "Detonator", "Dizel", "Dr Rock & The Jive", "Eterna",
+  "Excrementum", "Fomalhaut", "Frezy Grant", "Funeral", "Funeral Speech",
+  "Habidoo Band", "M-cult", "No Past", "Post Scriptum", "Pride", "Psycho Family",
+  "RAW LAW", "Sacrificed", "Sunchariot", "Абвиотура", "Адмирал Бен Боу",
+  "Апогей", "Бардо", "Бежин луг", "Вечный Двигатель", "Дао",
+  "Движущиеся Тротуары", "День и Вечер", "Зевс", "Ключи", "Коллекция Снов",
+  "Корова на траве", "Легион", "Люди Красного Дерева", "Младший Живой",
+  "Музей Восковых Фигур", "Одним Махом", "Пекин Роу-Роу", "Посторонним В.",
+  "Светофор", "Спутник Восток", "Старуха Изергиль", "Третий Крест",
+  "Фруктовый Кефир", "Хаджигирей", "Чебоза", "Черепахи", "Элен", "Ярополк"
+];
+const ROSTOV_CURRENT_ARTISTS = [
+  { name: "Зелёный Горошек", genres: ["Folk Rock"], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current" },
+  { name: "Ядрица", genres: ["Folk Rock"], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current" },
+  ...["Поляриs", "Йошкин КотЪ", "Джон Нэш", "Нет Неба", "Ink.Visitor", "8БИТ"].map(name => ({
+    name, genres: [], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current"
+  }))
+];
+
 const normalize = value => String(value || "").replace(/&amp;/g, "&")
   .replace(/&#0*39;|&apos;/gi, "'").replace(/&quot;/gi, '"')
   .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -81,6 +102,18 @@ export function parseAltwallGenreArtists(html, genreName) {
   return [...artists.values()];
 }
 
+
+export function parseRostovRockGroups(html) {
+  const groups = new Map();
+  const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const name = normalize(match[2]);
+    if (!name || name.length > 100 || name.length < 2) continue;
+    groups.set(name.toLocaleLowerCase("ru"), name);
+  }
+  return [...groups.values()];
+}
+
 export function parseDarksideBandNames(html) {
   const names = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*(?:\/bands\/|band\.php|bands\.php)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -99,19 +132,22 @@ function mergeArtists(...collections) {
     const name = normalize(artist?.name);
     if (!name) continue;
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
-    const current = map.get(key) || { name, genres: [], sources: [], urls: [] };
+    const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "" };
     for (const genre of artist.genres || []) if (genre && !current.genres.includes(genre)) current.genres.push(genre);
     for (const source of artist.sources || []) if (source && !current.sources.includes(source)) current.sources.push(source);
     for (const url of artist.urls || []) if (url && !current.urls.includes(url)) current.urls.push(url);
+    if (artist.status && !current.status) current.status = artist.status;
     map.set(key, current);
   }
   return [...map.values()];
 }
 
 export function getSeedMusicCatalog() {
-  return mergeArtists(SEED_ARTISTS.map(([name, genres]) => ({
-    name, genres, sources: ["Altwall"], urls: ["https://altwall.net/genres.php"]
-  })));
+  return mergeArtists(
+    SEED_ARTISTS.map(([name, genres]) => ({ name, genres, sources: ["Altwall"], urls: ["https://altwall.net/genres.php"] })),
+    ROSTOV_ARCHIVE_NAMES.map(name => ({ name, genres: [], sources: ["RostovRock Archive"], urls: ["https://www.rostovrock.ru/groups"], status: "historical" })),
+    ROSTOV_CURRENT_ARTISTS
+  );
 }
 
 export async function refreshMusicCatalog(db, options = {}) {
@@ -146,6 +182,21 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (pages.some(page => page.length)) diagnostics.succeeded.push("Altwall:artists");
   } catch (error) {
     diagnostics.failed.push("Altwall:" + (error?.name || "Error"));
+  }
+
+  try {
+    diagnostics.attempted.push("RostovRock");
+    const response = await fetchWithTimeout("https://www.rostovrock.ru/groups", timeoutMs);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const names = parseRostovRockGroups(await response.text());
+    if (!names.length) throw new Error("No group records parsed");
+    artists = mergeArtists(artists, names.map(name => ({
+      name, genres: [], sources: ["RostovRock Archive"],
+      urls: ["https://www.rostovrock.ru/groups"], status: "historical"
+    })));
+    diagnostics.succeeded.push("RostovRock:" + names.length);
+  } catch (error) {
+    diagnostics.failed.push("RostovRock:" + (error?.name || "Error"));
   }
 
   try {
