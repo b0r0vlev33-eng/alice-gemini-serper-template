@@ -308,6 +308,20 @@ jobs:
           echo "$response" | jq '{ok, kind, candidateCount, minimumRating, allRatingsAtLeastMinimum, candidates}'
           echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .kind == "series" and .candidateCount >= 1 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
 
+      - name: Validate weekly free cinema availability in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/free-digest-test)"
+          echo "$response" | jq '{readOnly, telegramDelivery, candidatesChecked, availableCount, freeTitles, newFreeTitles, minimumRating, allRatingsAtLeastMinimum, items}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false and .candidatesChecked >= 1 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+
       - name: Inspect public Kinopoisk profile in isolated Worker (read-only)
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
