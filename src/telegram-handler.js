@@ -1380,6 +1380,15 @@ async function handler(req, res, env = {}, executionContext = null) {
   const telegramUserId = message?.from?.id || chatId;
   const chatType = message?.chat?.type;
   if (!chatId || chatType !== "private") return res.status(200).json({ ok: true, ignored: true });
+  const incomingText = String(message?.text || "").trim();
+  if (/^\\/selftest(?:@\\w+)?$/i.test(incomingText)) {
+    if (!isTelegramOwner(env, chatId, telegramUserId)) {
+      await sendTelegram(botToken, chatId, "Команда самопроверки доступна только владельцу бота.");
+      return res.status(200).json({ ok: true, selfTest: "forbidden" });
+    }
+    const sent = await runTelegramSelfTest(botToken, chatId, env);
+    return res.status(200).json({ ok: sent, selfTest: sent ? "sent" : "delivery_failed" });
+  }
   if (env.DB) {
     try {
       await putJson(env.DB, "ozon:telegram-chat-id", String(chatId));
@@ -1405,15 +1414,6 @@ async function handler(req, res, env = {}, executionContext = null) {
   }
   const text = String(message?.text || "").trim();
   if (!text) return res.status(200).json({ ok: true, ignored: true });
-
-  if (/^\\/selftest(?:@\\w+)?$/i.test(text)) {
-    if (!isTelegramOwner(env, chatId, telegramUserId)) {
-      await sendTelegram(botToken, chatId, "Команда самопроверки доступна только владельцу бота.");
-      return res.status(200).json({ ok: true, selfTest: "forbidden" });
-    }
-    const sent = await runTelegramSelfTest(botToken, chatId, env);
-    return res.status(200).json({ ok: sent, selfTest: sent ? "sent" : "delivery_failed" });
-  }
 
   if (env.DB) {
     try {
