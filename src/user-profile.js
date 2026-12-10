@@ -120,6 +120,9 @@ export async function addUserPreference(db, platform, platformUserId, input = {}
     ? current.profile.preferences.map(item => preferenceKey(item) === key ? { ...item, updatedAt: now, source: next.source } : item)
     : [...current.profile.preferences, next].slice(-MAX_PREFERENCES);
   const saved = await saveUserProfile(db, current.id, { preferences });
+  await recordProfileEvent(db, platform, platformUserId, "preference_updated", {
+    category, sentiment, text, source: next.source
+  }).catch(error => console.warn("Preference event could not be recorded:", error?.name || "Error"));
   return { profileId: current.id, preference: existing || next, profile: saved };
 }
 
@@ -132,6 +135,9 @@ export async function removeUserPreferences(db, platform, platformUserId, catego
     : [];
   const removed = current.profile.preferences.length - preferences.length;
   const profile = await saveUserProfile(db, current.id, { preferences });
+  if (removed) await recordProfileEvent(db, platform, platformUserId, "preferences_removed", {
+    category: target || "all", removed
+  }).catch(error => console.warn("Preference removal event could not be recorded:", error?.name || "Error"));
   return { profileId: current.id, removed, profile };
 }
 
@@ -270,5 +276,6 @@ export async function consumeProfileLinkCode(db, platform, platformUserId, suppl
     "SELECT profile_id FROM user_identity_links WHERE platform = ?1 AND platform_user_id = ?2"
   ).bind(who.platform, who.platformUserId).first();
   if (linked?.profile_id !== code.profile_id) return { ok: false, reason: "already_linked" };
+  await recordProfileEvent(db, who.platform, who.platformUserId, "identity_linked", { linkedPlatform: "telegram" }).catch(error => console.warn("Profile link event could not be recorded:", error?.name || "Error"));
   return { ok: true, profileId: code.profile_id };
 }
