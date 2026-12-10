@@ -307,7 +307,7 @@ function renderMusicProfile(profile) {
   const primaryGenres = profile.primaryGenres || profile.genres || [];
   const broadGenres = profile.broadGenres || [];
   const genres = primaryGenres.length
-    ? primaryGenres.map(escapeTelegram).join(", ") + (broadGenres.length ? "\\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
+    ? primaryGenres.map(escapeTelegram).join(", ") + (broadGenres.length ? "\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
     : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
   return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры по Spotify и музыкальным каталогам</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
 }
@@ -739,18 +739,18 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
       : "не подтверждены";
     const sourceLine = genreInfo.sources?.length ? genreInfo.sources.join(", ") : "нет данных";
     const details = "Альбом: " + escapeTelegram(album) +
-      "\\nЖанры: " + escapeTelegram(genres) +
-      "\\nИсточники жанров: " + escapeTelegram(sourceLine) +
-      "\\nГод: " + escapeTelegram(year) +
-      '\\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
-      (albumUrl ? '\\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
+      "\nЖанры: " + escapeTelegram(genres) +
+      "\nИсточники жанров: " + escapeTelegram(sourceLine) +
+      "\nГод: " + escapeTelegram(year) +
+      '\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
+      (albumUrl ? '\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
       ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>';
     const heading = index === 0
-      ? "<b>" + escapeTelegram(title) + "</b>" + (note ? "\\n" + escapeTelegram(note) : "") + "\\n\\n"
+      ? "<b>" + escapeTelegram(title) + "</b>" + (note ? "\n" + escapeTelegram(note) : "") + "\n\n"
       : "";
     return {
       text: heading + (index + 1) + ". <b>" + escapeTelegram(primaryArtist) + " — " +
-        escapeTelegram(track.name) + "</b>\\n" + details,
+        escapeTelegram(track.name) + "</b>\n" + details,
       reply_markup: {
         inline_keyboard: [[
           { text: "👍 Нравится", callback_data: "mf:l:" + String(track.id) },
@@ -772,7 +772,7 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
     state = { ...loaded, trackMeta: { ...(loaded.trackMeta || {}) } };
   }
   const messages = buildTrackRecommendationMessages(title, enriched, note);
-  if (!chatId) return messages.map(message => message.text).join("\\n\\n");
+  if (!chatId) return messages.map(message => message.text).join("\n\n");
   const voiceText = buildVoiceTrackSummary(title, enriched, note, 4);
   const currentIds = new Set(enriched.map(track => String(track.id)).filter(Boolean));
   const currentKeys = new Set(enriched.map(recommendationTrackKey).filter(Boolean));
@@ -1303,7 +1303,7 @@ export function extractSpotifyRecommendationText(result) {
   if (Array.isArray(result?.messages)) {
     return result.messages.map(message =>
       typeof message === "string" ? message : String(message?.text || "")
-    ).filter(Boolean).join("\\n\\n");
+    ).filter(Boolean).join("\n\n");
   }
   if (typeof result?.text === "string") return result.text;
   if (typeof result?.voiceText === "string") return result.voiceText;
