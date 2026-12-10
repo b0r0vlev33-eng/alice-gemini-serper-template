@@ -253,7 +253,7 @@ function youtubeVideoUrl(value) {
 }
 
 export function parseYouTubeSongResults(organic = []) {
-  const excluded = /reaction|review|обзор|реакци|interview|интервью|live session|live performance|concert|концерт|cover|кавер|full album|полный альбом|playlist|плейлист|tutorial|разбор|shorts/i;
+  const excluded = /reaction|review|обзор|реакци|interview|интервью|live session|live performance|concert|концерт|cover|кавер|full album|полный альбом|playlist|плейлист|tutorial|разбор|shorts|parody|пароди|comedy|комеди|funny|юмор|satire|сатир|joke|шутк|meme|мем/i;
   const output = [];
   for (const [index, item] of (Array.isArray(organic) ? organic : []).entries()) {
     const url = youtubeVideoUrl(item?.link);
@@ -273,12 +273,14 @@ export function parseYouTubeSongResults(organic = []) {
     const title = parts.join(" — ").trim();
     if (artist.length < 2 || artist.length > 90 || title.length < 2 || title.length > 140) continue;
     if (/^(official|music|lyrics|topic|various artists)$/i.test(artist)) continue;
+    if (/^(?:new )?(?:metalcore|deathcore|metal|progressive metal)(?: song)?$/i.test(title)) continue;
     const snippet = String(item?.snippet || "").slice(0, 500);
     const officialLabel = officialMatch[0];
+    const seedArtist = /^(?:gojira|meshuggah|lamb of god|jinjer|amatory|black veil brides|bring me the horizon|the plot in you|trivium|carnifex|architects|asking alexandria|spiritbox|northlane|parkway drive|behemoth|rammstein)$/i.test(artist);
     const relevanceScore = (/official music video|official video/i.test(officialLabel) ? 4 : 3) +
       (/2026|new single|new song|нов(?:ый|ая|ое) сингл|нов(?:ая|ый) песня/i.test(rawTitle + " " + snippet) ? 2 : 0) +
-      (/metalcore|deathcore|progressive metal|djent|alternative metal|post.?hardcore/i.test(rawTitle + " " + snippet) ? 1 : 0) -
-      index * 0.01;
+      (/metalcore|deathcore|progressive metal|djent|alternative metal|post.?hardcore/i.test(rawTitle + " " + snippet) ? 1 : 0) +
+      (seedArtist ? 1.5 : 0) - index * 0.01;
     output.push({
       kind: "track", title, artists: [{ name: artist }], url,
       source: "YouTube · поиск новых тяжёлых релизов",
@@ -298,7 +300,7 @@ export function parseYouTubeSongResults(organic = []) {
 export async function searchYouTubeSongCandidates(apiKey) {
   if (!apiKey) return [];
   const searches = [
-    { q: 'site:youtube.com/watch metalcore official music video new song 2026', gl: "us", hl: "en" },
+    { q: 'site:youtube.com/watch (Architects OR Bring Me The Horizon OR Spiritbox OR Jinjer OR AMATORY) new single official music video 2026', gl: "us", hl: "en" },
     { q: 'site:youtube.com/watch progressive metal deathcore official audio new single 2026', gl: "us", hl: "en" },
     { q: 'site:youtube.com/watch российский металкор официальный клип новая песня 2026', gl: "ru", hl: "ru" }
   ];
