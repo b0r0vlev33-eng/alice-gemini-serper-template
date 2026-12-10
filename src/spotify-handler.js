@@ -916,7 +916,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         return null;
       })
     : Promise.resolve(null);
-  const yandexProfilePromise = maybeSyncYandexMusicProfile(env);
+  const yandexProfilePromise = maybeSyncYandexMusicProfile(env, undefined, options.executionCtx);
   const [liveProfile, yandexProfile] = await Promise.all([liveProfilePromise, yandexProfilePromise]);
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
