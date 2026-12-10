@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata } from "../src/spotify-handler.js";
+import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex } from "../src/spotify-handler.js";
 
 const track = (name, artist, album = "Album") => ({
   name, artists: [{ name: artist }], album: { name: album }
@@ -114,4 +114,44 @@ test("fresh Spotify profile data is merged with the saved snapshot without losin
   assert.deepEqual(merged.recent.map(item => item.name), ["New Recent", "Old Recent"]);
   assert.deepEqual(merged.libraryArtists.map(item => item.name), ["Trivium"]);
   assert.deepEqual(merged.genres, ["progressive metal", "metalcore"]);
+});
+
+
+test("music recommendations exclude Yandex history and likes across Spotify catalog IDs", () => {
+  const index = createMusicExclusionIndex({
+    yandexProfile: {
+      recent: [{ id: "yandex-11", name: "Another Life", artists: [{ name: "Motionless In White" }] }],
+      saved: [{ id: "yandex-22", name: "Юность", artists: [{ name: "AMATORY" }] }]
+    }
+  });
+  assert.equal(index.has({ id: "spotify-track-1", name: "Another Life", artists: [{ name: "Motionless In White" }] }), true);
+  assert.equal(index.has({ id: "spotify-track-2", name: "Юность", artists: [{ name: "AMATORY" }] }), true);
+  assert.equal(index.has({ id: "spotify-track-3", name: "New Song", artists: [{ name: "New Band" }] }), false);
+});
+
+test("music recommendations exclude Spotify library IDs, recent suggestions, and disliked feedback", () => {
+  const index = createMusicExclusionIndex({
+    spotifyProfile: {
+      tracks: [{ id: "spotify-liked-id", name: "Saved Song", artists: [{ name: "Saved Artist" }] }]
+    },
+    listenedTrackIds: ["spotify-recent-id"],
+    recommendationState: {
+      recentTrackIds: ["already-suggested-id"],
+      recentTrackKeys: ["already suggested|another band"],
+      feedback: {
+        "disliked-id": { vote: "dislike", primaryArtist: "Disliked Band" },
+        "disliked-key-id": { vote: "dislike" }
+      },
+      trackMeta: {
+        "disliked-key-id": { name: "Never Again", primaryArtist: "Different Artist" }
+      }
+    }
+  });
+  assert.equal(index.has({ id: "spotify-liked-id", name: "Saved Song", artists: [{ name: "Saved Artist" }] }), true);
+  assert.equal(index.has({ id: "spotify-recent-id", name: "Recent Song", artists: [{ name: "Recent Artist" }] }), true);
+  assert.equal(index.has({ id: "already-suggested-id", name: "Old Song", artists: [{ name: "Old Artist" }] }), true);
+  assert.equal(index.has({ id: "new-id", name: "Already Suggested", artists: [{ name: "Another Band" }] }), true);
+  assert.equal(index.has({ id: "new-disliked-artist", name: "New Track", artists: [{ name: "Disliked Band" }] }), true);
+  assert.equal(index.has({ id: "new-disliked-track", name: "Never Again", artists: [{ name: "Different Artist" }] }), true);
+  assert.equal(index.has({ id: "clean-id", name: "Fresh Track", artists: [{ name: "Fresh Artist" }] }), false);
 });
