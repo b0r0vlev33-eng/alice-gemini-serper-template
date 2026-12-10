@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
+import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages, buildVoiceTrackSummary, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
 
 const track = (name, artist, album = "Album") => ({
   name, artists: [{ name: artist }], album: { name: album }
@@ -195,6 +195,18 @@ test("one disliked track does not blacklist its artist, but repeated dislikes do
   assert.equal(repeated.has({ id: "track-3", name: "New Song", artists: [{ name: "Example Band" }] }), true);
 });
 
+
+test("voice music summaries are short, plain-text and limited to four recommendations", () => {
+  const tracks = Array.from({ length: 5 }, (_, index) => ({
+    name: "Song " + (index + 1),
+    artists: [{ name: "Artist " + (index + 1) }],
+    album: { release_date: "2026-01-01" }
+  }));
+  const summary = buildVoiceTrackSummary("Персональная подборка", tracks, "По твоему профилю.", 4);
+  assert.match(summary, /Artist 1 — Song 1, 2026/);
+  assert.match(summary, /Artist 4 — Song 4, 2026/);
+  assert.doesNotMatch(summary, /Artist 5|Song 5|https?:|<b>/);
+});
 
 test("music recommendations show visible details and feedback buttons under each individual track message", () => {
   const messages = buildTrackRecommendationMessages("Новые рекомендации", [
