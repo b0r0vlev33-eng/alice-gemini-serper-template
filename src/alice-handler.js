@@ -179,7 +179,8 @@ export function musicFeedbackIntent(text) {
   const hasTrackReference = /трек|песн|вариант|^(?:перв|втор|трет|четв|[1-4](?:\D|$))/iu.test(value);
   if (!indexMatch && !hasTrackReference) return null;
   const vote = /(?:^|\s)не\s*(?:нрав|понрав|интерес|подходит)|неинтересно|пропусти/iu.test(value) ? "dislike" : "like";
-  if (!indexMatch && /(?:эта\s+песня|этот\s+трек|последн[а-яё]*\s+(?:песн[ауы]|трек))/iu.test(value)) return { index: 0, vote };
+  // A voice list may contain several tracks; demonstratives such as "эта песня"
+  // are ambiguous unless a track number is spoken. Ask instead of silently rating item 1.
   if (!indexMatch) return { needsIndex: true, vote };
   const token = indexMatch[0];
   const index = /^(?:перв|1)/iu.test(token) ? 0 :
