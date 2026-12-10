@@ -186,7 +186,15 @@ export async function getMusicCatalogArtists(db, options = {}) {
   const all = mergeArtists(getSeedMusicCatalog(), snapshot?.artists || []);
   const wanted = new Set((options.genres || []).map(value => String(value).toLocaleLowerCase("ru")));
   const filtered = wanted.size
-    ? all.filter(artist => artist.genres.some(genre => wanted.has(genre.toLocaleLowerCase("ru"))))
+    ? all.filter(artist => artist.genres.some(genre => {
+        const candidate = genre.toLocaleLowerCase("ru").replace(/ё/g, "е");
+        return [...wanted].some(term => {
+          const wantedTerm = term.replace(/ё/g, "е");
+          return candidate === wantedTerm ||
+            (wantedTerm.length >= 5 && candidate.includes(wantedTerm)) ||
+            (candidate.length >= 5 && wantedTerm.includes(candidate));
+        });
+      }))
     : all;
   return filtered.slice(0, Math.max(1, Math.min(6000, Number(options.limit) || 120)));
 }
