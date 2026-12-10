@@ -135,6 +135,21 @@ jobs:
           }'
           echo "$response" | jq -e '.ok == true and (.result.url | contains("personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook"))'
 
+      - name: Diagnose production providers (read-only)
+        env:
+          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$PROD_TELEGRAM_BOT_TOKEN"
+          response="$(curl --fail --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" \
+            https://personal-assistant.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+          echo "$response" | jq '{checks: {telegram, gemini, spotify}}'
+          echo "$response" | jq -e '.checks.telegram.status == "ok"'
+          if ! echo "$response" | jq -e '.checks.gemini.status == "ok"' >/dev/null; then
+            echo "::warning::Production Gemini primary diagnostic is not healthy; inspect checks.gemini."
+          fi
+
       - name: Smoke-test the production Alice webhook
         run: |
           set -euo pipefail
@@ -143,4 +158,4 @@ jobs:
             --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
             https://personal-assistant.b0r0vlev33.workers.dev/api)"
           echo "$response" | jq '{response: {text: .response.text}}'
-          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120'
+          echo "$response" | jq -e '.response.text | type == "string" and length > 0 and length <= 120 and (ascii_downcase | startswith("готово"))'

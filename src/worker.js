@@ -287,7 +287,17 @@ export default {
       if (request.method !== "POST") {
         return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
       }
-      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+      const authorization = String(request.headers.get("authorization") || "");
+      const cronAuthorized = Boolean(env.CRON_SECRET && authorization === "Bearer " + env.CRON_SECRET);
+      let telegramAuthorized = false;
+      if (env.TELEGRAM_BOT_TOKEN) {
+        try {
+          const supplied = normalizeTelegramToken(authorization.replace(/^Bearer\s+/i, ""));
+          const configured = normalizeTelegramToken(env.TELEGRAM_BOT_TOKEN);
+          telegramAuthorized = Boolean(supplied && supplied === configured);
+        } catch {}
+      }
+      if (!cronAuthorized && !telegramAuthorized) {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const result = await runIntegrationSmokeTest(env);

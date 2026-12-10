@@ -173,7 +173,7 @@ test("Spotify OAuth remains unavailable until its credentials are configured", a
   assert.equal(response.status, 503);
 });
 
-test("provider smoke-test route is protected by CRON_SECRET", async () => {
+test("provider smoke-test route accepts CRON_SECRET or the existing Telegram token for read-only diagnostics", async () => {
   const unauthorized = await worker.fetch(new Request("https://worker.test/api/integration-smoke-test", {
     method: "POST"
   }), { CRON_SECRET: "right" });
@@ -183,6 +183,31 @@ test("provider smoke-test route is protected by CRON_SECRET", async () => {
     CRON_SECRET: "right"
   });
   assert.equal(wrongMethod.status, 405);
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes("getMe")) return Response.json({ ok: true, result: { username: "test_bot" } });
+    if (target.includes("getWebhookInfo")) return Response.json({
+      ok: true,
+      result: { url: "https://personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook" }
+    });
+    throw new Error("Unexpected provider request in isolated diagnostic test");
+  };
+  try {
+    const token = "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef123456";
+    const authorized = await worker.fetch(new Request("https://worker.test/api/integration-smoke-test", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token }
+    }), { TELEGRAM_BOT_TOKEN: token });
+    assert.equal(authorized.status, 200);
+    const result = await authorized.json();
+    assert.equal(result.readOnly, true);
+    assert.equal(result.checks.telegram.status, "ok");
+    assert.equal(result.checks.gemini.status, "not_configured");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 
