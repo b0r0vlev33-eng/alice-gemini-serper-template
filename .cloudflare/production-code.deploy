@@ -1,20 +1,12 @@
 DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS
-Telegram stability + shared profile foundation (tested source commit 62a3a0dde656813c90fafadcc5216e33cf8d5d5e):
-- Keep the existing hierarchical Telegram menu and inline navigation.
-- Add a shared preference profile foundation: /profile, /remember, /link_alice, one-time expiring link codes, and cross-channel identity mapping.
-- Learn from explicit music and cinema feedback and pass saved preferences into Alice recommendations.
-- Add additive D1 migration 0003_shared_learning_profiles.sql; production deploy workflow applies and verifies pending migrations before deploying code.
-- Automated suite: 200/200 passed.
-- Isolated Cloudflare access check passed: test D1 separation and migration, Worker health, Telegram/Alice route protection, live cinema recommendations, YouTube song of the day, marketplace comparison, Alice Gemini/fallback response, and protected scheduled routes.
-- Spotify provider responded rate-limited; live recommendation smoke was skipped rather than treating the rate limit as a failure.
-Production rollout must preserve the existing @MyMetalAssistantBot webhook, secrets, production data, and scheduled digests.
-
-Shared self-learning profile and Alice memory (validated source commit 62a3a0dd):
-- Add a shared D1 learning profile across Telegram and the existing Yandex Alice skill, with separate platform identities linked through a one-time hashed code that expires after 10 minutes.
-- Telegram profile controls: /profile, /remember, /forget, and /link_alice; main menu includes profile and Alice-link shortcuts.
-- Explicit preference phrases are stored by category (music, cinema, news, shopping, general). Concise phrases such as «Люблю Gojira» and «Не люблю фильмы с мистикой» are recognized in both Telegram and Alice.
-- Music likes/dislikes from Telegram feedback and cinema watched/disliked actions are recorded as interaction events; learned artist/genre preferences influence music recommendations, and learned cinema preferences influence recommendation ranking. Alice's Gemini responses receive the linked profile context.
-- Forgetting preferences by category also removes the matching learning events, including feedback-only history.
-- Additive migration 0003 creates shared identity links and expiring one-time link-code storage. The production deploy workflow now applies pending D1 migrations and verifies the new tables before deploying code; it does not delete or overwrite existing user data.
-- Verification: **201/201 automated tests passed**; latest isolated Cloudflare access check passed, including remote test-D1 migrations, Worker health, route protections, live cinema, YouTube song of the day, marketplace comparison, Alice fallback, and scheduled-route protection.
-Production rollout must preserve the existing Telegram webhook, secrets, Cron Triggers, and existing production D1 records.
+Telegram stability and shared assistant rollout (validated source commit eccaa1a37a5c09ba5061861aef8d24a5a085196c):
+- Preserve the existing @MyMetalAssistantBot, its webhook, production D1 data, secrets, and approved Cron Triggers.
+- Keep the grouped Telegram menu and inline actions; shared profile controls are available through /profile, /remember, /forget, and /link_alice.
+- Shared learning profiles connect Telegram and the existing Alice skill through a one-time hashed link code that expires after 10 minutes.
+- Telegram music and cinema feedback are recorded against the shared profile and influence later recommendations.
+- Alice voice routes include cinema recommendations and watched/disliked feedback, news categories, Ozon search, marketplace comparison, saved coupons, shared preferences, and cross-channel linking.
+- Daily song-of-day result is persisted in D1 for subsequent voice integration.
+- Automated suite: 207/207 passed (run 48488789057).
+- Latest isolated Cloudflare access check passed on the same source commit (run 48488789092): separate test D1 and migrations, Worker health, provider smoke, protected Telegram/Alice/scheduled routes, D1 read/write/delete, live cinema recommendations, YouTube song of the day, marketplace comparison, and Alice Gemini/fallback response.
+- Spotify returned rate-limited during provider checks; live Spotify recommendation smoke was skipped rather than misreported as successful.
+Production deployment must keep the current Telegram webhook URL, all configured secrets, existing D1 records, and scheduled digests unchanged.
