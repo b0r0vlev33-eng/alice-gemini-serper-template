@@ -359,7 +359,7 @@ export function createMusicExclusionIndex({
   ];
   const excludedIds = new Set([
     ...libraryTracks.map(track => String(track?.id || "")),
-    ...listenedTrackIds.map(String),
+    ...Array.from(listenedTrackIds || [], value => String(value)),
     ...(recommendationState.recentTrackIds || []).map(String)
   ].filter(Boolean));
   const excludedKeys = new Set([
