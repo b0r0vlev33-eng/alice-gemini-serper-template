@@ -898,7 +898,10 @@ const RUSSIAN_ARTIST_NAMES = new Set([
   "vector of underground", "totem", "akado", "molecul", "garotta",
   "decontrolled", "небослов", "почему коммутатор молчит", "висельник",
   "химера", "пионерлагерь пыльная радуга", "7раса", "otto dix",
-  "sangvis", "the contradiction", "terror inside", "ulf dallir"
+  "sangvis", "the contradiction", "terror inside", "ulf dallir",
+  "зелёный горошек", "ядрица", "поляриs", "йошкин котъ", "джон нэш",
+  "нет неба", "ink.visitor", "8бит", "deviltears", "оранжевый свет",
+  "морок", "альгиз", "чёрная жемчужина", "sacra", "electric chinas", "fire'n'roll"
 ]);
 export function isRussianLanguageTrack(track) {
   const title = String(track?.name || "");
