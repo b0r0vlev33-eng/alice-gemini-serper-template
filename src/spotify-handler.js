@@ -622,9 +622,9 @@ export function normalizeDeezerTrack(item) {
     _deezerAlbumId: albumId
   };
 }
-async function searchDeezerTracks(query, limit = 50) {
+async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
   const params = new URLSearchParams({ q: query, limit: String(limit) });
-  const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, 7000);
+  const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, timeoutMs);
   return (data?.data || []).map(normalizeDeezerTrack).filter(Boolean);
 }
 async function getLastFmGenres(artistName, env) {
@@ -1117,7 +1117,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexCatalogPromise = (async () => {
     try {
       const yandexBatches = await searchInWaves(yandexQueries, async query => {
-        try { return await searchYandexMusicTracks(query, env, 20); }
+        try { return await searchYandexMusicTracks(query, env, 20, options.fast ? 3200 : 4500); }
         catch (error) {
           console.warn("Yandex Music catalog search failed:", error?.name || "Error");
           return [];
@@ -1129,28 +1129,30 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return [];
     }
   })();
+  // Run profile-derived Deezer fallback lookups alongside Yandex rather than
+  // waiting for one catalog before starting the other. Voice mode bounds each
+  // lookup and uses higher concurrency; Telegram keeps conservative limits.
+  const deezerFallbackPromise = spotifyRateLimited ? (async () => {
+    const timeoutMs = options.fast ? 3200 : 7000;
+    const concurrency = options.fast ? 12 : 4;
+    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
+      const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
+      return found.filter(track => (track.artists || []).some(artist =>
+        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+    }, concurrency);
+    let tracks = uniqueTracks(deezerArtistBatches.flat());
+    if (!tracks.length) {
+      tracks = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+        searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
+      ))).flat());
+    }
+    return tracks;
+  })() : Promise.resolve([]);
   // Keep the merged catalog mutable for the existing reserve-expansion path.
-  let yandexCatalog = await yandexCatalogPromise;
+  let [yandexCatalog, deezerFallback] = await Promise.all([yandexCatalogPromise, deezerFallbackPromise]);
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
-  let deezerFallback = [];
-  if (spotifyRateLimited) {
-    // Prefer exact searches for adjacent artists derived from the user's own
-    // listening profile; broad genre text searches on Deezer can return noisy matches.
-    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
-      const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
-      return found.filter(track => (track.artists || []).some(artist =>
-        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    }, 4);
-    deezerFallback = uniqueTracks(deezerArtistBatches.flat());
-    if (!deezerFallback.length) {
-      deezerFallback = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
-        searchDeezerTracks(term, 50).catch(() => [])
-      ))).flat());
-    }
-  }
-
   // Keep the list consistently useful: aim for ten distinct tracks, while
   // preserving listening history, feedback, language, and artist diversity.
   const recommendationTarget = options.fast ? 4 : 10;
@@ -1204,12 +1206,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reserveArtistTerms = candidates.slice(6, 18);
     const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, 18);
     const reserveYandexBatches = await searchInWaves(reserveYandexQueries, async term => {
-      try { return await searchYandexMusicTracks(term, env, 30); }
+      try { return await searchYandexMusicTracks(term, env, 30, options.fast ? 3200 : 4500); }
       catch (error) {
         console.warn("Yandex Music reserve search failed:", error?.name || "Error");
         return [];
       }
-    }, 2);
+    }, options.fast ? 6 : 2);
     const reserveYandex = uniqueTracks(reserveYandexBatches.flat());
     yandexCatalog = uniqueTracks([...yandexCatalog, ...reserveYandex]);
     const reserveRankedYandex = reserveYandex
@@ -1222,12 +1224,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     if (picks.length < recommendationTarget) {
       const nextArtistTerms = candidates.slice(18, 30);
       const nextYandexBatches = await searchInWaves(nextArtistTerms, async term => {
-        try { return await searchYandexMusicTracks(term, env, 30); }
+        try { return await searchYandexMusicTracks(term, env, 30, options.fast ? 3200 : 4500); }
         catch (error) {
           console.warn("Yandex Music extended reserve search failed:", error?.name || "Error");
           return [];
         }
-      }, 2);
+      }, options.fast ? 6 : 2);
       const nextYandex = uniqueTracks(nextYandexBatches.flat());
       yandexCatalog = uniqueTracks([...yandexCatalog, ...nextYandex]);
       addEligibleRecommendationTracks({
@@ -1242,12 +1244,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     if (picks.length < recommendationTarget) {
       const reserveDeezerArtistTerms = candidates.slice(24, 40);
       const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, async name => {
-        const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
+        const found = await searchDeezerTracks('artist:"' + name + '"', 20, options.fast ? 3200 : 7000).catch(() => []);
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      }, 4);
+      }, options.fast ? 12 : 4);
       const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
-        searchDeezerTracks(term, 50).catch(() => [])
+        searchDeezerTracks(term, 50, options.fast ? 3200 : 7000).catch(() => [])
       ));
       const reserveDeezer = uniqueTracks([...reserveDeezerArtistBatches.flat(), ...reserveDeezerBatches.flat()]);
       deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
