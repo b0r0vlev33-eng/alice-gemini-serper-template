@@ -62,6 +62,11 @@ test("YouTube curated lists accept public video and playlist links only", () => 
       link: "https://www.youtube.com/watch?v=zyxwvutsrqp"
     },
     {
+      title: "ЛУЧШИЙ ПСИХОЛОГИЧЕСКИЙ ТРИЛЛЕР 2026",
+      snippet: "Только на нашем канале самый фантастический фильм.",
+      link: "https://www.youtube.com/watch?v=abcdefghijk"
+    },
+    {
       title: "Best films list",
       snippet: "A list.",
       link: "https://example.com/list"
