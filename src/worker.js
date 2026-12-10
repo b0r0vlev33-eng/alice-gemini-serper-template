@@ -728,6 +728,16 @@ export default {
         headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
       });
       if (isDaily) {
+        const newsSnapshotPromise = getTodayNewsSnapshot()
+          .then(async snapshot => {
+            await putJson(env.DB, "news/today-snapshot.json", snapshot);
+            console.log("Current-day news snapshot cached", {
+              currentDayCount: snapshot.currentDayCount,
+              recentFallbackCount: snapshot.recentFallbackCount,
+              sourceCount: snapshot.sourceCount
+            });
+          })
+          .catch(error => console.warn("Current-day news snapshot refresh failed:", error?.name || "Error"));
         try {
           const coupons = await syncPublicCouponSources(env.DB);
           console.log("Public coupon sources synchronized", coupons);
@@ -738,6 +748,7 @@ export default {
         const body = await response.text();
         if (!response.ok) console.error("Daily music radar failed", { status: response.status, body });
         else console.log("Daily music radar completed", { result: body });
+        await newsSnapshotPromise;
         return;
       }
 
