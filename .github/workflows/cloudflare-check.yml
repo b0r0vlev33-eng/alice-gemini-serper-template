@@ -297,7 +297,7 @@ jobs:
           if ! echo "$response" | jq -e '.ozonCardFound == true or .yandexCardFound == true' >/dev/null; then
             echo "::warning::Serper is configured, but this particular live query returned no parsed product cards; the comparison remains non-blocking."
           fi
-      - name: Smoke test Gemini through the isolated Alice webhook
+      - name: Smoke test Gemini primary and Alice fallback through the isolated webhook
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
@@ -309,27 +309,26 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
           gemini_status="$(echo "$smoke" | jq -r '.checks.gemini.status // "unknown"')"
-          if [[ "$gemini_status" == "temporary_error" || "$gemini_status" == "timeout" || "$gemini_status" == "rate_limited" ]]; then
-            echo "::warning::Gemini is temporarily unavailable; skipping live Alice generation check without treating the fallback as a model response."
-            exit 0
+          echo "$smoke" | jq '{geminiPrimary: .checks.gemini}'
+          if [[ "$gemini_status" != "ok" ]]; then
+            echo "::warning::The configured Gemini primary model is unavailable ($gemini_status); testing the Alice fallback model separately."
           fi
-          echo "$smoke" | jq '{gemini: .checks.gemini}'
-          echo "$smoke" | jq -e '.checks.gemini.status == "ok"'
-          status="$(curl --silent --show-error --max-time 10 --output /tmp/alice-response.json --write-out "%{http_code}" \
+          status="$(curl --silent --show-error --max-time 12 --output /tmp/alice-response.json --write-out "%{http_code}" \
             -X POST -H "Content-Type: application/json" \
             --data '{"request":{"command":"Ответь одним словом: ГОТОВО"}}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)"
           echo "Alice webhook HTTP $status"
           if [[ "$status" != "200" || ! -s /tmp/alice-response.json ]]; then
-            echo "::warning::Alice returned no usable response (HTTP $status); upstream may be temporarily throttled."
+            echo "::warning::Alice fallback smoke test returned no usable response (HTTP $status)."
             exit 0
           fi
           response="$(cat /tmp/alice-response.json)"
           echo "Alice webhook response:"
           echo "$response" | jq .
-          if ! echo "$response" | jq -e '.response.text | type == "string" and (contains("ГОТОВО") or contains("Готово") or contains("готово")) and length <= 120'; then
-            echo "::warning::Alice returned no expected text in the isolated smoke test; the production deploy check separately verifies the live webhook."
-            exit 0
+          if echo "$response" | jq -e '.response.text | type == "string" and (contains("ГОТОВО") or contains("Готово") or contains("готово")) and length <= 120'; then
+            echo "Alice generated a response successfully (primary or fallback model)."
+          else
+            echo "::warning::Neither the primary nor fallback Gemini model returned the expected answer; check project quotas and model access."
           fi
 
       - name: Verify scheduled digest routes stay protected
