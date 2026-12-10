@@ -116,7 +116,7 @@ export function parseRostovRockGroups(html) {
 
 export function parseDarksideBandNames(html) {
   const names = new Map();
-  const pattern = /<a\b[^>]*href=["'][^"']*(?:\/bands\/|band\.php|bands\.php)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const pattern = /<a\b[^>]*href=["'][^"']*(?:\/bands?\/|band\.(?:php|phtml)|bands\.php)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const name = normalize(match[1]);
     if (!name || name.length > 100 || name.length < 2) continue;
