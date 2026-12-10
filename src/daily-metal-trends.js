@@ -263,6 +263,7 @@ export function parseYouTubeSongResults(organic = []) {
     if (!officialMatch) continue;
     let clean = rawTitle
       .replace(/\s*[|｜]\s*YouTube\s*$/i, "")
+      .replace(/\s*[|｜]\s*(?:official music video|official video|official audio|lyric video|visualizer)\s*$/i, "")
       .replace(/\s*[\[(]\s*(?:official|lyric|visualizer)[^\])]*[\])]/ig, "")
       .replace(/\s+(?:official music video|official video|official audio|official lyric video|lyric video|official visualizer|visualizer)\s*$/i, "")
       .replace(/\s*[-–—|:]\s*$/, "").trim();
