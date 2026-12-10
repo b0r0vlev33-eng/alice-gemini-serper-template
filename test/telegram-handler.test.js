@@ -192,7 +192,7 @@ test("news digest backfills missing Rostov headlines from other feeds and still 
         status: 200, headers: { "content-type": "application/rss+xml" }
       });
     }
-    if (url.includes("lenta.ru")) return new Response(makeFeed("Российская", 2, "Актёр родился в Ростове, но материал посвящён его карьере в кино."), { status: 200, headers: { "content-type": "application/rss+xml" } });
+    if (url.includes("lenta.ru")) return new Response(makeFeed("Российская", 2, "Актёр родился в Ростове, позже провёл интервью о своей карьере в кино."), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("ria.ru")) return new Response(makeFeed("Федеральная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("vesti.ru")) return new Response(makeFeed("Региональная", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
     if (url.includes("gazeta.ru")) return new Response(makeFeed("Общероссийская", 2), { status: 200, headers: { "content-type": "application/rss+xml" } });
