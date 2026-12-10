@@ -1,6 +1,6 @@
 import { handleSpotifyCommand } from "./spotify-handler.js";
 import { getLatestSongOfDay } from "./daily-metal-trends.js";
-import { getRecommendations, commitRecommendationResult, recordCinemaFeedback, recordMusicFeedback, clearRecommendationFeedback, isRostovRegionNews } from "./telegram-handler.js";
+import { getTodayNewsSnapshot, getRecommendations, commitRecommendationResult, recordCinemaFeedback, recordMusicFeedback, clearRecommendationFeedback, isRostovRegionNews } from "./telegram-handler.js";
 import { fetchDigestCategory, fetchDigestCategories } from "../api/_rss.js";
 import { extractOzonQuery, isOzonShoppingIntent, searchOzonProducts } from "./ozon-search.js";
 import { compareMarketplacePrices, extractCompareQuery, isMarketplaceCompareIntent, listSavedCoupons } from "./marketplace-compare.js";
@@ -781,15 +781,32 @@ async function handler(req, res, env = {}, executionCtx = null) {
       const maxAgeHours = newsCategory === "rock" ? 720 :
         newsCategory === "cinema" || newsCategory === "music" ? 168 :
         newsCategory === "music_trends" ? 48 : 36;
-      const fetchedNews = await fetchDigestCategory(newsCategory, {
-        timeoutMs: Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 250)),
-        maxAgeHours,
-        maxFutureHours: 2,
-        limit: 8
-      });
-      const news = newsCategory === "rostov"
-        ? fetchedNews.filter(isRostovRegionNews)
-        : fetchedNews;
+      let news = [];
+      if (["news", "world", "russia", "rostov"].includes(newsCategory) && env.DB) {
+        try {
+          const snapshot = await getTodayNewsSnapshot();
+          const groupByCategory = {
+            world: "Мир",
+            russia: "Россия",
+            rostov: "Ростов и Ростовская область"
+          };
+          const group = groupByCategory[newsCategory];
+          news = (snapshot.items || []).filter(item => !group || item.newsGroup === group);
+        } catch (error) {
+          console.warn("Alice current-day news snapshot unavailable:", error?.name || "Error");
+        }
+      }
+      if (!news.length) {
+        const fetchedNews = await fetchDigestCategory(newsCategory, {
+          timeoutMs: Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 250)),
+          maxAgeHours,
+          maxFutureHours: 2,
+          limit: 8
+        });
+        news = newsCategory === "rostov"
+          ? fetchedNews.filter(isRostovRegionNews)
+          : fetchedNews;
+      }
       const answer = renderAliceNews(newsCategory, news);
       const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
       return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
