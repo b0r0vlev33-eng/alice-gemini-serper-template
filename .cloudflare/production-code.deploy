@@ -195,3 +195,10 @@ Live Alice request smoke test: issue one short text question through the real pr
 Gemini diagnostic follow-up (PR #96): independently probe configured primary and fallback model if primary fails. Preserve all production secrets, D1 data, Telegram webhook and Cron Triggers.
 
 Gemini fallback adjustment (PR #97): use Gemini 3.8 Flash as fallback after repeated production timeouts from primary 3.5 Flash-Lite and previous fallback 3.1 Flash-Lite. Verify both models and a full Alice question after deploy.
+
+
+Music radar fallback ranking correction (PR #98, squash merge 5d6c750a074e625e80ffb6c790972b64d6a0ebf7):
+- Replace the constant zero score on Deezer artist-search fallback tracks with a deterministic relevance score using preferred-artist order, Deezer popularity rank, release freshness, and catalog position.
+- When the same track appears in multiple artist searches, retain the higher-scored candidate.
+- Validation: 282/282 automated tests passed (run 48559234984).
+- Deploy this tested code-only correction. Preserve the existing @MyMetalAssistantBot, Telegram webhook, production D1 data, secrets, and approved Cron Triggers.
