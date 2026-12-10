@@ -12,7 +12,7 @@ test("Spotify recommendation smoke output flattens Telegram message batches", ()
   };
   assert.equal(
     extractSpotifyRecommendationText(result),
-    "1. <b>Architects — Seeing Red</b>\\n\\n2. <b>Gojira — Stranded</b>"
+    "1. <b>Architects — Seeing Red</b>\n\n2. <b>Gojira — Stranded</b>"
   );
 });
 
