@@ -550,7 +550,10 @@ async function handler(req, res, env = {}, executionCtx = null) {
   const oldHistory = safeHistory(body?.state?.session?.history);
   const oldUserState = body?.state?.user && typeof body.state.user === "object" ? body.state.user : {};
   const aliceIdentityId = getAliceIdentityId(body);
-  const linkedProfile = aliceIdentityId && env.DB
+  // News requests do not use personal-profile data. Skip the D1 lookup so RSS
+  // providers get the full response budget instead of competing with profile I/O.
+  const isDirectNewsRequest = Boolean(aliceNewsCategory(text));
+  const linkedProfile = !isDirectNewsRequest && aliceIdentityId && env.DB
     ? await findUserProfile(env.DB, "alice", aliceIdentityId).catch(error => {
         console.warn("Alice shared profile lookup failed:", error?.name || "Error");
         return null;
