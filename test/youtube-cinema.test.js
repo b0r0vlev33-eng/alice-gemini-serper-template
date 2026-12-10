@@ -72,9 +72,13 @@ test("YouTube curated lists accept public video and playlist links only", () => 
 });
 
 
-test("Cached YouTube curated results are revalidated before being shown", async () => {
+test("Cached YouTube curated results are revalidated and refreshed when invalid", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => { throw new Error("cache hit must not fetch"); };
+  let searchCalls = 0;
+  globalThis.fetch = async () => {
+    searchCalls += 1;
+    return Response.json({ organic: [] });
+  };
   const expiresAt = Date.now() + 60_000;
   const rows = new Map([
     ["cinema/youtube-reviews/film/123.json", JSON.stringify({ expiresAt, reviews: [] })],
@@ -106,12 +110,13 @@ test("Cached YouTube curated results are revalidated before being shown", async 
       tmdbId: "123", type: "film", title: "Пленницы", originalTitle: "Prisoners", year: 2013
     }], "film", { SERPER_API_KEY: "test-key" }, db);
     assert.equal(result.enabled, true);
-    assert.equal(result.curated.length, 0);
+    assert.equal(result.curated.length, 1);
+    assert.match(result.curated[0].title, /Скандинавский нуар/);
+    assert.equal(searchCalls, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
-
 
 test("YouTube film recommendations retain a verified Russian Nordic-noir list when live search has no list result", async () => {
   const originalFetch = globalThis.fetch;
