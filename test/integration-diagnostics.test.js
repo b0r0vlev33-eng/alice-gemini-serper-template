@@ -208,3 +208,33 @@ test("deployment diagnostics can skip live Gemini and Spotify calls to preserve 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("free search alternative diagnostics run both DuckDuckGo and Mojeek from the Worker", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const ddg = \`<html><a class="result__a" href="https://www.ozon.ru/product/robot-123/">Робот-пылесос Ozon</a>
+    <a class="result__a" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>\`;
+  const mojeek = \`<html><a class="ob" href="https://www.ozon.ru/product/robot-456/">Робот-пылесос Ozon</a>
+    <a class="ob" href="https://www.kinopoisk.ru/film/377/">Семь — Кинопоиск</a></html>\`;
+  globalThis.fetch = async url => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("html.duckduckgo.com")) return new Response(ddg, { status: 200 });
+    if (target.includes("mojeek.com/search")) return new Response(mojeek, { status: 200 });
+    throw new Error("Unexpected provider URL: " + target);
+  };
+  try {
+    const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
+    const providers = result.checks.freeSearchAlternatives.providers;
+    assert.equal(providers.duckduckgo.status, "ok");
+    assert.equal(providers.mojeek.status, "ok");
+    assert.equal(providers.duckduckgo.ozonProductResults, 1);
+    assert.equal(providers.duckduckgo.kinopoiskCardFound, true);
+    assert.equal(providers.mojeek.ozonProductResults, 1);
+    assert.equal(providers.mojeek.kinopoiskCardFound, true);
+    assert.equal(calls.length, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
