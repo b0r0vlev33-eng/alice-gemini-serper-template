@@ -1410,7 +1410,9 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
     if (/^(?:синхронизируй|обнови)\s+(?:историю\s+)?яндекс\s+музык(?:и|у)|^\/yandex_sync$/i.test(value)) {
       const result = await syncYandexMusicProfile(env);
       if (!result.connected) return "Яндекс Музыка пока не подключена. Открой ссылку подключения, чтобы авторизовать аккаунт.";
-      return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." + (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "");
+      return "Синхронизация Яндекс Музыки завершена.\nИстория: " + result.historyCount + " треков.\nЛюбимые: " + result.likedCount + " треков." +
+        (result.stale ? "\nСохранил прежнюю историю: новые данные пока недоступны." : "") +
+        (result.likesStale ? "\nИзбранное оставил по предыдущей полной синхронизации: часть треков не удалось проверить." : "");
     }
     const recommendationMatch = /^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend";
     const expandedMatch = /^(?:расширь поиск|расширь жанры|смежные жанры|\/expand)$/i.test(value);
