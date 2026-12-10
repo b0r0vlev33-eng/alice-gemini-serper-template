@@ -262,8 +262,8 @@ async function rememberTelegramAudio(chatId, audio, db) {
   await putJson(db, pathname, { items, updatedAt: new Date().toISOString() });
   return items.length;
 }
-async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
-  const sharedProfile = await findUserProfile(db, "telegram", userId).catch(() => null);
+async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId, platform = "telegram") {
+  const sharedProfile = await findUserProfile(db, platform, userId).catch(() => null);
   const stateKey = sharedProfile?.id || String(chatId);
   const pathname = "music-recommendations/chat-" + String(stateKey) + ".json";
   let state = { recentTrackIds: [], recentTrackKeys: [], feedback: {}, trackMeta: {} };
@@ -283,27 +283,29 @@ async function recordMusicFeedback(chatId, trackId, vote, db, userId = chatId) {
     updatedAt: new Date().toISOString()
   };
   await putJson(db, pathname, state);
-  try {
-    await recordProfileEvent(db, "telegram", userId, "music_feedback", {
-      category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
-    });
-    const artist = String(meta.primaryArtist || "").trim();
-    if (artist) {
-      const artistKey = artist.toLocaleLowerCase("ru");
-      const dislikedTracks = new Set(Object.values(state.feedback)
-        .filter(item => item?.vote === "dislike" && String(item.primaryArtist || "").toLocaleLowerCase("ru") === artistKey)
-        .map(item => String(item.name || "").toLocaleLowerCase("ru").trim())
-        .filter(Boolean));
-      const repeatedDislike = dislikedTracks.size >= 2;
-      if (vote === "like" || repeatedDislike) {
-        await addUserPreference(db, "telegram", userId, {
-          category: "music", sentiment: vote === "like" ? "like" : "avoid",
-          text: "Исполнитель: " + artist, source: "telegram_feedback"
-        });
+  if (platform !== "alice" || sharedProfile) {
+    try {
+      await recordProfileEvent(db, platform, userId, "music_feedback", {
+        category: "music", vote, track: meta.name, artists: meta.artists || "", primaryArtist: meta.primaryArtist || ""
+      });
+      const artist = String(meta.primaryArtist || "").trim();
+      if (artist) {
+        const artistKey = artist.toLocaleLowerCase("ru");
+        const dislikedTracks = new Set(Object.values(state.feedback)
+          .filter(item => item?.vote === "dislike" && String(item.primaryArtist || "").toLocaleLowerCase("ru") === artistKey)
+          .map(item => String(item.name || "").toLocaleLowerCase("ru").trim())
+          .filter(Boolean));
+        const repeatedDislike = dislikedTracks.size >= 2;
+        if (vote === "like" || repeatedDislike) {
+          await addUserPreference(db, platform, userId, {
+            category: "music", sentiment: vote === "like" ? "like" : "avoid",
+            text: "Исполнитель: " + artist, source: "music_feedback"
+          });
+        }
       }
+    } catch (error) {
+      console.warn("Shared music profile update failed:", error?.name || "Error");
     }
-  } catch (error) {
-    console.warn("Shared music profile update failed:", error?.name || "Error");
   }
   return { ok: true, message: vote === "like" ? "Учту: такие рекомендации тебе нравятся 👍" : "Понял. Буду реже предлагать похожее 👎" };
 }
