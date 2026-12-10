@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, profileIntent } from "../src/alice-handler.js";
+import { aliceNewsCategory, cinemaFeedbackIntent, cinemaRecommendationIntent, diagnoseGemini, extractProfileLinkCode, getAliceIdentityId, handleAliceRequest, isSavedCouponsIntent, profileIntent } from "../src/alice-handler.js";
 import { createProfileLinkCode } from "../src/user-profile.js";
+import { saveCouponMessage } from "../src/marketplace-compare.js";
 import { createProfileDb } from "./helpers/profile-db.js";
 
 // The provider and Alice webhook smoke checks accept natural capitalization in Russian replies.
@@ -114,6 +115,84 @@ test("Alice profile intents detect explicit memory, profile lookup and forgettin
   assert.equal(profileIntent("Расскажи о Gojira"), "");
   assert.equal(profileIntent("Люблю Gojira"), "remember");
   assert.equal(profileIntent("Не люблю фильмы с мистикой"), "remember");
+});
+
+test("Alice voice routing distinguishes cinema, news and shopping intents", () => {
+  assert.equal(cinemaRecommendationIntent("Посоветуй фильм"), "film");
+  assert.equal(cinemaRecommendationIntent("Посоветуй сериал"), "series");
+  assert.equal(cinemaRecommendationIntent("Ещё", "series"), "series");
+  assert.deepEqual(cinemaFeedbackIntent("Первый уже смотрел"), { index: 0, vote: "watched" });
+  assert.deepEqual(cinemaFeedbackIntent("Второй не интересно"), { index: 1, vote: "disliked" });
+  assert.equal(aliceNewsCategory("Что нового в музыке?"), "music_trends");
+  assert.equal(aliceNewsCategory("Новости кино"), "cinema");
+  assert.equal(aliceNewsCategory("Новости Ростова"), "rostov");
+  assert.equal(isSavedCouponsIntent("Покажи мои промокоды"), true);
+});
+
+test("Alice shares cinema recommendations and watched feedback with the linked Telegram profile", async () => {
+  const db = createProfileDb();
+  const telegramLink = await createProfileLinkCode(db, "telegram", "456");
+  const session = {
+    user: { user_id: "alice-cinema-user" },
+    application: { application_id: "skill-cinema" },
+    session_id: "temporary-cinema-session"
+  };
+  const ask = async (command, userState = {}) => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command }, session, state: { session: { history: [] }, user: userState } })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  const linked = await ask("Привяжи Telegram, код " + telegramLink.code);
+  assert.match(linked.response.text, /теперь используют один профиль/);
+  const first = await ask("Посоветуй фильм");
+  assert.match(first.response.text, /Подобрала фильмы/);
+  const previous = first.user_state_update.last_cinema_recommendations;
+  assert.ok(previous.length > 0);
+  const watched = await ask("Первый уже смотрел", first.user_state_update);
+  assert.match(watched.response.text, /Отметил просмотренным/);
+  const next = await ask("Ещё фильмы", first.user_state_update);
+  assert.ok(!next.response.text.includes(previous[0].title));
+});
+
+test("Alice routes Ozon search and marketplace comparison through existing services", async () => {
+  const db = createProfileDb();
+  const session = { user: { user_id: "alice-shop-user" }, application: { application_id: "skill-shop" } };
+  const ask = async command => {
+    const response = await handleAliceRequest(new Request("https://worker.example/api", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request: { command }, session })
+    }), { DB: db });
+    assert.equal(response.status, 200);
+    return (await response.json()).response.text;
+  };
+  const ozon = await ask("Найди на Ozon робот-пылесос");
+  assert.match(ozon, /Поиск по карточкам Ozon пока не подключён/);
+  const compare = await ask("Сравни цены на Sony WH-1000XM5");
+  assert.match(compare, /Для автоматического сравнения карточек Ozon и Яндекс Маркета пока нужен SERPER_API_KEY/);
+});
+
+test("Alice can read personal coupons saved in the linked Telegram account", async () => {
+  const db = createProfileDb();
+  const telegramLink = await createProfileLinkCode(db, "telegram", "456");
+  const session = { user: { user_id: "alice-coupon-user" }, application: { application_id: "skill-coupon" } };
+  await saveCouponMessage(db, "456", "Промокод Ozon: SAVE10. Скидка на товары до 31.12.2026.");
+  const linked = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request: { command: "Привяжи Telegram, код " + telegramLink.code }, session })
+  }), { DB: db });
+  assert.match((await linked.json()).response.text, /теперь используют один профиль/);
+  const response = await handleAliceRequest(new Request("https://worker.example/api", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request: { command: "Покажи мои промокоды" }, session })
+  }), { DB: db });
+  const data = await response.json();
+  assert.match(data.response.text, /SAVE10/);
 });
 
 test("Alice recognizes spoken Telegram linking codes with punctuation", () => {
