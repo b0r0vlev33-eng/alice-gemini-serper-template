@@ -9,7 +9,7 @@ Last reviewed: 10 December 2026.
 - Production Worker: `https://personal-assistant.b0r0vlev33.workers.dev`.
 - Production D1: `personal-assistant-db` (the production database ID remains in `wrangler.toml`).
 - Telegram production webhook points to the production Worker. The live bot is `@MyMetalAssistantBot`.
-- Yandex Alice webhook routes are mounted at `/api` and `/api/alice`.
+- Yandex Alice webhook routes are mounted at `/api` and `/api/alice`; the Cloudflare `/api` route smoke test passed. The live skill's configured webhook URL in Yandex Dialogs has not yet been independently verified.
 - Production Spotify OAuth callback: `https://personal-assistant.b0r0vlev33.workers.dev/api/spotify/callback`.
 - Production Spotify token refresh and read-only `/me` API check passed.
 - Production Ozon/Serper and cinema/Kinopoisk smoke checks passed.
@@ -19,7 +19,7 @@ Last reviewed: 10 December 2026.
 - Cloudflare Cron Triggers are active:
   - `0 4 * * *` UTC = 07:00 Europe/Moscow, daily music radar.
   - `0 16 * * 5` UTC = 19:00 Europe/Moscow, Friday metal + free-cinema digests.
-- The Vercel `vercel.json` on both the legacy `main` branch and active migration branch contains no Cron Jobs; Vercel Cron Jobs were also disabled in project settings. Vercel preview deployments are now disabled. The old production deployment/domain remains temporarily as a rollback/reference only; it must not receive Telegram/Alice webhooks or send scheduled digests.
+- The Vercel `vercel.json` on both the legacy `main` branch and active migration branch contains no Cron Jobs. Vercel preview deployments are now disabled. The old production deployment/domain remains temporarily as a rollback/reference only; it must not receive Telegram/Alice webhooks or send scheduled digests. The Vercel Cron dashboard setting itself has not been independently inspected.
 
 Production cutover and schedule activation were explicitly approved. A tested code-only production deployment has also completed: it preserved the existing Worker secrets and Telegram webhook, retained both Cron Triggers, and passed production health and Alice smoke checks. Do not change the live Telegram webhook, production Worker secrets, production D1, or schedule expressions during test work.
 
