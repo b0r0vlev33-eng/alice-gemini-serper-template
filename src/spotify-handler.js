@@ -629,7 +629,7 @@ export function normalizeDeezerTrack(item) {
     _deezerAlbumId: albumId
   };
 }
-async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
+export async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
   const params = new URLSearchParams({ q: query, limit: String(limit) });
   const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, timeoutMs);
   return (data?.data || []).map(normalizeDeezerTrack).filter(Boolean);
