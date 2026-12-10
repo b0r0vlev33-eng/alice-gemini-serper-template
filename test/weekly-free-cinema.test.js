@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
+import { extractFreeProviders, identifyNewFreeAvailability, buildWeeklyFreeCinemaMessage, buildWeeklyCinemaDiscoverParams, handleWeeklyFreeCinema } from "../src/weekly-free-cinema.js";
 import worker from "../src/worker.js";
 
 test("free cinema availability includes only free and ad-supported providers", () => {
@@ -89,4 +89,16 @@ test("weekly cinema Telegram message stays within limit and keeps complete HTML 
   assert.ok(message.length <= 3900);
   assert.equal((message.match(/<b>/g) || []).length, (message.match(/<\/b>/g) || []).length);
   assert.equal((message.match(/<a href=/g) || []).length, (message.match(/<\/a>/g) || []).length);
+});
+
+
+test("weekly free cinema accepts ratings from 5.0 upward without an artificial 7.5 ceiling", () => {
+  const film = buildWeeklyCinemaDiscoverParams("movie", "tmdb-test");
+  const series = buildWeeklyCinemaDiscoverParams("tv", "tmdb-test");
+  assert.equal(film.get("vote_average.gte"), "5.0");
+  assert.equal(series.get("vote_average.gte"), "5.0");
+  assert.equal(film.get("vote_average.lte"), null);
+  assert.equal(series.get("vote_average.lte"), null);
+  assert.equal(film.get("vote_count.gte"), "150");
+  assert.equal(series.get("vote_count.gte"), "150");
 });
