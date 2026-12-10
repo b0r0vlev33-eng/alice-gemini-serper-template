@@ -3,7 +3,7 @@ import { handleTelegramWebhook, getRecommendations, triggerTelegramSelfTest, get
 import { handleTelegramSetup } from "./telegram-setup.js";
 import { registerTelegramMenu, normalizeTelegramToken } from "./telegram-menu.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "./spotify-oauth.js";
-import { handleSpotifyCommand, diagnoseSpotifyCatalog, extractSpotifyRecommendationText } from "./spotify-handler.js";
+import { handleSpotifyCommand, diagnoseSpotifyCatalog, classifySpotifyRecommendationResult } from "./spotify-handler.js";
 import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yandex-music.js";
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends, getSongOfDayCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
@@ -359,15 +359,15 @@ export default {
       const command = commands[mode];
       if (!command) return Response.json({ ok: false, error: "Unknown test mode" }, { status: 400 });
       const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
-      const recommendationText = extractSpotifyRecommendationText(result);
-      const trackCount = (recommendationText.match(/\d+\. <b>/g) || []).length;
+      const summary = classifySpotifyRecommendationResult(result);
       return Response.json({
-        ok: trackCount > 0,
+        ok: summary.ok,
         readOnly: true,
         mode,
-        trackCount,
-        recommendationText: recommendationText.slice(0, 1800)
-      }, { status: trackCount > 0 ? 200 : 502 });
+        status: summary.status,
+        trackCount: summary.trackCount,
+        recommendationText: summary.recommendationText.slice(0, 1800)
+      }, { status: summary.ok ? 200 : 502 });
     }
 
     if (url.pathname === "/_internal/coupon-source-check") {
