@@ -213,7 +213,7 @@ export function parsePreferenceUtterance(value) {
   let preference = normalizePreferenceText(preferenceRaw).replace(/[.!?]+$/, "").trim();
   if (preference.length < 2) return null;
   const source = "explicit";
-  const category = /музык|метал|metal|групп|исполнител|альбом|трек|песн|вокал|гитар|прогрессив|дэткор|блэк|трэш|хардкор|Gojira|Meshuggah|Lamb of God|Jinjer|Amatory|Architects|Trivium|Carnifex|Bring Me The Horizon|The Plot In You|Black Veil Brides/iu.test(preference) ? "music" :
+  const category = /музык|метал|metal|групп|исполнител|альбом|трек|песн|вокал|гитар|прогрессив|дэткор|блэк|трэш|хардкор|Gojira|Meshuggah|Lamb of God|Jinjer|Amatory|Architects|Trivium|Carnifex|Bring Me The Horizon|The Plot In You|Black Veil Brides|Asking Alexandria|Gradience|Spiritbox|Currents|Polaris|ERRA|Invent Animate|Dayseeker|Sleep Token|Orbit Culture|Mastodon|Rivers of Nihil|Decapitated|Car Bomb|Vildhjarta|Tesseract/iu.test(preference) ? "music" :
     /кино|фильм|сериал|детектив|триллер|ужас|хоррор|режисс[её]р/iu.test(preference) ? "cinema" :
     /новост|политик|наук|технолог|экономик|спорт/iu.test(preference) ? "news" :
     /товар|покуп|бренд|магазин|цен|бюджет|техник/iu.test(preference) ? "shopping" : "general";
