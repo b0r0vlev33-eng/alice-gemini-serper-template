@@ -265,6 +265,7 @@ test("marketplace comparison smoke route performs real-shaped searches without e
     const body = await response.json();
     assert.equal(body.configured, true);
     assert.equal(body.ozonCardFound, true);
+    assert.equal(typeof body.wildberriesCardFound, "boolean");
     assert.equal(body.yandexCardFound, true);
     assert.match(body.comparison, /Яндекс Маркет/);
     assert.equal(JSON.stringify(body).includes("serper-secret"), false);
