@@ -19,7 +19,7 @@ Last reviewed: 10 December 2026.
 - Cloudflare Cron Triggers are active:
   - `0 4 * * *` UTC = 07:00 Europe/Moscow, daily music radar.
   - `0 16 * * 5` UTC = 19:00 Europe/Moscow, Friday metal + free-cinema digests.
-- The Vercel `vercel.json` no longer defines Cron Jobs, and the user confirmed disabling Vercel Cron Jobs in project settings. Vercel is retained as a rollback/reference deployment; it must not send scheduled digests.
+- The Vercel `vercel.json` on both the legacy `main` branch and active migration branch contains no Cron Jobs; Vercel Cron Jobs were also disabled in project settings. Vercel preview deployments are now disabled. The old production deployment/domain remains temporarily as a rollback/reference only; it must not receive Telegram/Alice webhooks or send scheduled digests.
 
 Production cutover and schedule activation were explicitly approved. A tested code-only production deployment has also completed: it preserved the existing Worker secrets and Telegram webhook, retained both Cron Triggers, and passed production health and Alice smoke checks. Do not change the live Telegram webhook, production Worker secrets, production D1, or schedule expressions during test work.
 
