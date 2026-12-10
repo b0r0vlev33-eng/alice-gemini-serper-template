@@ -468,11 +468,54 @@ async function handler(req, res, env = {}) {
         /новост|news/.test(raw) ? "news" :
         /покуп|товар|shopping/.test(raw) ? "shopping" : "";
       const result = await removeUserPreferences(env.DB, "alice", aliceIdentityId, category);
+      await clearRecommendationFeedback(result.profileId, category, env.DB).catch(error => console.warn("Recommendation feedback reset failed:", error?.name || "Error"));
       return res.status(200).json(aliceResponse(result.removed ? "Удалено. Больше не буду учитывать эти предпочтения." : "В выбранном разделе нет сохранённых предпочтений.", false, oldHistory, oldUserState));
     }
 
+    const cinemaFeedback = cinemaFeedbackIntent(text);
+    if (cinemaFeedback) {
+      if (!Array.isArray(oldUserState.last_cinema_recommendations) || !oldUserState.last_cinema_recommendations.length) {
+        return res.status(200).json(aliceResponse("Сначала попроси меня подобрать фильмы или сериалы, а потом оцени вариант.", false, oldHistory, oldUserState));
+      }
+      if (cinemaFeedback.needsIndex) {
+        return res.status(200).json(aliceResponse("Уточни номер варианта: например, «первый уже смотрел» или «второй не интересно».", false, oldHistory, oldUserState));
+      }
+      const selected = oldUserState.last_cinema_recommendations[cinemaFeedback.index];
+      if (!selected?.id) {
+        return res.status(200).json(aliceResponse("Не нашла такой номер в последней подборке. Попроси показать фильмы ещё раз.", false, oldHistory, oldUserState));
+      }
+      const feedback = await recordCinemaFeedback(
+        aliceIdentityId,
+        selected.id,
+        cinemaFeedback.vote,
+        env.DB,
+        aliceIdentityId,
+        "alice"
+      );
+      return res.status(200).json(aliceResponse(feedback.message, false, oldHistory, oldUserState));
+    }
+
+    const cinemaKind = cinemaRecommendationIntent(text, oldUserState.last_cinema_kind || "all");
+    if (cinemaKind) {
+      const result = await getRecommendations(
+        cinemaKind,
+        aliceIdentityId || body?.session?.session_id || "alice-user",
+        env.DB,
+        env,
+        { platform: "alice", userId: aliceIdentityId, limit: 4 }
+      );
+      const answer = renderAliceCinemaRecommendations(result, cinemaKind);
+      if (result.items?.length) await commitRecommendationResult(result, env.DB);
+      const userState = {
+        ...oldUserState,
+        last_cinema_kind: cinemaKind,
+        last_cinema_recommendations: result.lastRecommendations || []
+      };
+      return res.status(200).json(aliceResponse(answer, false, oldHistory, userState));
+    }
+
     if (isMusicControlIntent(text)) {
-      const musicAnswer = await handleSpotifyCommand(text, aliceIdentityId || body?.session?.session_id || "alice-user", {
+      const musicAnswer = await handleSpotifyCommand(text, linkedProfile?.id || aliceIdentityId || body?.session?.session_id || "alice-user", {
         ...env,
         USER_PROFILE_PREFERENCES: profilePreferences
       });
