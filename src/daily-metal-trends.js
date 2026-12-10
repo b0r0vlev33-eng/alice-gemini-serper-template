@@ -240,11 +240,38 @@ function trackKey(track) {
   return normalize(track.title) + "|" + normalize(track.artists.map(a => a.name).join(" "));
 }
 
-export function filterPreviouslyOfferedTracks(items, offered = []) {
+export function filterPreviouslyOfferedTracks(items, offered = [], now = Date.now(), cooldownDays = 30) {
+  const cooldownMs = Math.max(0, Number(cooldownDays) || 0) * 86400000;
   const seen = new Set((Array.isArray(offered) ? offered : [])
-    .filter(entry => entry?.key && Number.isFinite(Date.parse(entry.offeredAt)))
+    .filter(entry => {
+      if (!entry?.key) return false;
+      const offeredAt = Date.parse(entry.offeredAt);
+      const age = now - offeredAt;
+      return Number.isFinite(offeredAt) && age >= 0 && age < cooldownMs;
+    })
     .map(entry => entry.key));
   return items.filter(track => !seen.has(trackKey(track)));
+}
+
+export function selectDailyTrendTracks(sourceGroups, limit = MAX_TRACKS) {
+  const groups = (Array.isArray(sourceGroups) ? sourceGroups : [])
+    .map(group => Array.isArray(group) ? group : []);
+  const maxDepth = Math.max(0, ...groups.map(group => group.length));
+  const selected = [];
+  const selectedKeys = new Set();
+  for (let round = 0; round < maxDepth && selected.length < limit; round += 1) {
+    for (const group of groups) {
+      const candidate = group[round];
+      if (!candidate) continue;
+      const key = trackKey(candidate);
+      if (!selectedKeys.has(key)) {
+        selectedKeys.add(key);
+        selected.push(candidate);
+      }
+      if (selected.length >= limit) break;
+    }
+  }
+  return selected;
 }
 
 async function loadOfferedTracks(db) {
@@ -259,8 +286,13 @@ async function loadOfferedTracks(db) {
 
 async function saveOfferedTracks(db, existing, tracks) {
   const now = new Date();
+  const retentionMs = 90 * 86400000;
   const next = new Map((Array.isArray(existing) ? existing : [])
-    .filter(entry => entry?.key && Number.isFinite(Date.parse(entry.offeredAt)))
+    .filter(entry => {
+      const offeredAt = Date.parse(entry?.offeredAt);
+      return entry?.key && Number.isFinite(offeredAt) && now.getTime() - offeredAt >= 0 &&
+        now.getTime() - offeredAt < retentionMs;
+    })
     .map(entry => [entry.key, entry]));
   for (const track of tracks) next.set(trackKey(track), { key: trackKey(track), offeredAt: now.toISOString() });
   try {
@@ -402,31 +434,21 @@ async function handler(req, res, env = {}) {
     const tracks = [...unique.values()].slice(0, 100).map(track => ({
       ...track, kind: "track", movement: movementLabel(track, previous)
     }));
+    // Remove only recent repeats before ranking, so old offers do not occupy
+    // the first slots and prevent fresh candidates deeper in the charts.
+    const availableTracks = filterPreviouslyOfferedTracks(tracks, offeredHistory);
     const sourceGroups = [yandexRussia, youtubeRussia, yandexWorld, youtubeGlobal, deezer]
-      .map(group => group.map(track => tracks.find(item =>
+      .map(group => group.map(track => availableTracks.find(item =>
         normalize(item.title) === normalize(track.title) &&
         normalize(item.artists.map(a => a.name).join(" ")) === normalize(track.artists.map(a => a.name).join(" "))
       )).filter(Boolean));
-    const selected = [];
-    const selectedKeys = new Set();
-    for (let round = 0; round < 4 && selected.length < MAX_TRACKS; round++) {
-      for (const group of sourceGroups) {
-        const candidate = group[round];
-        if (!candidate) continue;
-        const key = normalize(candidate.title) + "|" + normalize(candidate.artists.map(a => a.name).join(" "));
-        if (!selectedKeys.has(key)) {
-          selectedKeys.add(key);
-          selected.push(candidate);
-        }
-        if (selected.length >= MAX_TRACKS) break;
-      }
-    }
+    const selected = selectDailyTrendTracks(sourceGroups, MAX_TRACKS);
     const yesterdayArticles = articles.filter(item => item.date && moscowDateKey(new Date(item.date)) === dateKey)
       .sort((a,b) => Date.parse(b.date) - Date.parse(a.date))
       .slice(0, 3).map(item => ({ ...item, kind: "article" }));
     await saveSnapshot(moscowDateKey(new Date()), chartTracks, env.DB);
     const note = "Срез чартов Яндекс Музыки и YouTube при утренней проверке; стрелка показывает изменение относительно прошлого запуска. Публикации — только за " + dateLabel(dateKey) + ".";
-    const freshTracks = filterPreviouslyOfferedTracks(selected, offeredHistory);
+    const freshTracks = selected;
     const noRepeatNote = note + " Ранее предложенные треки исключены из всех следующих выпусков.";
     const message = buildDailyTrendDigest([...freshTracks, ...yesterdayArticles], dateKey, noRepeatNote);
     const sent = await sendTelegram(botToken, chatId, message);
@@ -440,7 +462,7 @@ async function handler(req, res, env = {}) {
     return res.status(200).json({
       ok: true, sent: true, audioSent, date: dateKey,
       yandexRussia: yandexRussia.length, yandexWorld: yandexWorld.length,
-      deezer: deezer.length, articles: yesterdayArticles.length, tracks: freshTracks.length, repeatsSuppressed: selected.length - freshTracks.length
+      deezer: deezer.length, articles: yesterdayArticles.length, tracks: freshTracks.length, repeatsSuppressed: tracks.length - availableTracks.length
     });
   } catch (error) {
     console.error("Daily metal trend digest failed:", error?.name || "unknown");
