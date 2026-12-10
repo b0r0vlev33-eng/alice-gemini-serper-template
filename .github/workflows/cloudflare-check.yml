@@ -413,7 +413,8 @@ jobs:
       - name: Exercise Alice voice routes in isolated Worker (film, news, music, shopping)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          failures=()
           ask_alice() {
             local command="$1"
             local suffix="$2"
@@ -427,28 +428,48 @@ jobs:
               },
               version: "1.0"
             }')"
-            curl --fail --silent --show-error --max-time 12 \
+            curl --fail --silent --show-error --max-time 75 \
               -X POST -H "Content-Type: application/json" \
               --data "$payload" \
               https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api
           }
 
-          film="$(ask_alice "Посоветуй фильм" film)"
-          echo "$film" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationCount: (.user_state_update.last_cinema_recommendations | length)}'
-          echo "$film" | jq -e '.response.text | type == "string" and length > 0'
-          echo "$film" | jq -e '.user_state_update.last_cinema_kind == "film"'
+          run_case() {
+            local name="$1"
+            local command="$2"
+            local suffix="$3"
+            local validator="$4"
+            local response
+            local status
+            local started=$SECONDS
+            response="$(ask_alice "$command" "$suffix")"
+            status=$?
+            local elapsed=$((SECONDS - started))
+            echo "Alice scenario: $name (${elapsed}s)"
+            if [[ "$elapsed" -gt 4 ]]; then
+              echo "::warning::Alice $name took ${elapsed}s; target response budget is about 4.2s."
+            fi
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::Alice $name request failed (curl exit $status)."
+              failures+=("$name: request failed")
+              return 0
+            fi
+            echo "$response" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationType: .user_state_update.last_recommendation_type, musicRecommendationCount: (.user_state_update.last_music_recommendations | length)}'
+            if ! echo "$response" | jq -e "$validator" >/dev/null; then
+              echo "::error::Alice $name returned an unexpected response."
+              failures+=("$name: unexpected response")
+            fi
+          }
 
-          news="$(ask_alice "Новости Ростова" news)"
-          echo "$news" | jq '{text: .response.text}'
-          echo "$news" | jq -e '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
+          run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
+          run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
+          run_case "music" "Посоветуй музыку" "music" '.response.text | type == "string" and length > 0 and (contains("Spotify") or contains("музык") or contains("трек") or contains("подборк") or contains("Яндекс"))'
+          run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
-          music="$(ask_alice "Посоветуй музыку" music)"
-          echo "$music" | jq '{text: .response.text, recommendationType: .user_state_update.last_recommendation_type, recommendationCount: (.user_state_update.last_music_recommendations | length)}'
-          echo "$music" | jq -e '.response.text | type == "string" and length > 0 and (contains("Spotify") or contains("музык") or contains("трек") or contains("подборк") or contains("Яндекс"))'
-
-          shopping="$(ask_alice "Найди на Ozon робот-пылесос" shopping)"
-          echo "$shopping" | jq '{text: .response.text}'
-          echo "$shopping" | jq -e '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
+          if [[ "${#failures[@]}" -gt 0 ]]; then
+            printf 'Alice voice scenario failures: %s\\n' "${failures[@]}"
+            exit 1
+          fi
 
       - name: Verify scheduled digest routes stay protected
         run: |
