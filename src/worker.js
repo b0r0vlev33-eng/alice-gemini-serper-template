@@ -8,7 +8,7 @@ import { handleYandexConnect, handleYandexPoll, handleYandexStatus } from "./yan
 import { handleAliceRequest } from "./alice-handler.js";
 import { handleDailyMetalTrends, getSongOfDayCandidates, chooseSongOfDay } from "./daily-metal-trends.js";
 import { handleWeeklyMetalDigest } from "./weekly-metal-digest.js";
-import { handleWeeklyFreeCinema } from "./weekly-free-cinema.js";
+import { handleWeeklyFreeCinema, getWeeklyFreeCinemaSnapshot } from "./weekly-free-cinema.js";
 import { handleOzonEmail } from "./ozon-email.js";
 import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
@@ -155,6 +155,41 @@ export default {
       } catch (error) {
         console.error("Cinema recommendation smoke test failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, error: "Cinema recommendation test failed" }, { status: 502 });
+      }
+    }
+
+    if (url.pathname === "/api/cinema/free-digest-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.TMDB_API_KEY) return Response.json({ ok: false, error: "TMDB_API_KEY is not configured" }, { status: 503 });
+      try {
+        const snapshot = await getWeeklyFreeCinemaSnapshot(env.TMDB_API_KEY, [], false, { maxCandidates: 8, maxResults: 7 });
+        return Response.json({
+          ok: true,
+          readOnly: true,
+          telegramDelivery: false,
+          candidatesChecked: snapshot.candidatesChecked,
+          availableCount: snapshot.availableCount,
+          freeTitles: snapshot.freeTitles,
+          newFreeTitles: snapshot.newFreeTitles,
+          minimumRating: 5,
+          allRatingsAtLeastMinimum: snapshot.items.every(item => Number(item.vote_average) >= 5),
+          items: snapshot.items.map(item => ({
+            title: item.title,
+            originalTitle: item.originalTitle,
+            year: item.year,
+            kind: item.kind,
+            rating: Number(item.vote_average || 0),
+            ratingSource: "TMDB",
+            availability: item.availability
+          }))
+        });
+      } catch (error) {
+        console.warn("Free cinema diagnostic failed:", error?.name || "Error");
+        return Response.json({ ok: false, readOnly: true, error: "cinema_fetch_failed" }, { status: 502 });
       }
     }
 
