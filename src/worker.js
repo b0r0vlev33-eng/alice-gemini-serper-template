@@ -373,7 +373,7 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
-        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/" },
+        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
@@ -384,7 +384,7 @@ export default {
       ];
       const results = await Promise.all(targets.map(async target => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 9000);
+        const timer = setTimeout(() => controller.abort(), target.timeoutMs || 9000);
         try {
           const response = await fetch(target.url, {
             redirect: "follow",
