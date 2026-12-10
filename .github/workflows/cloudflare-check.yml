@@ -271,7 +271,7 @@ jobs:
 
       - name: Validate YouTube song of the day in isolated Worker
         env:
-          TEST_CRON_SECRET: \${{ secrets.TEST_CRON_SECRET }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
           set -euo pipefail
           test -n "$TEST_CRON_SECRET"
