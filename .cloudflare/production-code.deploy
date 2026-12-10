@@ -27,3 +27,10 @@ Telegram callback and Spotify OAuth corrective update (tested source commit 4375
 - Preserve the existing @MyMetalAssistantBot webhook, secrets, production D1 data, and approved cron schedules.
 
 Read-only Spotify live verification enabled for this deployment: validate refresh-token exchange and /v1/me; Gemini remains skipped to preserve quota. Do not rotate or print credentials.
+
+Music recommendation update (PR #19, merge commit 4b421af25221843b90823a0b0e033caf8fdb3393):
+- Add Yandex Music catalog search as an independent recommendation source; merge with Spotify/Deezer and deduplicate by title + artist.
+- If Spotify refresh or Web API is unavailable/rate-limited, continue recommendations from the existing Yandex Music profile and catalog.
+- Respect Spotify Retry-After, persist cooldown in production D1, and suppress repeated API calls during the cooldown.
+- Preserve listening-history exclusions, likes/dislikes, shared Telegram/Alice preferences, production secrets, bot webhook, D1 data, and cron schedules.
+- Validation: 228/228 tests passed on feature branch; merge completed.
