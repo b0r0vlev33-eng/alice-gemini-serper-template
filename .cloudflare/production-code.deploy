@@ -184,3 +184,8 @@ Alice voice feedback hardening (PR #92, squash merge 7bfd16110399881cb140eb316ba
 - Added safe no-provider response coverage for voice music discovery when Spotify/Yandex are unavailable; no station playback is required for webhook validation.
 - Validation: 279/279 automated tests passed (run 48553303541).
 - Deploy this verified Alice voice handler correction to production; preserve production D1 data, secrets, the existing Telegram webhook, and Cron Triggers.
+
+Live Gemini diagnostic requested after the 10 Dec 2026 Alice test reported temporary overload:
+- Execute one read-only production check against the configured primary Gemini model.
+- Skip Spotify refresh to avoid unrelated token/API traffic.
+- Do not change Gemini secrets, model configuration, Telegram webhook, D1 data, or Cron Triggers.
