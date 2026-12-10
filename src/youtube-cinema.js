@@ -3,6 +3,11 @@ import { getJson, putJson } from "./d1-store.js";
 const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const REVIEW_CACHE_MS = 14 * 24 * 60 * 60 * 1000;
 const LIST_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
+const CURATED_FALLBACK_FILM = [{
+  title: "Скандинавский нуар: самые захватывающие детективы последних лет — MATERIA X (2025)",
+  snippet: "Русскоязычная подборка скандинавских детективов и нуарных историй; в видео есть и фильмы, и сериалы.",
+  url: "https://www.youtube.com/watch?v=YszSA07HS3c"
+}];
 
 function clean(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/gi, "&")
@@ -141,6 +146,7 @@ export async function attachYoutubeCinemaContext(items, kind, env = {}, db) {
           if (curated.length) break;
         }
       }
+      if (!curated.length && kind !== "series") curated = CURATED_FALLBACK_FILM;
       const cacheTtl = curated.length ? LIST_CACHE_MS : 12 * 60 * 60 * 1000;
       await putJson(db, curatedKey, { expiresAt: Date.now() + cacheTtl, items: curated }).catch(() => {});
     }
