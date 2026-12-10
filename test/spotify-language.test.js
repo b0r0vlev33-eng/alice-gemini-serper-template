@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages } from "../src/spotify-handler.js";
+import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
 
 const track = (name, artist, album = "Album") => ({
   name, artists: [{ name: artist }], album: { name: album }
@@ -11,6 +11,22 @@ test("music language split recognizes Russian lyrics, known Russian metal acts, 
   assert.equal(isRussianLanguageTrack(track("Dead Memories", "Slipknot", "All Hope Is Gone")), false);
   assert.equal(isRussianLanguageTrack(track("Amnesia", "AMATORY", "AMATORY")), true);
   assert.equal(isRussianLanguageTrack(track("Земля", "Bring Me The Horizon", "Земля")), true);
+});
+
+test("shared learning preferences distinguish liked and avoided music artists and genres", () => {
+  const learned = normalizeSharedMusicPreferences([
+    { category: "music", sentiment: "like", text: "Исполнитель: Gojira" },
+    { category: "music", sentiment: "avoid", text: "Исполнитель: Nickelback" },
+    { category: "music", sentiment: "like", text: "metalcore" },
+    { category: "music", sentiment: "avoid", text: "deathcore" },
+    { category: "cinema", sentiment: "like", text: "dark detective films" }
+  ]);
+  assert.deepEqual(learned, {
+    likedArtists: ["Gojira"],
+    avoidedArtists: ["Nickelback"],
+    likedGenres: ["metalcore"],
+    avoidedGenres: ["deathcore"]
+  });
 });
 
 test("Deezer fallback maps catalog IDs, popularity, and Spotify search links correctly", () => {
