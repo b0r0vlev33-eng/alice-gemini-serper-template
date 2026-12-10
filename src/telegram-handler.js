@@ -722,11 +722,11 @@ export async function getRecommendations(kind = "all", chatId, db, env = {}, ide
     .slice(0, count);
 
   let items;
-  if (kind === "film") items = pick("film", 5);
-  else if (kind === "series") items = pick("series", 5);
+  if (kind === "film") items = pick("film", requestedFilmCount);
+  else if (kind === "series") items = pick("series", requestedSeriesCount);
   else {
-    const films = pick("film", 4);
-    const series = pick("series", 1);
+    const films = pick("film", requestedFilmCount);
+    const series = pick("series", requestedSeriesCount);
     items = [...films, ...series];
     if (items.length < 5) {
       const selected = new Set(items.map(recommendationKey));
