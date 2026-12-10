@@ -78,6 +78,7 @@ test("YouTube music discovery keeps official standalone tracks and parses artist
     { title: "Architects - Curse | Official Music Video", link: "https://www.youtube.com/watch?v=abc456", snippet: "New single" },
     { title: "Gojira - Stranded reaction and review", link: "https://www.youtube.com/watch?v=review1", snippet: "Reaction" },
     { title: "Full album 2026 (Official Audio)", link: "https://www.youtube.com/watch?v=album1", snippet: "Full album" },
+    { title: "Stevie T - Metalcore Song (Official Music Video)", link: "https://www.youtube.com/watch?v=parody1", snippet: "Comedy parody song" },
     { title: "New metalcore music", link: "https://example.com/watch?v=bad", snippet: "Official video" }
   ]);
   assert.equal(result.length, 2);
