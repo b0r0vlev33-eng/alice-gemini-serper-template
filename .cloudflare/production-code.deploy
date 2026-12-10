@@ -7,3 +7,13 @@ Morning music digest improvement (commit f5253dc0a173a3757d119c616a96933510dd1bf
 - Preserve the existing 07:00 Moscow scheduled digest and Telegram delivery destination.
 Verification: 158 automated tests passed. Isolated Cloudflare access check passed for the same Worker source changes (commit 0ea7d5fbfa88be5782d4ecb199974ef8de2fe8bd); final commit only corrected the chart-depth test expectation.
 Production deployment must preserve existing Telegram webhook, secrets, and schedules.
+
+Cinema recommendation expansion (tested code commit 035b401154f636086f9dfa1474dcb01fff4b5984; source changes are included in this branch):
+- Expand TMDB discovery to 11 progressive lanes, including popularity/recent/crime/psychological/underseen plus serial-killer, missing-person, cold-case, Nordic-noir and grounded dystopian keyword lanes.
+- Rotate lanes progressively instead of exhausting the first lane; accept 40+ votes for underseen candidates and 100+ for standard lanes.
+- Rank against the user's stated dark crime/investigation/psychological/Nordic preferences, favor films over series, center rating fit near 7.0, and demote supernatural/fantasy/animation.
+- Deduplicate across static and TMDB sources by localized/original title + year, preserving Kinopoisk metadata and borrowing TMDB details.
+- Keep Kinopoisk rating/card enrichment through existing Serper search, with explicit TMDB fallback when a verified Kinopoisk result is unavailable.
+- Add a protected live smoke endpoint only on MIGRATION_TEST_MODE; it does not send Telegram messages or commit recommendation history.
+Verification: 165/165 automated tests passed. Isolated Cloudflare access check succeeded, including a live film recommendation smoke test (5 ranked candidates, 14 unique TMDB-backed candidates and 18 static candidates after cross-source merging). The test used the isolated test D1 only.
+Production deployment must preserve the existing Telegram webhook, secrets, and schedules; do not modify production D1 data.
