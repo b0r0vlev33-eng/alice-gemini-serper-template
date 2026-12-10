@@ -424,15 +424,15 @@ export default {
           item.category === "music" && item.sentiment === "like" &&
           String(item.text || "").toLocaleLowerCase("ru").includes(String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru"))
         );
-        // Remove only the normal "recently recommended" exclusion for the disliked
-        // song; the following batch must exclude it because of the explicit vote.
+        // Start a clean next-batch selection while retaining explicit feedback.
+        // This removes the ordinary "recently recommended" exclusion for all
+        // baseline tracks; only the disliked track must remain excluded by its vote.
         const stateKey = "music-recommendations/chat-" + before.profile.id + ".json";
         const state = await getJson(env.DB, stateKey, {});
-        const dislikedKey = keyFor(dislikedTrack);
         await putJson(env.DB, stateKey, {
           ...state,
-          recentTrackIds: (state.recentTrackIds || []).filter(id => String(id) !== String(dislikedTrack.id)),
-          recentTrackKeys: (state.recentTrackKeys || []).filter(key => key !== dislikedKey)
+          recentTrackIds: [],
+          recentTrackKeys: []
         });
         const after = await recommend("знакомые исполнители");
         const dislikedTrackRepeated = after.tracks.some(track =>
