@@ -5,6 +5,7 @@ import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-han
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
+import { TELEGRAM_BOT_COMMANDS } from "../src/telegram-setup.js";
 
 test("Telegram webhook rejects non-POST requests", async () => {
   const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
@@ -998,6 +999,110 @@ test("Film recommendation batch has an inline More button and callback sends the
     assert.ok(callbackAnswers.some(answer => /следующую подборку/i.test(answer)));
     assert.ok(secondBatch[secondBatch.length - 1].reply_markup.inline_keyboard.flat()
       .some(button => button.text === "Ещё фильмы"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram command list exposes only main sections, not a long flat command list", () => {
+  assert.deepEqual(TELEGRAM_BOT_COMMANDS.map(item => item.command), [
+    "start", "menu", "help", "news", "music", "cinema", "shop"
+  ]);
+  assert.ok(TELEGRAM_BOT_COMMANDS.every(item => item.description.length <= 32));
+});
+
+test("Telegram /menu shows four main blocks and a full-digest shortcut with inline buttons", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (url, options = {}) => {
+    sentPayload = JSON.parse(options.body || "{}");
+    return Response.json({ ok: true, result: { message_id: 1 } });
+  };
+  try {
+    const secret = "hierarchical-menu-home-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 456, type: "private" }, text: "/menu" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.match(sentPayload.text, /Главное меню/);
+    const buttons = sentPayload.reply_markup.inline_keyboard.flat();
+    assert.deepEqual(buttons.map(button => button.text), [
+      "📰 Новости", "🎸 Музыка", "🎬 Кино", "🛒 Покупки", "📅 Полный дайджест"
+    ]);
+    assert.deepEqual(sentPayload.reply_markup.inline_keyboard[0][0], { text: "📰 Новости", callback_data: "mm:news" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram menu section callback edits the current message to show detailed commands", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), payload: JSON.parse(options.body || "{}") });
+    return Response.json({ ok: true, result: { message_id: 7 } });
+  };
+  try {
+    const secret = "hierarchical-menu-section-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "menu-music-section",
+          data: "mm:music",
+          message: { message_id: 77, chat: { id: 456, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    const edit = calls.find(call => call.url.includes("/editMessageText"));
+    assert.ok(edit);
+    assert.equal(edit.payload.message_id, 77);
+    assert.match(edit.payload.text, /Музыка/);
+    const buttons = edit.payload.reply_markup.inline_keyboard.flat().map(button => button.text);
+    assert.ok(buttons.includes("Музыкальные новости"));
+    assert.ok(buttons.includes("Рекомендации"));
+    assert.ok(buttons.includes("Синхр. Яндекс Музыки"));
+    assert.ok(buttons.includes("↩️ Все разделы"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Telegram detailed menu action runs the selected command without typing slash syntax", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), payload: JSON.parse(options.body || "{}") });
+    return Response.json({ ok: true, result: { message_id: calls.length } });
+  };
+  try {
+    const secret = "hierarchical-menu-action-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        callback_query: {
+          id: "menu-music-profile",
+          data: "mm:run:music_profile",
+          message: { message_id: 78, chat: { id: 456, type: "private" } }
+        }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    const sent = calls.find(call => call.url.includes("/sendMessage"));
+    assert.ok(sent);
+    assert.match(sent.payload.text, /SPOTIFY_CLIENT_ID/);
+    assert.equal(sent.payload.chat_id, 456);
   } finally {
     globalThis.fetch = originalFetch;
   }
