@@ -202,7 +202,7 @@ export function parsePreferenceUtterance(value) {
   let text = String(value || "").trim();
   if (!text) return null;
   text = text.replace(/^\/remember\s*/i, "запомни ");
-  const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нрав(?:ится|ятся)|я люблю|мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+(.+)$/iu);
+  const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нрав(?:ится|ятся)|я люблю|люблю|мне не нрав(?:ится|ятся)|я не люблю|не люблю|не предлагай(?: мне)?)\s+(.+)$/iu);
   if (!prefix) return null;
   let preferenceRaw = String(prefix[1] || "").trim();
   const negativePrefix = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+/iu;
