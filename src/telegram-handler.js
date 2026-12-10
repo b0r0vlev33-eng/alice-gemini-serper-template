@@ -366,17 +366,19 @@ export async function recordCinemaFeedback(chatId, recommendationId, vote, db, u
   state.recentTitleKeys = [...new Set([...(state.recentTitleKeys || []), ...keys])];
   state.updatedAt = new Date().toISOString();
   await putJson(db, pathname, state);
-  try {
-    await recordProfileEvent(db, platform, userId, "cinema_feedback", {
-      category: "cinema", vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
-    });
-    if (vote === "disliked") await addUserPreference(db, platform, userId, {
-      category: "cinema", sentiment: "avoid",
-      text: "Не предлагать: " + meta.title + (meta.year ? " (" + meta.year + ")" : ""),
-      source: "telegram_feedback"
-    });
-  } catch (error) {
-    console.warn("Shared cinema profile update failed:", error?.name || "Error");
+  if (platform !== "alice" || sharedProfile) {
+    try {
+      await recordProfileEvent(db, platform, userId, "cinema_feedback", {
+        category: "cinema", vote, title: meta.title, originalTitle: meta.originalTitle || "", year: meta.year || null
+      });
+      if (vote === "disliked") await addUserPreference(db, platform, userId, {
+        category: "cinema", sentiment: "avoid",
+        text: "Не предлагать: " + meta.title + (meta.year ? " (" + meta.year + ")" : ""),
+        source: "cinema_feedback"
+      });
+    } catch (error) {
+      console.warn("Shared cinema profile update failed:", error?.name || "Error");
+    }
   }
   return {
     ok: true,
