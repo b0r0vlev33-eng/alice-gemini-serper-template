@@ -63,8 +63,11 @@ const ROSTOV_CURRENT_ARTISTS = [
   }))
 ];
 
-const normalize = value => String(value || "").replace(/&amp;/g, "&")
-  .replace(/&#0*39;|&apos;/gi, "'").replace(/&quot;/gi, '"')
+const normalize = value => String(value || "")
+  .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+  .replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+  .replace(/&amp;/g, "&").replace(/&nbsp;/gi, " ")
+  .replace(/&apos;|&#0*39;/gi, "'").replace(/&quot;/gi, '"')
   .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 function fetchWithTimeout(url, timeoutMs = 7000) {
@@ -167,17 +170,23 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.succeeded.push("Altwall:genres");
     const selected = discoveredGenres.filter(item => ALT_WALL_GENRES.some(name =>
       name.toLocaleLowerCase("en") === item.name.toLocaleLowerCase("en")
-    )).slice(0, 10);
-    const pages = await Promise.all(selected.map(async genre => {
-      try {
-        const page = await fetchWithTimeout("https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id), timeoutMs);
-        if (!page.ok) throw new Error("HTTP " + page.status);
-        return parseAltwallGenreArtists(await page.text(), genre.name);
-      } catch (error) {
-        diagnostics.failed.push("Altwall:" + genre.name + ":" + (error?.name || "Error"));
-        return [];
-      }
-    }));
+    ));
+    const pages = [];
+    // Read every configured metal/alternative subgenre, but cap concurrency
+    // so the public catalog is not hit with a burst of simultaneous requests.
+    for (let offset = 0; offset < selected.length; offset += 4) {
+      const batch = await Promise.all(selected.slice(offset, offset + 4).map(async genre => {
+        try {
+          const page = await fetchWithTimeout("https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id), timeoutMs);
+          if (!page.ok) throw new Error("HTTP " + page.status);
+          return parseAltwallGenreArtists(await page.text(), genre.name);
+        } catch (error) {
+          diagnostics.failed.push("Altwall:" + genre.name + ":" + (error?.name || "Error"));
+          return [];
+        }
+      }));
+      pages.push(...batch);
+    }
     artists = mergeArtists(artists, ...pages);
     if (pages.some(page => page.length)) diagnostics.succeeded.push("Altwall:artists");
   } catch (error) {
@@ -201,7 +210,7 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", timeoutMs);
+    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 10000));
     if (!response.ok) throw new Error("HTTP " + response.status);
     const names = parseDarksideBandNames(await response.text());
     artists = mergeArtists(artists, names.map(name => ({
