@@ -424,7 +424,9 @@ async function handler(req, res, env = {}) {
 export async function diagnoseGemini(env = {}) {
   const model = String(env.GEMINI_MODEL || DEFAULT_MODEL).trim();
   try {
-    const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, env);
+    // Diagnostics must measure the configured primary model itself, not silently pass via fallback.
+    const diagnosticEnv = { ...env, GEMINI_FALLBACK_MODEL: model };
+    const answer = await askGemini("Ответь одним словом: ГОТОВО", [], "", GEMINI_TIMEOUT_MS, diagnosticEnv);
     return { status: "ok", model, answer: answer.slice(0, 60) };
   } catch (error) {
     const code = String(error?.message || "UNKNOWN_ERROR").slice(0, 80);
