@@ -568,6 +568,38 @@ async function handler(req, res, env = {}) {
       return res.status(200).json(aliceResponse(answer, false, oldHistory, userState));
     }
 
+    if (isSavedCouponsIntent(text)) {
+      const telegramUserId = linkedProfile?.id
+        ? await findLinkedPlatformUserId(env.DB, linkedProfile.id, "telegram").catch(() => "")
+        : "";
+      const coupons = await listSavedCoupons(env.DB, telegramUserId || aliceIdentityId);
+      const answer = renderAliceCoupons(coupons, Boolean(telegramUserId));
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
+    }
+
+    if (isMarketplaceCompareIntent(text)) {
+      const query = extractCompareQuery(text);
+      const telegramUserId = linkedProfile?.id
+        ? await findLinkedPlatformUserId(env.DB, linkedProfile.id, "telegram").catch(() => "")
+        : "";
+      const coupons = await listSavedCoupons(env.DB, telegramUserId || aliceIdentityId);
+      const timeoutMs = Math.max(100, Math.min(2800, remainingMs() - 250));
+      const raw = await compareMarketplacePrices(query, env, coupons, timeoutMs);
+      const answer = stripVoiceMarkup(raw) + (query ? " Ссылки на карточки удобнее открыть в Telegram." : "");
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
+    }
+
+    if (isOzonShoppingIntent(text)) {
+      const query = extractOzonQuery(text);
+      const timeoutMs = Math.max(100, Math.min(2600, remainingMs() - 250));
+      const raw = await searchOzonProducts(query, env, timeoutMs);
+      const answer = stripVoiceMarkup(raw) + (query ? " Подробные карточки и ссылки удобнее открыть в Telegram." : "");
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
+    }
+
     if (isMusicControlIntent(text)) {
       const musicAnswer = await handleSpotifyCommand(text, linkedProfile?.id || aliceIdentityId || body?.session?.session_id || "alice-user", {
         ...env,
@@ -605,21 +637,24 @@ async function handler(req, res, env = {}) {
       return res.status(200).json(aliceResponse(answer, false, history, userState));
     }
 
-    let searchContext = "";
-    if (isNewsIntent(text)) {
-      const news = await fetchDigestCategory("news", {
-        timeoutMs: Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 2600)),
-        maxAgeHours: 72,
-        limit: 7
+    const newsCategory = aliceNewsCategory(text);
+    if (newsCategory) {
+      const maxAgeHours = newsCategory === "rock" ? 720 :
+        newsCategory === "cinema" || newsCategory === "music" ? 168 :
+        newsCategory === "music_trends" ? 48 : 36;
+      const news = await fetchDigestCategory(newsCategory, {
+        timeoutMs: Math.min(RSS_TIMEOUT_MS, Math.max(0, remainingMs() - 250)),
+        maxAgeHours,
+        maxFutureHours: 2,
+        limit: 8
       });
-      if (!news.length) {
-        return res.status(200).json(aliceResponse(
-          "Сейчас не удалось получить свежие публикации из открытых новостных лент. Попробуй повторить запрос позже.",
-          false, oldHistory, oldUserState
-        ));
-      }
-      searchContext = buildDigestSearchContext({ "Новости из открытых лент": news });
-    } else if (isSearchIntent(text) && env.SERPER_API_KEY) {
+      const answer = renderAliceNews(newsCategory, news);
+      const history = [...oldHistory, { role: "user", text: text.slice(0, MAX_HISTORY_MESSAGE_CHARS) }, { role: "model", text: answer.slice(0, MAX_HISTORY_MESSAGE_CHARS) }].slice(-MAX_HISTORY_MESSAGES);
+      return res.status(200).json(aliceResponse(answer, false, history, oldUserState));
+    }
+
+    let searchContext = "";
+    if (isSearchIntent(text) && env.SERPER_API_KEY) {
       searchContext = await searchWeb(
         text,
         Math.min(SERPER_TIMEOUT_MS, Math.max(0, remainingMs() - 3000)),
