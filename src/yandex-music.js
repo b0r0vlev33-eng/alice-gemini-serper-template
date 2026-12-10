@@ -166,7 +166,7 @@ export async function syncYandexMusicProfile(env) {
   const old = await getJson(env.DB, PROFILE_KEY, null);
   const history = historyResult.status === "fulfilled" ? historyResult.value : null;
   let liked = likedResult.status === "fulfilled" ? likedResult.value : null;
-  const likesSnapshotAvailable = likedResult.status === "fulfilled" && Boolean(liked) &&
+  let likesSnapshotAvailable = likedResult.status === "fulfilled" && Boolean(liked) &&
     (Array.isArray(liked?.library?.tracks) || Array.isArray(liked?.tracks));
 
   // The likes endpoint returns lightweight references { id, albumId }, not
@@ -189,6 +189,13 @@ export async function syncYandexMusicProfile(env) {
       if (Array.isArray(tracks)) resolved.push(...tracks);
       else if (Array.isArray(tracks?.tracks)) resolved.push(...tracks.tracks);
     }
+    // A successful likes-reference response is not a complete library snapshot
+    // until every lightweight reference can be resolved. Preserve the previous
+    // full favorites snapshot rather than silently dropping unresolved tracks.
+    const expectedIds = new Set(unresolved.map(track => String(track.id)));
+    const resolvedIds = new Set(resolved.map(track => String(track?.id ?? "")).filter(Boolean));
+    const unresolvedIdsRemain = [...expectedIds].some(id => !resolvedIds.has(id));
+    if (unresolvedIdsRemain) likesSnapshotAvailable = false;
     liked = { library: { tracks: [...fullTracks, ...resolved] } };
   }
   const normalized = normalizeYandexMusicData(history, liked);
