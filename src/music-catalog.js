@@ -166,7 +166,8 @@ export function parseTheMetalNetRussianBands(html) {
   const pattern = /<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const rawHref = match[1].split("?")[0].replace(/\/+$/, "");
-    const segments = rawHref.split("/").filter(Boolean);
+    const pathOnly = rawHref.replace(/^https?:\/\/[^/]+/i, "");
+    const segments = pathOnly.split("/").filter(Boolean);
     if (segments.length !== 2 || segments[0] !== "band") continue;
     const name = normalize(match[2]);
     if (!name || name.length < 2 || name.length > 100) continue;
