@@ -236,3 +236,31 @@ test("free search alternative diagnostics run both DuckDuckGo and Mojeek from th
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("free search diagnostics parse Google and Yahoo HTML result links", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const google = '<html><a href="/url?q=https%3A%2F%2Fwww.ozon.ru%2Fproduct%2Frobot-123%2F&sa=U">Робот-пылесос Ozon</a><a href="/url?q=https%3A%2F%2Fwww.kinopoisk.ru%2Ffilm%2F377%2F&sa=U">Семь — Кинопоиск</a></html>';
+  const yahoo = '<html><a href="https://r.search.yahoo.com/_ylt/x/RU=https%3A%2F%2Fwww.ozon.ru%2Fproduct%2Frobot-456%2F/RK=2">Робот-пылесос Ozon</a><a href="https://r.search.yahoo.com/_ylt/x/RU=https%3A%2F%2Fwww.kinopoisk.ru%2Ffilm%2F377%2F/RK=2">Семь — Кинопоиск</a></html>';
+  globalThis.fetch = async url => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("google.com/search")) return new Response(google, { status: 200 });
+    if (target.includes("search.yahoo.com/search")) return new Response(yahoo, { status: 200 });
+    throw new Error("Unexpected provider URL: " + target);
+  };
+  try {
+    const result = await runIntegrationSmokeTest({}, { forceAlternativeSearch: true, skipGemini: true, skipSpotify: true });
+    const providers = result.checks.freeSearchAlternatives.providers;
+    assert.equal(providers.google.status, "ok");
+    assert.equal(providers.yahoo.status, "ok");
+    assert.equal(providers.google.ozonProductResults, 1);
+    assert.equal(providers.google.kinopoiskCardFound, true);
+    assert.equal(providers.yahoo.ozonProductResults, 1);
+    assert.equal(providers.yahoo.kinopoiskCardFound, true);
+    assert.equal(calls.length, 8);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
