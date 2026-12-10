@@ -1,4 +1,5 @@
 import { searchWebResults } from "./search-provider.js";
+const SERPER_ENDPOINT = "https://google.serper.dev/search";
 const TMDB_ENDPOINT = "https://api.themoviedb.org/3";
 const SPOTIFY_AUTH = "https://accounts.spotify.com";
 import { parseOzonProductResults } from "./ozon-search.js";
@@ -53,47 +54,73 @@ function safeProviderError(data) {
     .slice(0, 160);
 }
 
-async function checkSerper(env, options = {}) {
-  if (!env.SERPER_API_KEY && options.forceBing !== true) return { status: "not_configured" };
+async function checkSerper(env) {
+  if (!env.SERPER_API_KEY) return { status: "not_configured" };
   try {
     const [primary, reviews] = await Promise.all([
-      searchWebResults("site:ozon.ru/product робот-пылесос", env.SERPER_API_KEY, { gl: "ru", hl: "ru", num: 5, forceBing: options.forceBing }),
-      searchWebResults("site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", env.SERPER_API_KEY, { gl: "ru", hl: "ru", num: 5, forceBing: options.forceBing })
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос", gl: "ru", hl: "ru", num: 5 })
+      }),
+      requestJson(SERPER_ENDPOINT, {
+        method: "POST",
+        headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "site:ozon.ru/product робот-пылесос отзывы достоинства недостатки", gl: "ru", hl: "ru", num: 5 })
+      })
     ]);
-    const products = parseOzonProductResults("робот-пылесос", primary.organic, reviews.organic);
+    if (!primary.ok) {
+      const error = safeProviderError(primary.data);
+      return { status: "rejected", httpStatus: primary.status, ...(error ? { error } : {}) };
+    }
+    const products = parseOzonProductResults("робот-пылесос", primary.data?.organic, reviews.ok ? reviews.data?.organic : []);
     return {
       status: "ok",
       ozonProductResults: products.length,
       searchMode: "strict_product_path",
-      reviewEvidenceMatches: products.filter(item => item.reviewEvidenceCount > 0).length,
-      ...(primary.provider === "bing_rss" ? {
-        searchProvider: "bing_rss",
-        ...(primary.providerError ? { serperError: safeProviderError({ message: primary.providerError }) } : {})
-      } : {})
+      reviewEvidenceMatches: products.filter(item => item.reviewEvidenceCount > 0).length
     };
-  } catch (error) {
-    return { status: "unreachable", error: safeProviderError({ message: error?.message || error?.name || "Search unavailable" }) };
+  } catch {
+    return { status: "unreachable" };
   }
 }
 
-async function checkKinopoisk(env, options = {}) {
-  if (!env.SERPER_API_KEY && options.forceBing !== true) return { status: "not_configured" };
+async function checkKinopoisk(env) {
+  if (!env.SERPER_API_KEY) return { status: "not_configured" };
   try {
-    const result = await searchWebResults('site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', env.SERPER_API_KEY, {
-      gl: "ru", hl: "ru", num: 5, forceBing: options.forceBing
+    const result = await requestJson(SERPER_ENDPOINT, {
+      method: "POST",
+      headers: { "X-API-KEY": env.SERPER_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ q: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', gl: "ru", hl: "ru", num: 5 })
     });
-    const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.organic);
+    if (!result.ok) {
+      const error = safeProviderError(result.data);
+      return { status: "rejected", httpStatus: result.status, ...(error ? { error } : {}) };
+    }
+    const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, result.data?.organic);
+    return { status: "ok", cardFound: Boolean(match?.kinopoiskUrl), ratingFound: Boolean(match?.kpRating) };
+  } catch {
+    return { status: "unreachable" };
+  }
+}
+
+async function checkBingFallback() {
+  try {
+    const [ozon, kinopoisk] = await Promise.all([
+      searchWebResults("site:ozon.ru/product робот-пылесос", "", { gl: "ru", hl: "ru", num: 5, forceBing: true }),
+      searchWebResults('site:kinopoisk.ru/film/ "Семь" 1995 рейтинг', "", { gl: "ru", hl: "ru", num: 5, forceBing: true })
+    ]);
+    const products = parseOzonProductResults("робот-пылесос", ozon.organic, []);
+    const match = parseKinopoiskResult({ type: "film", title: "Семь", year: "1995" }, kinopoisk.organic);
     return {
       status: "ok",
-      cardFound: Boolean(match?.kinopoiskUrl),
-      ratingFound: Boolean(match?.kpRating),
-      ...(result.provider === "bing_rss" ? {
-        searchProvider: "bing_rss",
-        ...(result.providerError ? { serperError: safeProviderError({ message: result.providerError }) } : {})
-      } : {})
+      provider: "bing_rss",
+      ozonProductResults: products.length,
+      kinopoiskCardFound: Boolean(match?.kinopoiskUrl),
+      kinopoiskRatingFound: Boolean(match?.kpRating)
     };
   } catch (error) {
-    return { status: "unreachable", error: safeProviderError({ message: error?.message || error?.name || "Search unavailable" }) };
+    return { status: "unreachable", error: safeProviderError({ message: error?.message || error?.name || "Bing RSS unavailable" }) };
   }
 }
 
@@ -160,15 +187,16 @@ async function checkSpotify(env) {
 export async function runIntegrationSmokeTest(env = {}, options = {}) {
   const [telegram, ozon, cinema, kinopoisk, spotify, gemini] = await Promise.all([
     checkTelegram(env),
-    checkSerper(env, options),
+    checkSerper(env),
     checkTmdb(env),
-    checkKinopoisk(env, options),
+    checkKinopoisk(env),
     options.skipSpotify === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkSpotify(env),
     options.skipGemini === true ? Promise.resolve({ status: "skipped", reason: "deployment_quota_sparing" }) : checkGemini(env)
   ]);
+  const bingFallback = options.forceBing === true ? await checkBingFallback() : { status: "not_requested" };
   return {
     ok: true,
     readOnly: true,
-    checks: { telegram, ozon, cinema, kinopoisk, spotify, gemini }
+    checks: { telegram, ozon, cinema, kinopoisk, spotify, gemini, bingFallback }
   };
 }
