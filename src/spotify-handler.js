@@ -770,9 +770,6 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   const sharedAvoidArtists = new Set(learned.avoidedArtists.map(term => term.toLocaleLowerCase("ru")));
   const sharedLikedGenres = learned.likedGenres;
   const sharedAvoidGenres = learned.avoidedGenres;
-  const profileArtists = [...p.artists, ...(p.libraryArtists || []), ...yandexArtists, ...sharedLikedArtists.map(name => ({ name }))];
-  const familiarArtists = new Set(profileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
-  for (const artist of sharedLikedArtists) familiarArtists.add(artist.toLocaleLowerCase("ru"));
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedTrackIds = await getListenedTrackIds(accessToken);
   const sharedAvoidFeedback = Object.fromEntries([...sharedAvoidArtists].map((name, index) => [
@@ -819,6 +816,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   };
   const candidates = [];
   const profileArtists = [...p.artists, ...(p.libraryArtists || []).slice(0, 40), ...yandexArtists.slice(0, 40), ...sharedLikedArtists.map(name => ({ name }))];
+  const familiarArtists = new Set(profileArtists.map(a => String(a.name || "").toLocaleLowerCase("ru")));
   const russianArtists = [
     "Слот", "Stigmata", "Amatory", "Louna", "Tracktor Bowling", "Wildways",
     "The Korea", "5diez", "Психея", "Нуки", "Сруб", "Маврин", "Ария",
