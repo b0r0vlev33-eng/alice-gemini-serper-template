@@ -67,7 +67,8 @@ export function parseYoutubeCuratedResults(organic = []) {
     if (!url) return null;
     const title = clean(result?.title);
     const snippet = clean(result?.snippet);
-    if (!/подбор|топ\s*\d|лучши|best|top\s*\d|must.watch|список фильмов|film list/i.test(title + " " + snippet)) return null;
+    const isCuratedTitle = /подборк|топ\\s*\\d|лучши.{0,45}(?:фильм|триллер|детектив|сериал)|(?:best|top)\\s*\\d?.{0,55}(?:movies|films|thrillers|detectives|series)|(?:movies|films|thrillers|series).{0,30}(?:list|ranking)/i.test(title);
+    if (!isCuratedTitle || /full movie|полный фильм|hd 20\\d{2}/i.test(title)) return null;
     return { title, snippet: snippet.slice(0, 260), url };
   }).filter(Boolean)
     .filter((item, index, all) => all.findIndex(other => other.url === item.url) === index)
