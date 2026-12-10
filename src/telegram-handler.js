@@ -483,6 +483,41 @@ async function loadToday(category, limit = 80) {
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
     .map(item => ({ ...item, recentFallback: true }));
 }
+
+export async function getTodayNewsSnapshot() {
+  const [worldFeed, russiaFeed, rostovFeed] = await Promise.all([
+    loadToday("world", 80),
+    loadToday("russia", 100),
+    loadToday("rostov", 120)
+  ]);
+  const seen = new Set();
+  const unique = items => items.filter(item => {
+    const key = normalizeTitle(item.title);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const local = unique(rostovFeed.filter(isRostovRegionNews)
+    .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date))).slice(0, 4);
+  const national = unique(russiaFeed.filter(isMajorNationalNews)
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
+  const world = unique(worldFeed
+    .filter(item => !isRostovRegionNews(item) && !isMajorNationalNews(item))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
+  const items = [
+    ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
+    ...national.map(item => ({ ...item, newsGroup: "Россия" })),
+    ...world.map(item => ({ ...item, newsGroup: "Мир" }))
+  ].slice(0, 10);
+  return {
+    date: todayLabel(),
+    groups: { rostov: local.length, russia: national.length, world: world.length },
+    currentDayCount: items.filter(item => !item.recentFallback).length,
+    recentFallbackCount: items.filter(item => item.recentFallback).length,
+    sourceCount: new Set(items.map(item => item.source).filter(Boolean)).size,
+    items
+  };
+}
 function normalizeTitle(value) {
   return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -1229,32 +1264,9 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   if (command === "film") return renderRecommendations("film", chatId, env.DB, env);
   if (command === "series") return renderRecommendations("series", chatId, env.DB, env);
   if (command === "news") {
-    const [worldFeed, russiaFeed, rostovFeed] = await Promise.all([
-      loadToday("world", 80),
-      loadToday("russia", 100),
-      loadToday("rostov", 120)
-    ]);
-    const seen = new Set();
-    const unique = items => items.filter(item => {
-      const key = normalizeTitle(item.title);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    const local = unique(rostovFeed.filter(isRostovRegionNews)
-      .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date))).slice(0, 4);
-    const national = unique(russiaFeed.filter(isMajorNationalNews)
-      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
-    const world = unique(worldFeed
-      .filter(item => !isRostovRegionNews(item) && !isMajorNationalNews(item))
-      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
-    const groups = [
-      ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
-      ...national.map(item => ({ ...item, newsGroup: "Россия" })),
-      ...world.map(item => ({ ...item, newsGroup: "Мир" }))
-    ].slice(0, 10);
-    if (!groups.length) return newsReply("Новости сегодня · " + todayLabel(), [], 10);
-    return newsReply("Новости сегодня · " + todayLabel(), groups, 10);
+    const snapshot = await getTodayNewsSnapshot();
+    if (!snapshot.items.length) return newsReply("Новости сегодня · " + snapshot.date, [], 10);
+    return newsReply("Новости сегодня · " + snapshot.date, snapshot.items, 10);
   }
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);

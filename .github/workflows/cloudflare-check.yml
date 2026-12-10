@@ -323,6 +323,23 @@ jobs:
             echo "::warning::Kinopoisk public profile is not importable anonymously; diagnostic details above show whether it is blocked, private, or unavailable."
           fi
 
+      - name: Validate live current-day news feeds in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/news/digest-test)"
+          echo "$response" | jq '{readOnly, telegramDelivery, date, groups, currentDayCount, recentFallbackCount, sourceCount, items}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false'
+          if ! echo "$response" | jq -e '.currentDayCount >= 3' >/dev/null; then
+            echo "::warning::Fewer than three current-day news items were found; inspect feed freshness. The bot may use its explicit recent-48-hour fallback."
+          fi
+
       - name: Probe direct Ozon and Yandex Market catalogs in isolated Worker
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
