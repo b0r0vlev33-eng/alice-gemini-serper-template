@@ -24,6 +24,7 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
     if (target.includes("api.themoviedb.org")) return Response.json({ images: {} });
     if (target.includes("accounts.spotify.com")) return Response.json({ access_token: "temporary-access" });
     if (target.includes("api.spotify.com/v1/me")) return Response.json({ id: "spotify-user" });
+    if (target.includes("api.spotify.com/v1/search")) return Response.json({ tracks: { items: [{ name: "Test Track", artists: [{ name: "Test Artist" }] }] } });
     throw new Error("Unexpected provider URL");
   };
   try {
@@ -45,12 +46,13 @@ test("provider smoke test checks Telegram, Ozon/Serper, TMDB and Spotify without
         cinema: { status: "ok" },
         gemini: { status: "ok", model: "gemini-3.5-flash-lite", answer: "ГОТОВО" },
         kinopoisk: { status: "ok", cardFound: true, ratingFound: true },
-        spotify: { status: "ok", oauthReady: false, apiVerified: true }
+        spotify: { status: "ok", oauthReady: false, apiVerified: true, catalogVerified: true, sampleTrack: { title: "Test Track", artist: "Test Artist" } }
       }
     });
     assert.equal(JSON.stringify(result).includes("secret"), false);
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 10);
     assert.equal(calls.some(url => url.includes("api.spotify.com/v1/me")), true);
+    assert.equal(calls.some(url => url.includes("api.spotify.com/v1/search")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }
