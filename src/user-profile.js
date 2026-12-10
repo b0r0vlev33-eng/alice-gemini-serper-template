@@ -205,9 +205,9 @@ export function parsePreferenceUtterance(value) {
   const prefix = text.match(/^(?:запомни(?:,?\s+что)?|учти(?:,?\s+что)?|мне нрав(?:ится|ятся)|я люблю|люблю|мне не нрав(?:ится|ятся)|я не люблю|не люблю|не предлагай(?: мне)?)\s+(.+)$/iu);
   if (!prefix) return null;
   let preferenceRaw = String(prefix[1] || "").trim();
-  const negativePrefix = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+/iu;
-  const positivePrefix = /^(?:мне нрав(?:ится|ятся)|я люблю)\s+/iu;
-  const negativeLead = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не предлагай мне)\s+/iu.test(text);
+  const negativePrefix = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не люблю|не предлагай(?: мне)?)\s+/iu;
+  const positivePrefix = /^(?:мне нрав(?:ится|ятся)|я люблю|люблю)\s+/iu;
+  const negativeLead = /^(?:мне не нрав(?:ится|ятся)|я не люблю|не люблю|не предлагай(?: мне)?)\s+/iu.test(text);
   const sentiment = negativePrefix.test(preferenceRaw) || negativeLead ? "avoid" : "like";
   preferenceRaw = preferenceRaw.replace(negativePrefix, "").replace(positivePrefix, "");
   let preference = normalizePreferenceText(preferenceRaw).replace(/[.!?]+$/, "").trim();
