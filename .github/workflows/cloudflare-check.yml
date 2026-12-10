@@ -484,6 +484,18 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Telegram music likes and dislikes affect the next recommendation batch in isolated D1
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 150 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/feedback-test?profile=run-$GITHUB_RUN_ID")"
+          echo "$response" | jq '{ok, testOnly, telegramDelivery, like, dislike}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .like.accepted == true and .like.preferenceSaved == true and .like.nextRecommendationCount >= 1 and .dislike.accepted == true and .dislike.excludedAfterRemovingHistoryExclusion == true and .dislike.nextRecommendationCount >= 1'
+
       - name: Verify scheduled digest routes stay protected
         run: |
           daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
