@@ -91,7 +91,7 @@ test("Gemini diagnostics independently verify the fallback model after a primary
     assert.equal(result.fallbackModel, "gemini-3.8-flash");
     assert.equal(result.fallbackStatus, "ok");
     assert.match(requestedModels[0], /gemini-3\.5-flash-lite/);
-    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+    assert.match(requestedModels[1], /gemini-3.8-flash/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -173,7 +173,7 @@ test("Alice retries Gemini with the free fallback model when the primary request
     assert.equal(response.status, 200);
     assert.equal(data.response.text, "Ответ от резервной модели после тайм-аута.");
     assert.equal(requestedModels.length, 2);
-    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+    assert.match(requestedModels[1], /gemini-3.8-flash/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -201,7 +201,7 @@ test("Alice retries Gemini with the free fallback model when the primary model r
     assert.equal(response.status, 200);
     assert.equal(data.response.text, "Ответ от резервной модели.");
     assert.equal(requestedModels.length, 2);
-    assert.match(requestedModels[1], /gemini-3\.1-flash-lite/);
+    assert.match(requestedModels[1], /gemini-3.8-flash/);
   } finally {
     globalThis.fetch = originalFetch;
   }
