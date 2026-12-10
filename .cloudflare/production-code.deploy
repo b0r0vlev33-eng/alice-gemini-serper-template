@@ -25,3 +25,5 @@ Telegram callback and Spotify OAuth corrective update (tested source commit 4375
 - Do not attach the persistent bottom reply keyboard to every bot response; keep contextual inline buttons within messages.
 - Spotify OAuth success page now instructs to store SPOTIFY_REFRESH_TOKEN in the Cloudflare Worker secret settings, which is the environment the Worker actually reads.
 - Preserve the existing @MyMetalAssistantBot webhook, secrets, production D1 data, and approved cron schedules.
+
+Read-only Spotify live verification enabled for this deployment: validate refresh-token exchange and /v1/me; Gemini remains skipped to preserve quota. Do not rotate or print credentials.
