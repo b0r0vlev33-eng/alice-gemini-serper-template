@@ -212,8 +212,9 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
     assert.equal(response.status, 200);
     assert.match(sentMessage, /Новости сегодня/);
     assert.match(sentMessage, /<b>Тестовая новость дня<\/b>/);
-    assert.match(sentMessage, /<blockquote expandable>Краткое описание новости\.\nИсточник: /);
-    assert.match(sentMessage, /<a href="https:\/\/news\.example\/story">Читать источник<\/a><\/blockquote>/);
+    assert.match(sentMessage, /Краткое описание новости\.\nИсточник: /);
+    assert.match(sentMessage, /<a href="https:\/\/news\.example\/story">Читать источник<\/a>/);
+    assert.doesNotMatch(sentMessage, /<blockquote|Подробнее|expandable/);
     assert.match(sentMessage, /Краткое описание новости\./);
     assert.match(sentMessage, /Читать источник/);
     assert.match(sentMessage, /news\.example\/story/);
@@ -224,6 +225,57 @@ test("Telegram /news returns current-day headlines across world, Russia and Rost
 });
 
 
+
+test("Telegram /news groups Rostov first, then national and world news, with no collapsed summaries", async () => {
+  const originalFetch = globalThis.fetch;
+  let sentMessage = "";
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input);
+    if (url.includes("api.telegram.org")) {
+      const payload = JSON.parse(options.body || "{}");
+      sentMessage = payload.text || "";
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    const entries = url.includes("161.ru") || url.includes("news161.ru")
+      ? [
+          ["В Ростове открыли новый городской парк", "В Ростове-на-Дону открылся городской парк."],
+          ["В Таганроге обновили набережную", "В Таганроге завершили благоустройство набережной."]
+        ]
+      : url.includes("lenta.ru") || url.includes("ria.ru")
+        ? [
+            ["Правительство объявило о федеральной программе поддержки", "Правительство России утвердило новую программу."],
+            ["Центральный банк изменил ключевую ставку", "Центральный банк сообщил о решении."]
+          ]
+        : url.includes("bbc.co.uk") || url.includes("bbci.co.uk")
+          ? [
+              ["Международные переговоры продолжатся на следующей неделе", "Участники международных переговоров подтвердили продолжение диалога."],
+              ["В Европе представили новый климатический доклад", "Доклад опубликован международной группой исследователей."]
+            ]
+          : [];
+    const xml = `<?xml version="1.0"?><rss version="2.0"><channel>${entries.map(([title, description], i) => `<item><title>${title}</title><link>https://news.example/${encodeURIComponent(title)}</link><description>${description}</description><pubDate>${new Date(Date.now() - i * 60000).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const secret = "news-group-test-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const response = await handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({ message: { chat: { id: 789, type: "private" }, text: "/news" } })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token" });
+    assert.equal(response.status, 200);
+    assert.ok(sentMessage.indexOf("Ростов и Ростовская область") < sentMessage.indexOf("Россия"));
+    assert.ok(sentMessage.indexOf("Россия") < sentMessage.indexOf("Мир"));
+    assert.match(sentMessage, /В Ростове открыли новый городской парк/);
+    assert.match(sentMessage, /Правительство объявило о федеральной программе поддержки/);
+    assert.match(sentMessage, /Международные переговоры продолжатся на следующей неделе/);
+    assert.doesNotMatch(sentMessage, /<blockquote|Подробнее|expandable/);
+    assert.ok((sentMessage.match(/\n\d+\. <b>/g) || []).length <= 10);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("Telegram Ростов news prioritizes local stories and separates major national additions", async () => {
   const originalFetch = globalThis.fetch;
@@ -263,6 +315,7 @@ test("Telegram Ростов news prioritizes local stories and separates major n
     assert.match(sentMessage, /<b>Важные новости России<\/b>/);
     assert.match(sentMessage, /Коммунальные службы Ростова работали всю ночь\./);
     assert.match(sentMessage, /Источник:/);
+    assert.doesNotMatch(sentMessage, /<blockquote|Подробнее|expandable/);
     assert.match(sentMessage, /Читать источник/);
     assert.equal(sentPayload.reply_markup?.inline_keyboard, undefined);
     assert.doesNotMatch(sentMessage, /Уральская пенсионерка/);

@@ -192,12 +192,11 @@ function renderNewsDetails(items) {
     const group = String(item.newsGroup || "");
     const groupHeading = group && group !== previousGroup ? (previousGroup ? "\n\n" : "") + "<b>" + escapeHtml(group) + "</b>\n" : "";
     if (group) previousGroup = group;
-    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 220));
+    const snippet = escapeHtml(String(item.snippet || "Краткое содержание пока недоступно.").slice(0, 140));
     const source = escapeHtml(item.source || "Источник");
     const link = /^https?:\/\//i.test(String(item.link || "")) ? String(item.link) : "";
-    const details = snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
     return groupHeading + (index + 1) + ". <b>" + escapeHtml(item.title || "Без заголовка") + "</b>\n" +
-      "<blockquote expandable>" + details + "</blockquote>";
+      snippet + "\nИсточник: " + source + (link ? '\n<a href="' + escapeHtml(link) + '">Читать источник</a>' : "");
   }).join("\n\n");
 }
 function newsReply(title, items, limit = MAX_ITEMS) {
@@ -1230,21 +1229,32 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   if (command === "film") return renderRecommendations("film", chatId, env.DB, env);
   if (command === "series") return renderRecommendations("series", chatId, env.DB, env);
   if (command === "news") {
-    const results = await Promise.all([
+    const [worldFeed, russiaFeed, rostovFeed] = await Promise.all([
       loadToday("world", 80),
       loadToday("russia", 100),
-      loadToday("rostov", 100)
+      loadToday("rostov", 120)
     ]);
     const seen = new Set();
-    const unique = results.flat()
-      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
-      .filter(item => {
-        const key = normalizeTitle(item.title);
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    return newsReply("Новости сегодня · мир, Россия и Ростов · " + todayLabel(), unique, 10);
+    const unique = items => items.filter(item => {
+      const key = normalizeTitle(item.title);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const local = unique(rostovFeed.filter(isRostovRegionNews)
+      .sort((a, b) => rostovNewsScore(b) - rostovNewsScore(a) || Date.parse(b.date) - Date.parse(a.date))).slice(0, 4);
+    const national = unique(russiaFeed.filter(isMajorNationalNews)
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
+    const world = unique(worldFeed
+      .filter(item => !isRostovRegionNews(item) && !isMajorNationalNews(item))
+      .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))).slice(0, 3);
+    const groups = [
+      ...local.map(item => ({ ...item, newsGroup: "Ростов и Ростовская область" })),
+      ...national.map(item => ({ ...item, newsGroup: "Россия" })),
+      ...world.map(item => ({ ...item, newsGroup: "Мир" }))
+    ].slice(0, 10);
+    if (!groups.length) return newsReply("Новости сегодня · " + todayLabel(), [], 10);
+    return newsReply("Новости сегодня · " + todayLabel(), groups, 10);
   }
   if (command === "music") {
     const items = (await loadToday("music", 100)).filter(isRelevantMetalNews);
