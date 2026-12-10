@@ -18,3 +18,10 @@ Telegram menu update (tested feature/telegram-menu-sections, merged as 2b4e738fe
 - Settings & Help submenu includes full digest and return to main menu; schedule details are informational.
 - New profile/settings callback routes are covered by automated tests.
 - Keep the existing @MyMetalAssistantBot webhook, secrets, production D1 data, and cron schedules unchanged.
+
+Telegram callback and Spotify OAuth corrective update (tested source commit 4375bf062c1c041458414f542acd159960c04c70):
+- If Telegram cannot edit an existing section message, send a fresh message with the requested inline submenu instead of leaving the button without a visible result.
+- Return visible feedback in chat if an inline callback action fails.
+- Do not attach the persistent bottom reply keyboard to every bot response; keep contextual inline buttons within messages.
+- Spotify OAuth success page now instructs to store SPOTIFY_REFRESH_TOKEN in the Cloudflare Worker secret settings, which is the environment the Worker actually reads.
+- Preserve the existing @MyMetalAssistantBot webhook, secrets, production D1 data, and approved cron schedules.
