@@ -464,6 +464,7 @@ export function addEligibleRecommendationTracks({
   exclusionIndex = { has: () => false },
   mode = "new",
   familiarArtists = new Set(),
+  likedArtists = new Set(),
   sharedAvoidArtists = new Set(),
   sharedAvoidGenres = [],
   maxTracksPerArtist = 2,
@@ -485,7 +486,7 @@ export function addEligibleRecommendationTracks({
     if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
     if (mode === "familiar") {
       if (!artistKeys.some(name => familiarArtists.has(name))) continue;
-    } else if (artistKeys.some(name => familiarArtists.has(name))) continue;
+    } else if (artistKeys.some(name => familiarArtists.has(name) && !likedArtists.has(name))) continue;
     if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
     for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
@@ -1193,6 +1194,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     exclusionIndex,
     mode,
     familiarArtists,
+    likedArtists: new Set(likedArtistNames.map(name => String(name).toLocaleLowerCase("ru").trim()).filter(Boolean)),
     sharedAvoidArtists,
     sharedAvoidGenres,
     limit: recommendationTarget
