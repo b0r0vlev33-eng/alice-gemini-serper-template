@@ -397,7 +397,7 @@ export default {
             name: target.name, status: response.status, finalUrl: response.url,
             contentType: response.headers.get("content-type") || "",
             bytes: body.length, title: title.slice(0, 160),
-            bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group)[^"']*["']/gi) || []).length,
+            bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
             catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
