@@ -3,26 +3,26 @@ const BING_ENDPOINT = "https://www.bing.com/search";
 
 function decodeXml(value) {
   return String(value || "")
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(parseInt(code, 10)));
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(parseInt(code, 10)));
 }
 
 function xmlTag(block, tag) {
   const match = String(block || "").match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
-  return decodeXml(match?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  return decodeXml(match?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function unwrapBingLink(value) {
   const raw = String(value || "").trim();
   try {
     const url = new URL(raw);
-    if (!/(^|\\.)bing\\.com$/i.test(url.hostname)) return raw;
+    if (!/(^|\.)bing\.com$/i.test(url.hostname)) return raw;
     const encoded = url.searchParams.get("u");
     if (!encoded) return raw;
     if (encoded.startsWith("a1")) {
@@ -32,11 +32,11 @@ function unwrapBingLink(value) {
         const binary = atob(base64);
         const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
         const decoded = new TextDecoder().decode(bytes);
-        if (/^https?:\\/\\//i.test(decoded)) return decoded;
+        if (/^https?:\/\//i.test(decoded)) return decoded;
       } catch {}
     }
     const decoded = decodeURIComponent(encoded);
-    return /^https?:\\/\\//i.test(decoded) ? decoded : raw;
+    return /^https?:\/\//i.test(decoded) ? decoded : raw;
   } catch {
     return raw;
   }
@@ -44,8 +44,8 @@ function unwrapBingLink(value) {
 
 export function parseBingRss(xml, limit = 10) {
   const source = String(xml || "");
-  if (!/<(?:rss|feed)\\b/i.test(source)) throw new Error("Bing search returned an unexpected response format");
-  const items = [...source.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map(match => {
+  if (!/<(?:rss|feed)\b/i.test(source)) throw new Error("Bing search returned an unexpected response format");
+  const items = [...source.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map(match => {
     const block = match[1];
     return {
       title: xmlTag(block, "title"),
@@ -53,7 +53,7 @@ export function parseBingRss(xml, limit = 10) {
       snippet: xmlTag(block, "description"),
       date: xmlTag(block, "pubDate")
     };
-  }).filter(item => item.title && /^https?:\\/\\//i.test(item.link));
+  }).filter(item => item.title && /^https?:\/\//i.test(item.link));
   return items.slice(0, Math.max(1, Math.min(20, Number(limit) || 10)));
 }
 
