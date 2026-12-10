@@ -179,6 +179,7 @@ export function musicFeedbackIntent(text) {
   const hasTrackReference = /трек|песн|вариант|^(?:перв|втор|трет|четв|[1-4](?:\D|$))/iu.test(value);
   if (!indexMatch && !hasTrackReference) return null;
   const vote = /не\s*нрав|не\s*понрав|не\s*интерес|не\s*подходит|пропусти/iu.test(value) ? "dislike" : "like";
+  if (!indexMatch && /(?:эта\s+песня|этот\s+трек|последн[а-яё]*\s+(?:песн[ауы]|трек))/iu.test(value)) return { index: 0, vote };
   if (!indexMatch) return { needsIndex: true, vote };
   const token = indexMatch[0];
   const index = /^(?:перв|1)/iu.test(token) ? 0 :
