@@ -72,14 +72,16 @@ async function spotifyRequest(path, accessToken, options = {}) {
   return { response, data };
 }
 
-async function searchInWaves(items, worker, batchSize = 1) {
+async function searchInWaves(items, worker, batchSize = 3) {
   const results = [];
   for (let offset = 0; offset < items.length; offset += batchSize) {
     const batch = items.slice(offset, offset + batchSize);
     const settled = await Promise.all(batch.map(item => worker(item)));
     results.push(...settled);
+    // Keep requests bounded to avoid Spotify's app-wide rate limit, but do not
+    // add a long artificial pause between small batches in a voice interaction.
     if (offset + batchSize < items.length) {
-      await new Promise(resolve => setTimeout(resolve, 400));
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
   }
   return results;
@@ -1038,27 +1040,32 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
   let batches = [];
   if (accessToken && Date.now() >= spotifyRateLimitedUntil) {
     try {
-      genreBatches = await searchInWaves(primarySearchTerms, async item => {
-        try {
-          return (await searchSpotifyTracks(accessToken, item.query, 50))
-            .map(track => ({ ...track, _discoveryGenre: item.genre }));
-        } catch (error) {
-          if (error?.status === 429) spotifyRateLimited = true;
-          return [];
-        }
-      });
-      // Search adjacent artists directly as well as genres.
-      const artistSearchLimit = mode === "russian" ? 6 : mode === "familiar" ? 6 : 6;
-      batches = await searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
-        try {
-          const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
-          return found.filter(track => (track.artists || []).some(a =>
-            String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-        } catch (error) {
-          if (error?.status === 429) spotifyRateLimited = true;
-          return [];
-        }
-      }, 2);
+      // Genre and artist searches are independent. Run their small, bounded
+      // batches concurrently so voice requests do not pay both network latencies.
+      const artistSearchLimit = 6;
+      const [genreResults, artistResults] = await Promise.all([
+        searchInWaves(primarySearchTerms, async item => {
+          try {
+            return (await searchSpotifyTracks(accessToken, item.query, 50))
+              .map(track => ({ ...track, _discoveryGenre: item.genre }));
+          } catch (error) {
+            if (error?.status === 429) spotifyRateLimited = true;
+            return [];
+          }
+        }, 2),
+        searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
+          try {
+            const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+            return found.filter(track => (track.artists || []).some(a =>
+              String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+          } catch (error) {
+            if (error?.status === 429) spotifyRateLimited = true;
+            return [];
+          }
+        }, 3)
+      ]);
+      genreBatches = genreResults;
+      batches = artistResults;
     } catch (error) {
       if (error?.status !== 429) throw error;
       spotifyRateLimited = true;
@@ -1081,7 +1088,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
         console.warn("Yandex Music catalog search failed:", error?.name || "Error");
         return [];
       }
-    }, 2);
+    }, 4);
     yandexCatalog = uniqueTracks(yandexBatches.flat());
   } catch (error) {
     console.warn("Yandex Music catalog unavailable:", error?.name || "Error");
