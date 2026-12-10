@@ -222,3 +222,15 @@ Cloudflare Worker is now the live production backend and Telegram webhook target
 - [x] Isolated Cloudflare access check passed: separate D1, health/integration readiness, provider smoke checks, D1 read/write/delete, Telegram/Alice route protection, live cinema recommendations, YouTube song of the day, marketplace comparison, Gemini webhook, and scheduled-route protection.
 - [x] Production Worker deployment succeeded (run 48483436454); health and D1 connected, all required integrations and scheduled digests ready, grouped Telegram menu registered with 7 commands, existing webhook unchanged with 0 pending updates, and production Alice webhook smoke test passed.
 - [ ] User-side confirmation that /menu and at least one action work in the existing @MyMetalAssistantBot. Do not create a second bot.
+
+Telegram stability audit and production hardening (10 Dec 2026):
+- Tighten marketplace product matching so model-family prefixes and short model suffixes must match the requested model; regression coverage explicitly rejects Sony WF-1000XM5 for a Sony WH-1000XM5 query.
+- Correct YouTube song-of-day freshness scoring: unrelated text in a search snippet no longer grants a new-release bonus; recommendation wording no longer implies every selection is a new release.
+- Save the daily chart comparison snapshot only after Telegram confirms successful delivery, preventing a failed send from becoming the next day's comparison baseline.
+- Add a free Gemini fallback model, gemini-3.1-flash-lite, when the configured primary model responds with HTTP 400, 429, or 503. Diagnostics probe the configured primary separately so health checks do not hide primary-model quota issues.
+- Automated suite: 184/184 passed.
+- Latest isolated Cloudflare access check passed: database separation, Worker health, configured providers, D1 read/write/delete, Telegram/Alice route protection, live cinema, YouTube song of the day, marketplace lookup, and Alice generation through the fallback when the primary Gemini model was rate-limited.
+- Production deployment run 48483436454 succeeded. Health/integration readiness passed, hierarchical Telegram menu was registered (7 commands), the existing Telegram webhook URL was unchanged, pending Telegram updates were 0, and the production Alice webhook returned a valid short response. Production D1 contents, secrets, and scheduled digests were preserved.
+- Remaining provider limitation: Spotify returned HTTP 429 with a retry-after window of about 20,000 seconds during the isolated check, so a live Spotify recommendation smoke test was skipped. OAuth remains configured; retry the live Spotify check after the provider's limit window clears.
+- Marketplace smoke found cards on both platforms but did not obtain a sufficiently reliable comparable price on both, so no winner was announced. This is intentional fail-safe behavior; pricing extraction remains a quality follow-up.
+- Actual user-side Telegram delivery of the next scheduled digest still needs confirmation; automated route/provider tests do not prove a message was received in the user's chat.
