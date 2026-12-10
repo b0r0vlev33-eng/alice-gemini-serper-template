@@ -956,7 +956,7 @@ const LEARNED_MUSIC_GENRES = [
   "progressive metal", "groove metal", "metalcore", "djent", "post-hardcore",
   "nu metal", "deathcore", "death metal", "black metal", "thrash metal",
   "doom metal", "technical death metal", "alternative metal", "industrial metal",
-  "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal"
+  "post-metal", "melodic death metal", "hardcore", "mathcore", "heavy metal",\n  "folk rock", "russian rock", "alternative rock", "hard rock", "melodic metal",\n  "dark folk rock", "folk metal", "symphonic metal", "progressive rock",\n  "punk rock", "post-punk", "indie rock", "visual kei", "experimental", "rock"
 ];
 export function prependLikedArtistCandidates(candidates = [], likedArtists = []) {
   const result = [...candidates];
@@ -1131,7 +1131,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     "Totem", "Akado", "Molecul", "Garotta", "Decontrolled", "7000$",
     "Небослов", "Почему Коммутатор Молчит", "Висельник", "Химера",
     "Пионерлагерь Пыльная Радуга", "7раса", "Otto Dix", "Sangvis",
-    "The Contradiction", "Shokran", "Terror Inside", "Ulfdallir"
+    "The Contradiction", "Shokran", "Terror Inside", "Ulfdallir",
+    "Зелёный Горошек", "Ядрица", "Поляриs", "Йошкин КотЪ", "Джон Нэш",
+    "Нет Неба", "Ink.Visitor", "8БИТ", "Deviltears", "Оранжевый Свет",
+    "Морок", "Альгиз", "Чёрная Жемчужина", "Sacra", "Electric Chinas", "Fire'n'Roll"
   ];
   if (mode === "russian") {
     candidates.push(...russianArtists);
