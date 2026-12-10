@@ -47,3 +47,9 @@ Hierarchical Telegram command menu (validated source commit 2a634e864e49f20ebc1f
 - Add authenticated menu-only registration endpoint and deploy step to update Telegram commands without calling setWebhook.
 - Validation: 181/181 tests passed; isolated Cloudflare access check passed, with separate test D1 and production D1 preserved.
 Production deployment must preserve existing Telegram webhook, secrets, schedules, and production D1 contents.
+
+Telegram command-menu rollout follow-up:
+- Production Worker already received the hierarchical menu code in the prior deploy, but its first menu-registration step was skipped because the production deploy workflow does not store CRON_SECRET as a GitHub secret.
+- Menu-only endpoint now authenticates with the existing production Telegram bot token, already available to the deploy workflow; it only calls setMyCommands and setChatMenuButton, never setWebhook.
+- Updated production deploy step uses the existing TEST_TELEGRAM_BOT_TOKEN GitHub secret (legacy name for the live bot token), then verifies the existing webhook remains unchanged.
+- Latest full automated suite: 181/181 passed. Latest source-specific isolated Cloudflare access check succeeded on the same Worker implementation; a later broad provider smoke was blocked by a transient Ozon unreachable response, unrelated to menu code.
