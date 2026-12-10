@@ -15,6 +15,7 @@ import { syncPublicCouponSources } from "./public-coupon-sources.js";
 import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
+import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
 
 /**
  * Cloudflare Worker entry point.
@@ -65,6 +66,8 @@ export default {
         if (items.length && env.SERPER_API_KEY) {
           items = await attachKinopoiskMetadata(items, env, env.DB);
         }
+        const youtube = await attachYoutubeCinemaContext(items, kind, env, env.DB);
+        items = youtube.items;
         const candidates = items.map(item => {
           const kpRating = Number(item.kpRating || 0);
           const tmdbRating = Number(item.tmdbRating || 0);
@@ -81,6 +84,9 @@ export default {
             tmdbBacked: Boolean(item.tmdbId),
             kinopoiskUrl: item.kinopoiskUrl || (item.kinopoiskId ? "https://www.kinopoisk.ru/" + kpSection + "/" + item.kinopoiskId + "/" : ""),
             tmdbUrl: item.tmdbUrl || "",
+            youtubeReviews: (item.youtubeReviews || []).map(review => ({
+              title: review.title, url: review.url, tone: review.tone, snippet: review.snippet
+            })),
             why: item.why || ""
           };
         });
@@ -91,6 +97,10 @@ export default {
           recommendationStateCommitted: false,
           kind,
           candidateCount: candidates.length,
+          youtubeEnabled: youtube.enabled,
+          youtubeReviewCount: candidates.reduce((sum, item) => sum + item.youtubeReviews.length, 0),
+          youtubeCuratedCount: youtube.curated.length,
+          youtubeCurated: youtube.curated,
           dynamicCount: result.dynamicCount || 0,
           staticCount: result.staticCount || 0,
           unseenCount: result.unseenCount || 0,
