@@ -358,7 +358,11 @@ export default {
       const mode = url.searchParams.get("mode") || "personal";
       const command = commands[mode];
       if (!command) return Response.json({ ok: false, error: "Unknown test mode" }, { status: 400 });
-      const result = await handleSpotifyCommand(command, "migration-test-spotify", env);
+      // Give each CI run a fresh recommendation-history key. Reusing one
+      // persistent test identity eventually exhausts its unseen-track pool.
+      const profileSuffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
+      const testProfileId = "migration-test-spotify-" + profileSuffix;
+      const result = await handleSpotifyCommand(command, testProfileId, env);
       const summary = classifySpotifyRecommendationResult(result);
       return Response.json({
         ok: summary.ok,

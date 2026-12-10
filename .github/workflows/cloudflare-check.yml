@@ -242,7 +242,7 @@ jobs:
           for mode in personal; do
             response="$(curl --max-time 60 --silent --show-error \
               -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
-              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode")"
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=run-$GITHUB_RUN_ID")"
             echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
             if echo "$response" | jq -e '.ok == true and .readOnly == true and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited")' >/dev/null; then
               passed=1
@@ -473,10 +473,10 @@ jobs:
 
           run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
           run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
-          # Seeded by the Spotify recommendation smoke test above: reuse its
-          # isolated profile snapshot so the Alice route tests real personalization,
-          # not an empty synthetic user with a brand-new cache key.
-          run_case "music" "Посоветуй музыку" "music" '(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify"
+          # Reuse the fresh, per-run test profile seeded by the Spotify smoke
+          # test. A unique key prevents old recommendation history from exhausting
+          # the unseen-track pool across repeated CI runs.
+          run_case "music" "Посоветуй музыку" "music" '(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify-run-$GITHUB_RUN_ID"
           run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
           if [[ "${#failures[@]}" -gt 0 ]]; then
