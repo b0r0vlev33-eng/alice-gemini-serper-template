@@ -909,7 +909,7 @@ const RUSSIAN_ARTIST_NAMES = new Set([
   "нет неба", "ink.visitor", "8бит", "deviltears", "оранжевый свет",
   "морок", "альгиз", "чёрная жемчужина", "sacra", "electric chinas", "fire'n'roll"
 ]);
-export export function isRussianLanguageTrack(track, additionalRussianArtists = new Set()) {
+export function isRussianLanguageTrack(track, additionalRussianArtists = new Set()) {
   const title = String(track?.name || "");
   const album = String(track?.album?.name || "");
   const artists = (track?.artists || []).map(artist => String(artist?.name || ""));
