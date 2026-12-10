@@ -468,6 +468,7 @@ export function addEligibleRecommendationTracks({
   likedArtists = new Set(),
   sharedAvoidArtists = new Set(),
   sharedAvoidGenres = [],
+  russianArtistNames = new Set(),
   maxTracksPerArtist = 2,
   limit = 10
 } = {}) {
@@ -478,8 +479,8 @@ export function addEligibleRecommendationTracks({
     const trackId = String(track?.id || "");
     const trackKey = recommendationTrackKey(track);
     if ((trackId && pickedIds.has(trackId)) || (trackKey && pickedKeys.has(trackKey))) continue;
-    if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
-    if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
+    if (mode === "russian" && !isRussianLanguageTrack(track, russianArtistNames)) continue;
+    if (mode === "foreign" && isRussianLanguageTrack(track, russianArtistNames)) continue;
     if (exclusionIndex.has(track)) continue;
     const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
     if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
@@ -908,12 +909,15 @@ const RUSSIAN_ARTIST_NAMES = new Set([
   "нет неба", "ink.visitor", "8бит", "deviltears", "оранжевый свет",
   "морок", "альгиз", "чёрная жемчужина", "sacra", "electric chinas", "fire'n'roll"
 ]);
-export function isRussianLanguageTrack(track) {
+export export function isRussianLanguageTrack(track, additionalRussianArtists = new Set()) {
   const title = String(track?.name || "");
   const album = String(track?.album?.name || "");
   const artists = (track?.artists || []).map(artist => String(artist?.name || ""));
   const hasCyrillic = /[А-Яа-яЁё]/u.test(title + " " + album + " " + artists.join(" "));
-  const knownRussianAct = artists.some(name => RUSSIAN_ARTIST_NAMES.has(name.toLocaleLowerCase("ru").trim()));
+  const knownRussianAct = artists.some(name => {
+    const normalized = name.toLocaleLowerCase("ru").trim();
+    return RUSSIAN_ARTIST_NAMES.has(normalized) || additionalRussianArtists.has(normalized);
+  });
   return hasCyrillic || knownRussianAct;
 }
 
@@ -1149,14 +1153,17 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     "Нет Неба", "Ink.Visitor", "8БИТ", "Deviltears", "Оранжевый Свет",
     "Морок", "Альгиз", "Чёрная Жемчужина", "Sacra", "Electric Chinas", "Fire'n'Roll"
   ];
-  if (mode === "russian") {
+  let russianCatalogNames = [];
+  if (mode === "russian" || mode === "foreign") {
     const russianCatalog = await getMusicCatalogArtists(db, { country: "Россия", limit: 600 }).catch(() => []);
-    const catalogNames = [...new Set(russianCatalog.map(item => item.name))];
-    // Interleave curated Russian acts with newly discovered DARKSIDE entries,
-    // so the bounded first search wave does not get stuck on one alphabetic slice.
-    for (let index = 0; index < Math.max(russianArtists.length, catalogNames.length); index++) {
+    russianCatalogNames = [...new Set(russianCatalog.map(item => item.name))];
+  }
+  if (mode === "russian") {
+    // Interleave curated Russian acts with freshly catalogued Russian bands,
+    // so bounded search waves cover both familiar favourites and new names.
+    for (let index = 0; index < Math.max(russianArtists.length, russianCatalogNames.length); index++) {
       if (russianArtists[index]) candidates.push(russianArtists[index]);
-      if (catalogNames[index]) candidates.push(catalogNames[index]);
+      if (russianCatalogNames[index]) candidates.push(russianCatalogNames[index]);
     }
   } else if (mode === "familiar") {
     for (const artist of candidateProfileArtists) {
@@ -1302,7 +1309,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
   const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
   const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
-  const reusableCandidateTracks = Number.isFinite(candidateCacheUpdatedAt) &&
+  const reusableCandidateTracks = candidateCache?.mode === mode &&
+    JSON.stringify(candidateCache?.searchGenres || []) === JSON.stringify(searchGenres) &&
+    Number.isFinite(candidateCacheUpdatedAt) &&
     Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
       ? (Array.isArray(candidateCache.tracks) ? candidateCache.tracks : [])
       : [];
@@ -1331,6 +1340,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     likedArtists: new Set(likedArtistNames.map(name => String(name).toLocaleLowerCase("ru").trim()).filter(Boolean)),
     sharedAvoidArtists,
     sharedAvoidGenres,
+    russianArtistNames: new Set([...russianArtists, ...russianCatalogNames].map(name => String(name).toLocaleLowerCase("ru").trim())),
     limit: recommendationTarget
   };
   addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
@@ -1424,6 +1434,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   if (refreshedCandidatePool.length) {
     await putJson(db, candidateCacheKey, {
       updatedAt: new Date().toISOString(),
+      mode,
+      searchGenres,
       tracks: refreshedCandidatePool
     }).catch(error => console.warn("Music candidate pool cache could not be saved:", error?.name || "Error"));
   }
