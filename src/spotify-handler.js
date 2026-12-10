@@ -1129,6 +1129,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     ).slice(0, mode === "adjacent" ? 10 : 5);
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
+  const catalogCandidates = mode === "russian" || mode === "familiar" ? [] :
+    (await getMusicCatalogArtists(db, { genres: searchGenres, limit: 80 }).catch(() => []))
+      .filter(item => item.genres?.length)
+      .map(item => item.name)
+      .filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name));
+  if (catalogCandidates.length) candidates.splice(Math.min(6, candidates.length), 0, ...catalogCandidates);
   const primarySearchTerms = mode === "russian" || mode === "familiar"
     ? []
     : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
@@ -1140,7 +1146,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
-      const artistSearchLimit = 6;
+      const artistSearchLimit = mode === "russian" ? 10 : 8;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
@@ -1176,7 +1182,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, mode === "russian" ? 8 : 6)
+    ...candidates.slice(0, mode === "russian" ? 10 : 8)
   ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, 9);
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
