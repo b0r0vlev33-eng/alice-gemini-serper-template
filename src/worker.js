@@ -388,7 +388,7 @@ export default {
             signal: controller.signal
           });
           const body = await response.text();
-          const title = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() || "";
+          const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
           return {
             name: target.name, status: response.status, finalUrl: response.url,
             contentType: response.headers.get("content-type") || "",
