@@ -166,7 +166,9 @@ test("Alice voice summary includes genre labels when verified metadata is availa
   }]);
   assert.match(text, /жанр: Alternative Metal, Modern Metal/);
 });
-\n\ntest("music feedback changes the next recommendation candidate selection", () => {
+
+
+test("music feedback changes the next recommendation candidate selection", () => {
   const liked = getMusicFeedbackSignals({
     "like-1": { vote: "like", name: "Song A", primaryArtist: "Band A", genres: ["Melodic Metalcore"] }
   });
