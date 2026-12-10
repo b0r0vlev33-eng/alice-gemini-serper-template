@@ -391,7 +391,12 @@ export default {
             headers: { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
             signal: controller.signal
           });
-          const body = await response.text();
+          const contentType = response.headers.get("content-type") || "";
+          const buffer = await response.arrayBuffer();
+          const charset = contentType.match(/charset=([^;]+)/i)?.[1]?.trim() || "utf-8";
+          let body;
+          try { body = new TextDecoder(charset).decode(buffer); }
+          catch { body = new TextDecoder().decode(buffer); }
           const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
           return {
             name: target.name, status: response.status, finalUrl: response.url,
