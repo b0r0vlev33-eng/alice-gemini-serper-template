@@ -561,7 +561,7 @@ export function buildDailyTrendDigest(items, dateKey = previousMoscowDateKey(), 
     ? "\n\n<b>🎧 ПЕСНЯ ДНЯ</b>\n<b>" + escapeHtml(songOfDay.artists.map(a => a.name).join(", ") + " — " + songOfDay.title) + "</b>\n" +
       escapeHtml(songOfDay.recommendationReason || buildSongOfDayReason(songOfDay)) +
       (songOfDay.url ? '\n<a href="' + escapeHtml(songOfDay.url) + '">' +
-        (/youtube\\.com\\/results\\?search_query=/i.test(String(songOfDay.url)) ? "Найти на YouTube" : "Открыть на YouTube") +
+        (/youtube\.com\/results\?search_query=/i.test(String(songOfDay.url)) ? "Найти на YouTube" : "Открыть на YouTube") +
         '</a>' : "")
     : "\n\n<b>🎧 ПЕСНЯ ДНЯ</b>\nСегодня не удалось найти отдельный подходящий трек с подтверждённым музыкальным видео.";
   const body = [...blocks, ...articleBlocks].join("\n\n");
