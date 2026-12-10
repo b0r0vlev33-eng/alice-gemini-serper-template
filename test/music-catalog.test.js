@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -89,4 +89,21 @@ test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
     country: "Россия"
   });
   assert.equal(entries[1].name, "Jane Air");
+});
+
+
+test("IMUDB parser imports Russian artists with genre, profile and genre-page provenance", () => {
+  const html = '<a href="/artist/abc-123/dominia"><strong>Dominia</strong><span>Russian Melodic Death/Gothic Metal band</span></a><a href="/artist/def-456/absenth">Absenth Group · RU · 2001</a>';
+  const entries = parseImudbRussianGenreBands(html, "Melodic Death Metal", "https://imudb.co/genre/melodic-death-metal/russia/");
+  assert.deepEqual(entries[0], {
+    name: "Dominia",
+    genres: ["Melodic Death Metal"],
+    sources: ["IMUDB"],
+    urls: ["https://imudb.co/artist/abc-123/dominia", "https://imudb.co/genre/melodic-death-metal/russia/"],
+    country: "Россия",
+    artistType: ""
+  });
+  assert.equal(entries[1].name, "Absenth");
+  assert.equal(entries[1].artistType, "group");
+  assert.equal(entries[1].formedYear, 2001);
 });
