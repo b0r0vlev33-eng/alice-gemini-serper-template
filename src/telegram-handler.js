@@ -96,7 +96,7 @@ const COMMAND_MENU_ACTIONS = {
 function renderCommandMenu(sectionKey = "home") {
   const section = COMMAND_MENU_SECTIONS[sectionKey] || COMMAND_MENU_SECTIONS.home;
   return {
-    text: "<b>" + section.title + "</b>\\n" + section.intro,
+    text: "<b>" + section.title + "</b>\n" + section.intro,
     reply_markup: { inline_keyboard: section.rows }
   };
 }
