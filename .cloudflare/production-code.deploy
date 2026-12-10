@@ -48,3 +48,13 @@ Telegram menu action delivery fix (PR #21, merge commit c455ae587fb7ecf4a9fde172
 - Keep a synchronous fallback for non-Cloudflare/test callers.
 - Preserve the existing bot, webhook URL, secrets, production D1 data, and approved cron schedules.
 - Validation: GitHub Actions test workflow passed.
+
+
+Personalized recommendation completeness update (PR #22, squash merge 751067e1660c9a0a975ce0b7f80997de646e177b):
+- Target ten distinct recommendations instead of stopping at eight.
+- If the first personalized pass is short, top up from the independent Yandex Music catalog; query Deezer only if Yandex still cannot complete the list.
+- Do not call Spotify again while its Retry-After cooldown is active.
+- Reuse the same exclusion and selection rules for every top-up: listening/saved/recent history, prior recommendations, dislikes, avoided artists/genres, language mode, and one artist per list.
+- Keep source labels accurate when reserve catalog results are used; if fewer than ten safe tracks exist, report the actual count instead of relaxing exclusions.
+- Validation: GitHub Actions test workflow run 48511999983 passed.
+- Preserve the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and approved cron schedules.
