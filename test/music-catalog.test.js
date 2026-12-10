@@ -79,7 +79,7 @@ test("Metal Underground parser imports Russian bands with city, year and reporte
 
 
 test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
-  const html = '<a href="/band/band-123"><img alt="Image">Ария</a><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
+  const html = '<a href="https://themetalnet.com/band/band-123"><img alt="Image">Ария</a><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
   const entries = parseTheMetalNetRussianBands(html);
   assert.deepEqual(entries[0], {
     name: "Ария",
