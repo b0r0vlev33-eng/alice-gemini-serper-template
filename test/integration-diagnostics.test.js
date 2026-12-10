@@ -103,13 +103,11 @@ test("provider diagnostics validate Ozon and Kinopoisk through free Bing RSS fal
     const result = await runIntegrationSmokeTest({ SERPER_API_KEY: "configured-but-not-used" }, {
       forceBing: true, skipGemini: true, skipSpotify: true
     });
-    assert.equal(result.checks.ozon.status, "ok");
-    assert.equal(result.checks.ozon.ozonProductResults, 1);
-    assert.equal(result.checks.ozon.searchProvider, "bing_rss");
-    assert.equal(result.checks.kinopoisk.status, "ok");
-    assert.equal(result.checks.kinopoisk.cardFound, true);
-    assert.equal(result.checks.kinopoisk.ratingFound, true);
-    assert.equal(result.checks.kinopoisk.searchProvider, "bing_rss");
+    assert.equal(result.checks.bingFallback.status, "ok");
+    assert.equal(result.checks.bingFallback.provider, "bing_rss");
+    assert.equal(result.checks.bingFallback.ozonProductResults, 1);
+    assert.equal(result.checks.bingFallback.kinopoiskCardFound, true);
+    assert.equal(result.checks.bingFallback.kinopoiskRatingFound, true);
     assert.equal(calls.length, 3);
     assert.equal(calls.every(url => url.includes("bing.com/search")), true);
   } finally {
