@@ -463,7 +463,7 @@ jobs:
 
           run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
           run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and length > 0 and (contains("Новости Ростова и области") or contains("сейчас не удалось найти свежие публикации"))'
-          run_case "music" "Посоветуй музыку" "music" '.response.text | type == "string" and length > 0 and (contains("Spotify") or contains("музык") or contains("трек") or contains("подборк") or contains("Яндекс"))'
+          run_case "music" "Посоветуй музыку" "music" '.response.text | type == "string" and length > 0 and (.user_state_update.last_music_recommendations | length) == 4'
           run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
           if [[ "${#failures[@]}" -gt 0 ]]; then
