@@ -73,7 +73,8 @@ test("Metal Underground parser imports Russian bands with city, year and reporte
     country: "Россия",
     city: "Moscow",
     formedYear: 2009,
-    status: "reported-active"
+    status: "reported-active",
+    artistType: "group"
   }]);
 });
 
@@ -88,7 +89,8 @@ test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
     urls: ["https://themetalnet.com/band/band-123"],
     country: "Россия",
     city: "Moscow",
-    formedYear: 1985
+    formedYear: 1985,
+    artistType: "group"
   });
   assert.equal(entries[1].name, "Jane Air");
 });
