@@ -362,6 +362,7 @@ export default {
         savedCouponsAvailable: coupons.length,
         ozonCardFound: comparison.includes('href="https://www.ozon.ru/product/') || comparison.includes('href="https://ozon.ru/product/'),
         yandexCardFound: comparison.includes('href="https://market.yandex.ru/product--') || comparison.includes('href="https://market.yandex.ru/card/'),
+        wildberriesCardFound: comparison.includes('href="https://www.wildberries.ru/catalog/'),
         comparison: String(comparison).slice(0, 3500)
       }, { status: configured ? 200 : 503 });
     }
