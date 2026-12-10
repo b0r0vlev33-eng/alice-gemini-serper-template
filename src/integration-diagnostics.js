@@ -221,13 +221,17 @@ async function fetchFreeSearch(provider, query) {
 }
 
 // Compare real provider results and product/movie parser matches without touching account data.
-async function checkFreeSearchAlternatives() {
+async function checkFreeSearchAlternatives(selectedProviders) {
   const queries = {
     ozon: "site:ozon.ru/product робот-пылесос",
     kinopoisk: 'site:kinopoisk.ru/film/ "Семь" 1995 рейтинг'
   };
   const output = {};
-  for (const provider of ["duckduckgo", "mojeek", "yahoo", "google", "startpage", "aol"]) {
+  const allowedProviders = ["duckduckgo", "mojeek", "yahoo", "google", "startpage", "aol"];
+  const providersToCheck = Array.isArray(selectedProviders) && selectedProviders.length
+    ? selectedProviders.filter(provider => allowedProviders.includes(provider)).slice(0, 1)
+    : allowedProviders;
+  for (const provider of providersToCheck) {
     try {
       const [ozon, kinopoisk] = await Promise.all([
         fetchFreeSearch(provider, queries.ozon),
@@ -326,6 +330,6 @@ export async function runIntegrationSmokeTest(env = {}, options = {}) {
   ]);
   const checks = { telegram, ozon, cinema, kinopoisk, spotify, gemini };
   if (options.forceBing === true) checks.bingFallback = await checkBingFallback();
-  if (options.forceAlternativeSearch === true) checks.freeSearchAlternatives = await checkFreeSearchAlternatives();
+  if (options.forceAlternativeSearch === true) checks.freeSearchAlternatives = await checkFreeSearchAlternatives(options.alternativeSearchProviders);
   return { ok: true, readOnly: true, checks };
 }
