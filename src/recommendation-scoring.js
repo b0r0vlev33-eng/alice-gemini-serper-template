@@ -23,7 +23,7 @@ export function scoreMusicDiscoveryTrack(track, preferredArtists = [], preferred
   return Math.round((popularityFit + freshness + (artistMatch ? 18 : 0) + genreBonus - collaborationPenalty) * 100) / 100;
 }
 
-export function scoreCinemaCandidate(item) {
+export function scoreCinemaCandidate(item, preferences = []) {
   // Accept both normalized names and raw TMDB/Kinopoisk fields.
   const rawRating = Number(item?.voteAverage ?? item?.kpRating ?? item?.tmdbRating ?? 0);
   const rating = Math.max(0, Math.min(10, rawRating));
@@ -68,9 +68,30 @@ export function scoreCinemaCandidate(item) {
   const formatFit = item?.type === "film" || item?.kind === "movie" ? 0.7 :
     item?.type === "series" || item?.kind === "tv" ? -0.8 : 0;
   const supernaturalPenalty = supernatural ? 7 : 0;
+  let preferenceFit = 0;
+  for (const preference of Array.isArray(preferences) ? preferences : []) {
+    const text = normalize(preference?.text || "");
+    if (!text) continue;
+    const sentiment = String(preference?.sentiment || "like");
+    if (sentiment === "like" || sentiment === "note") {
+      if (/(детектив|расследован|криминал|убийц|преступлен)/u.test(text) && investigationSignals > 0) preferenceFit += 2.5;
+      if (/(мрач|dark|психолог|триллер|напряж)/u.test(text) && (genres.has(53) || investigationSignals >= 2)) preferenceFit += 1.8;
+      if (/(скандинав|нордическ|nordic|scandinav)/u.test(text) && /(скандинав|nordic|scandinav)/u.test(overview)) preferenceFit += 2.5;
+      if (/(фильм|кино)/u.test(text) && (item?.type === "film" || item?.kind === "movie")) preferenceFit += 1;
+      if (/сериал/u.test(text) && (item?.type === "series" || item?.kind === "tv")) preferenceFit += 1;
+      if (/(без мистик|без фэнтез|без фантастик|реалист)/u.test(text) && !supernatural) preferenceFit += 1;
+    } else if (sentiment === "avoid" || sentiment === "dislike") {
+      const target = text.replace(/^(?:не предлагать|не нравится)\s*[:—-]?\s*/u, "").trim();
+      if (target.length >= 5 && overview.includes(target)) preferenceFit -= 100;
+      if (/(мистик|паранорм|сверхъест|фэнтез|магическ|призрак|демон)/u.test(text) && (supernatural || genres.has(14))) preferenceFit -= 8;
+      if (/сериал/u.test(text) && (item?.type === "series" || item?.kind === "tv")) preferenceFit -= 5;
+      if (/(фильм|кино)/u.test(text) && (item?.type === "film" || item?.kind === "movie")) preferenceFit -= 5;
+      if (/(детектив|триллер|криминал)/u.test(text) && investigationSignals > 0) preferenceFit -= 3;
+    }
+  }
 
   return Math.round((bayesian * 1.5 + genreFit + investigationFit + popularitySignal +
-    preferredRatingBonus + formatFit - supernaturalPenalty - genrePenalty - sciFiPenalty) * 100) / 100;
+    preferredRatingBonus + formatFit + preferenceFit - supernaturalPenalty - genrePenalty - sciFiPenalty) * 100) / 100;
 }
 
 export function explainCinemaCandidate(item) {
