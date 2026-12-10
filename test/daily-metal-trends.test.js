@@ -239,3 +239,27 @@ test("song of the day falls back to Deezer artist search and YouTube when charts
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("morning digest labels a YouTube search link as search, not direct playback", () => {
+  const song = {
+    ...track("Into Oblivion", "Lamb Of God"),
+    url: "https://www.youtube.com/results?search_query=Lamb%20Of%20God%20Into%20Oblivion",
+    source: "Deezer · поиск по тяжёлой сцене",
+    recommendationReason: "Запасной выбор из каталога Deezer. Ссылка открывает поиск композиции на YouTube."
+  };
+  const message = buildDailyTrendDigest([], "2026-12-10", "", song);
+  assert.match(message, /Найти на YouTube/);
+  assert.doesNotMatch(message, /Слушать на YouTube/);
+});
+
+test("morning digest labels a direct official YouTube video as an open link", () => {
+  const song = {
+    ...track("Soft Spine", "Spiritbox"),
+    url: "https://www.youtube.com/watch?v=abc123",
+    source: "YouTube · официальные музыкальные видео"
+  };
+  const message = buildDailyTrendDigest([], "2026-12-10", "", song);
+  assert.match(message, /Открыть на YouTube/);
+  assert.doesNotMatch(message, /Найти на YouTube/);
+});
