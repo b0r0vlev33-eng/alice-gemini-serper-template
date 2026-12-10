@@ -231,7 +231,7 @@ test("free search alternative diagnostics run both DuckDuckGo and Mojeek from th
     assert.equal(providers.duckduckgo.kinopoiskCardFound, true);
     assert.equal(providers.mojeek.ozonProductResults, 1);
     assert.equal(providers.mojeek.kinopoiskCardFound, true);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 12);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -259,7 +259,7 @@ test("free search diagnostics parse Google and Yahoo HTML result links", async (
     assert.equal(providers.google.kinopoiskCardFound, true);
     assert.equal(providers.yahoo.ozonProductResults, 1);
     assert.equal(providers.yahoo.kinopoiskCardFound, true);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 12);
   } finally {
     globalThis.fetch = originalFetch;
   }
