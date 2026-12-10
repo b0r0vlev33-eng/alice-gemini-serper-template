@@ -430,6 +430,36 @@ export function createMusicExclusionIndex({
   };
 }
 
+export function addEligibleRecommendationTracks({
+  candidates = [],
+  picks = [],
+  usedArtistNames = new Set(),
+  exclusionIndex = { has: () => false },
+  mode = "new",
+  familiarArtists = new Set(),
+  sharedAvoidArtists = new Set(),
+  sharedAvoidGenres = [],
+  limit = 10
+} = {}) {
+  for (const track of candidates) {
+    if (picks.length >= limit) break;
+    if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
+    if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
+    if (exclusionIndex.has(track)) continue;
+    const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
+    if (sharedAvoidGenres.some(genre => discoveredGenre === String(genre).toLocaleLowerCase("ru"))) continue;
+    if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
+    const artistKeys = (track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean);
+    if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
+    if (mode === "familiar") {
+      if (!artistKeys.some(name => familiarArtists.has(name)) || artistKeys.some(name => usedArtistNames.has(name))) continue;
+    } else if (artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
+    for (const name of artistKeys) usedArtistNames.add(name);
+    picks.push(track);
+  }
+  return picks;
+}
+
 async function loadMusicRecommendationState(chatId, db) {
   const initialTrackKeys = [
     "крылья|stigmata",
@@ -1032,14 +1062,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
     }
   }
 
-  // A recommendation can contain several credited artists. Reserve every
-  // credited artist, not only the first one, so collaborations cannot cause
-  // the same artist to appear again later in the list.
+  // Keep the list consistently useful: aim for ten distinct tracks, while
+  // preserving listening history, feedback, language, and artist diversity.
+  const recommendationTarget = 10;
   const usedArtistNames = new Set();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
-  // Keep successful Spotify results even if a later request was rate-limited;
-  // supplement them with Deezer rather than discarding the partial catalog.
   const seenRecommendationKeys = new Set();
   const rankedTracks = uniqueTracks([...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback])
     .filter(track => {
@@ -1049,48 +1077,64 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       return true;
     })
     .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
-  for (const track of rankedTracks) {
-    if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
-    if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
-    if (exclusionIndex.has(track)) continue;
-    if (sharedAvoidGenres.some(genre => String(track._discoveryGenre || "").toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))) continue;
-    const trackArtists = (track.artists || []).map(a => String(a.name || "").trim()).filter(Boolean);
-    const artistKeys = trackArtists.map(name => name.toLocaleLowerCase("ru"));
-    if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
-    const discoveredGenre = String(track._discoveryGenre || "").toLocaleLowerCase("ru");
-    if (sharedAvoidGenres.some(genre => discoveredGenre.includes(genre))) continue;
-    if (mode === "familiar") {
-      if (!artistKeys.some(name => familiarArtists.has(name)) || artistKeys.some(name => usedArtistNames.has(name))) continue;
-    } else if (artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
-    for (const name of artistKeys) usedArtistNames.add(name);
-    picks.push(track);
-    if (picks.length >= 8) break;
-  }
+  const selectionRules = {
+    picks,
+    usedArtistNames,
+    exclusionIndex,
+    mode,
+    familiarArtists,
+    sharedAvoidArtists,
+    sharedAvoidGenres,
+    limit: recommendationTarget
+  };
+  addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
 
-  // Spotify's genre field and artist-qualified search can be sparse or
-  // inconsistent for some accounts/markets. Top up a short first pass instead
-  // of retrying only when it returns zero: otherwise 1-2 valid tracks suppress
-  // the broader catalog search and make the recommendation feel incomplete.
-  // Keep all history, feedback, language, and one-artist-per-list safeguards.
-  if (picks.length < 8 && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
-    // Broaden discovery progressively when the personalized first pass is short.
-    // These are catalog searches, not a relaxation of the duplicate filters.
+  // When Spotify is available, make one bounded broader pass through its catalog.
+  if (picks.length < recommendationTarget && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
-      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) throw error; return []; })
+      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) spotifyRateLimited = true; return []; })
     );
     const fallbackRanked = uniqueTracks(fallbackBatches.flat())
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
         scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, fallbackTerms));
-    for (const track of fallbackRanked) {
-      if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
-      if (exclusionIndex.has(track)) continue;
-      const artistKeys = (track.artists || []).map(a => String(a.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean);
-      if (!artistKeys.length || artistKeys.some(name => familiarArtists.has(name) || usedArtistNames.has(name))) continue;
-      for (const name of artistKeys) usedArtistNames.add(name);
-      picks.push(track);
-      if (picks.length >= 8) break;
+    addEligibleRecommendationTracks({ candidates: fallbackRanked, ...selectionRules });
+  }
+
+  // If ten safe recommendations are still unavailable, expand the independent
+  // catalogs. This path deliberately does not call Spotify while it is rate-limited.
+  if (picks.length < recommendationTarget && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+    const reserveTerms = [...new Set([
+      ...searchGenres,
+      "metalcore", "progressive metal", "deathcore", "groove metal", "djent", "alternative metal"
+    ])].filter(term => !sharedAvoidGenres.some(avoid =>
+      avoid.toLocaleLowerCase("ru") === String(term).toLocaleLowerCase("ru")
+    )).slice(0, 6);
+    const reserveYandexBatches = await searchInWaves(reserveTerms, async term => {
+      try { return await searchYandexMusicTracks(term, env, 30); }
+      catch (error) {
+        console.warn("Yandex Music reserve search failed:", error?.name || "Error");
+        return [];
+      }
+    }, 2);
+    const reserveYandex = uniqueTracks(reserveYandexBatches.flat());
+    yandexCatalog = uniqueTracks([...yandexCatalog, ...reserveYandex]);
+    const reserveRankedYandex = reserveYandex
+      .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
+        scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
+    addEligibleRecommendationTracks({ candidates: reserveRankedYandex, ...selectionRules });
+
+    // Deezer is queried only if Yandex still cannot complete the list.
+    if (picks.length < recommendationTarget) {
+      const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+        searchDeezerTracks(term, 50).catch(() => [])
+      ));
+      const reserveDeezer = uniqueTracks(reserveDeezerBatches.flat());
+      deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
+      reserveDeezer.sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
+          scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
+      addEligibleRecommendationTracks({ candidates: reserveDeezer, ...selectionRules });
     }
   }
 
@@ -1113,7 +1157,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new") {
       ? (yandexCatalog.length ? "Spotify сейчас недоступен или ограничен. Использую Яндекс Музыку" : "Spotify сейчас недоступен или ограничен. Использую резервный каталог") + (deezerFallback.length ? " и Deezer." : ".")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Без прослушанных и повторов." +
-    (picks.length < 8 ? "\nНашлось только " + picks.length + " подходящих треков." : "");
+    (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
