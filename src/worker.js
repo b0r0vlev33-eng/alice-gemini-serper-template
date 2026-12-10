@@ -16,6 +16,7 @@ import { syncPublicCouponSources } from "./public-coupon-sources.js";
 import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
+import { inspectDirectMarketplaceCatalogs } from "./marketplace-direct.js";
 import { scoreCinemaCandidate } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
 
@@ -315,6 +316,19 @@ export default {
         yandexCardFound: comparison.includes('href="https://market.yandex.ru/product--') || comparison.includes('href="https://market.yandex.ru/card/'),
         comparison: String(comparison).slice(0, 3500)
       }, { status: configured ? 200 : 503 });
+    }
+
+    if (url.pathname === "/_internal/marketplace-direct-diagnostic") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false }, { status: 401 });
+      }
+      let payload = {};
+      try { payload = await request.json(); } catch {}
+      const query = String(payload.query || "Roborock Q8 Max").trim().slice(0, 120);
+      const result = await inspectDirectMarketplaceCatalogs(query);
+      return Response.json(result, { status: result.ok ? 200 : 400 });
     }
 
     if (url.pathname === "/api/integration-smoke-test") {
