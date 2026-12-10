@@ -94,7 +94,16 @@ jobs:
           test -n "$PROD_TELEGRAM_BOT_TOKEN"
           response="$(curl --fail --silent --show-error \
             "https://api.telegram.org/bot$PROD_TELEGRAM_BOT_TOKEN/getWebhookInfo")"
-          echo "$response" | jq '{ok, webhookHost: (.result.url | split("/")[2])}'
+          # Surface Telegram delivery diagnostics without exposing bot credentials or webhook secrets.
+          echo "$response" | jq '{
+            ok,
+            webhookHost: (.result.url | split("/")[2]),
+            pending_update_count: .result.pending_update_count,
+            last_error_date: .result.last_error_date,
+            last_error_message: .result.last_error_message,
+            ip_address: .result.ip_address,
+            allowed_updates: .result.allowed_updates
+          }'
           echo "$response" | jq -e '.ok == true and (.result.url | contains("personal-assistant.b0r0vlev33.workers.dev/api/telegram-webhook"))'
 
       - name: Smoke-test the production Alice webhook
