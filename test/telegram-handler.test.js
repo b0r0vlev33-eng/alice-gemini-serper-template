@@ -6,6 +6,7 @@ import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
 import { TELEGRAM_BOT_COMMANDS } from "../src/telegram-setup.js";
+import { createProfileDb } from "./helpers/profile-db.js";
 
 test("Telegram webhook rejects non-POST requests", async () => {
   const response = await handleTelegramWebhook(new Request("https://example.com/api/telegram-webhook", {
@@ -1145,4 +1146,41 @@ test("Telegram menu-only endpoint rejects unauthorized changes", async () => {
     method: "POST"
   }), { CRON_SECRET: "menu-test-secret", TELEGRAM_BOT_TOKEN: "bot123:test-token" });
   assert.equal(response.status, 401);
+});
+
+test("Telegram profile commands save explicit preferences and issue a one-time Alice link code", async () => {
+  const originalFetch = globalThis.fetch;
+  const db = createProfileDb();
+  const sent = [];
+  globalThis.fetch = async (_url, options = {}) => {
+    sent.push(JSON.parse(options.body || "{}"));
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  };
+  try {
+    const secret = "shared-profile-telegram-secret";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+    const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const sendCommand = async text => handleTelegramWebhook(new Request("https://worker.example/api/telegram-webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": signature },
+      body: JSON.stringify({
+        message: { chat: { id: 456, type: "private" }, from: { id: 456 }, text }
+      })
+    }), { CRON_SECRET: secret, TELEGRAM_BOT_TOKEN: "test-token", DB: db });
+
+    const remember = await sendCommand("/remember люблю мрачные детективы без мистики");
+    assert.equal(remember.status, 200);
+    assert.match(sent.at(-1).text, /Запомнил/);
+    const profile = await sendCommand("/profile");
+    assert.equal(profile.status, 200);
+    assert.match(sent.at(-1).text, /мрачные детективы без мистики/);
+    const link = await sendCommand("/link_alice");
+    assert.equal(link.status, 200);
+    assert.match(sent.at(-1).text, /Связь Telegram и Алисы/);
+    assert.match(sent.at(-1).text, /[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/);
+    assert.equal(db.codes.size, 1);
+    assert.ok(db.events.some(event => event.event_type === "preference_updated"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
