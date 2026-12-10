@@ -12,9 +12,10 @@ test("Telegram command menu registers every supported bot command and enables th
 
   const result = await registerTelegramMenu("123456:mock_token", fetchMock);
   assert.deepEqual(result, { commandCount: TELEGRAM_BOT_COMMANDS.length, menuButton: "commands" });
-  assert.ok(TELEGRAM_BOT_COMMANDS.some(command => command.command === "products"));
-  assert.ok(TELEGRAM_BOT_COMMANDS.some(command => command.command === "compare"));
-  assert.ok(TELEGRAM_BOT_COMMANDS.some(command => command.command === "coupons"));
+  assert.deepEqual(TELEGRAM_BOT_COMMANDS.map(command => command.command), [
+    "start", "menu", "help", "news", "music", "cinema", "shop"
+  ]);
+  assert.ok(TELEGRAM_BOT_COMMANDS.every(command => command.description.length <= 32));
   assert.equal(calls.length, 2);
   assert.match(calls[0].url, /\/setMyCommands$/);
   assert.deepEqual(calls[0].payload.commands, TELEGRAM_BOT_COMMANDS);
