@@ -282,6 +282,41 @@ function recommendationKey(item) {
   return String(item.recommendationId || item.kinopoiskId || item.id || "");
 }
 
+export function mergeCinemaCandidates(groups = []) {
+  const merged = [];
+  const titleIndex = new Map();
+  const idIndex = new Map();
+  for (const item of groups.flat().filter(Boolean)) {
+    const id = recommendationKey(item);
+    const titleKeys = recommendationTitleKeys(item);
+    const duplicateIndex = titleKeys.map(key => titleIndex.get(key)).find(index => index !== undefined);
+    if (duplicateIndex !== undefined) {
+      const existing = merged[duplicateIndex];
+      // Keep the curated/Kinopoisk entry when available, while borrowing the
+      // richer TMDB metadata needed for discovery and future deduplication.
+      merged[duplicateIndex] = {
+        ...item,
+        ...existing,
+        tmdbId: existing.tmdbId || item.tmdbId,
+        tmdbUrl: existing.tmdbUrl || item.tmdbUrl,
+        tmdbRating: existing.tmdbRating ?? item.tmdbRating,
+        voteCount: existing.voteCount || item.voteCount,
+        popularity: existing.popularity || item.popularity,
+        genreIds: existing.genreIds?.length ? existing.genreIds : item.genreIds,
+        overview: existing.overview || item.overview
+      };
+      for (const key of titleKeys) titleIndex.set(key, duplicateIndex);
+      if (id) idIndex.set(id, duplicateIndex);
+      continue;
+    }
+    if (id && idIndex.has(id)) continue;
+    const index = merged.push(item) - 1;
+    if (id) idIndex.set(id, index);
+    for (const key of titleKeys) titleIndex.set(key, index);
+  }
+  return merged;
+}
+
 function watchedTitleKeys() {
   return new Set(VIEWING_HISTORY.flatMap(item => [
     normalizeTitle(item.title) + "|" + String(item.year || ""),
@@ -527,9 +562,8 @@ async function getRecommendations(kind = "all", chatId, db, env = {}) {
   if (kind !== "film") await replenish("series", Math.max(5, requestedSeriesCount));
   let catalogue = [...staticUnseen, ...queueFilm, ...queueSeries];
 
-  const uniqueCatalogue = [...new Map(catalogue
-    .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))
-    .map(item => [recommendationKey(item), item])).values()]
+  const uniqueCatalogue = mergeCinemaCandidates([catalogue
+    .filter(item => !isCinemaFeedbackExcluded(item, feedbackExcluded))])
     .sort((a, b) => scoreCinemaCandidate(b) - scoreCinemaCandidate(a) ||
       Number(b.popularity || 0) - Number(a.popularity || 0) ||
       String(b.year || "").localeCompare(String(a.year || "")));
