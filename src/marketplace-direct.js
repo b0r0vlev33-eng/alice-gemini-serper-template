@@ -112,7 +112,10 @@ function normalizeWildberriesPayload(payload, query) {
     if (!Number.isSafeInteger(id) || id <= 0 || !title) return null;
     const titleTokens = new Set(tokens(title));
     if ([...requiredModelTokens].some(token => !titleTokens.has(token))) return null;
-    const rawPrice = Number(product?.salePriceU ?? product?.priceU ?? 0);
+    const sizePrices = (Array.isArray(product?.sizes) ? product.sizes : [])
+      .map(size => Number(size?.price?.product ?? size?.price?.basic ?? 0))
+      .filter(value => Number.isFinite(value) && value > 0);
+    const rawPrice = Number(product?.salePriceU ?? (sizePrices.length ? Math.min(...sizePrices) : product?.priceU) ?? 0);
     const price = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice / 100) : null;
     const rating = Number(product?.reviewRating ?? product?.rating ?? 0);
     const feedbacks = Number(product?.feedbacks ?? product?.feedbackCount ?? 0);
