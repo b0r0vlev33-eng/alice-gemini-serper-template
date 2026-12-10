@@ -249,9 +249,6 @@ test("comparison preserves a successful marketplace result when the other provid
     assert.match(result, /Яндекс Маркет/);
     assert.match(result, /Ozon \(HTTP 429/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
-    assert.match(result, /SAVED20/);
-    assert.match(result, /не учтены в цене Wildberries/);
-    assert.match(result, /не вычтены из цен/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -336,6 +333,9 @@ test("comparison offers verified Wildberries cards when Ozon and Yandex Market a
     assert.ok(cheapestIndex >= 0 && higherIndex > cheapestIndex, "cheapest confirmed Wildberries price should appear first");
     assert.match(result, /wildberries\.ru\/catalog\/465472665/);
     assert.match(result, /wildberries\.ru\/catalog\/465472666/);
+    assert.match(result, /SAVED20/);
+    assert.match(result, /не учтены в цене Wildberries/);
+    assert.match(result, /не вычтены из цен/);
     assert.doesNotMatch(result, /Предварительно выгоднее/);
   } finally {
     globalThis.fetch = originalFetch;
