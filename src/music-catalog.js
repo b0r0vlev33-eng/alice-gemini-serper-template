@@ -407,6 +407,42 @@ export function getSeedMusicCatalog() {
   );
 }
 
+function musicCatalogArtistKey(item) {
+  return normalize(item?.name).toLocaleLowerCase("ru").replace(/ё/g, "е");
+}
+
+function musicCatalogArtistRetentionScore(item) {
+  const country = String(item?.country || "").trim().toLocaleLowerCase("ru");
+  const isRussian = country === "россия" || country === "russia";
+  const isRostov = normalizeMusicCatalogCity(item?.city) === normalizeMusicCatalogCity("Ростов");
+  const genreCount = Array.isArray(item?.genres) ? item.genres.length : 0;
+  const sourceCount = Array.isArray(item?.sources) ? item.sources.length : 0;
+  const currentStatus = item?.status === "reported-current-2026" ? 200 : 0;
+  return (isRostov ? 100000 : 0) +
+    (isRussian ? 10000 : 0) +
+    Math.min(5, genreCount) * 1000 +
+    Math.min(5, sourceCount) * 100 +
+    currentStatus;
+}
+
+export function selectMusicCatalogSnapshotArtists(mergedArtists, currentArtists = [], limit = 6000) {
+  const currentKeys = new Set(currentArtists.map(musicCatalogArtistKey).filter(Boolean));
+  return [...(mergedArtists || [])]
+    .map((artist, index) => ({
+      artist,
+      index,
+      key: musicCatalogArtistKey(artist),
+      score: musicCatalogArtistRetentionScore(artist)
+    }))
+    .sort((a, b) =>
+      b.score - a.score ||
+      Number(currentKeys.has(b.key)) - Number(currentKeys.has(a.key)) ||
+      a.index - b.index
+    )
+    .slice(0, Math.max(1, Math.min(10000, Number(limit) || 6000)))
+    .map(item => item.artist);
+}
+
 export async function refreshMusicCatalog(db, options = {}) {
   const timeoutMs = Math.max(1500, Math.min(10000, Number(options.timeoutMs) || 7000));
   const previous = await getJson(db, CATALOG_KEY, { artists: [], genres: [] }).catch(() => ({ artists: [], genres: [] }));
@@ -598,18 +634,23 @@ export async function refreshMusicCatalog(db, options = {}) {
     String(item?.id || item?.name || "").toLocaleLowerCase("ru")
   ).filter(Boolean));
   const mergedArtists = mergeArtists(previous.artists || [], artists);
+  const snapshotArtists = selectMusicCatalogSnapshotArtists(mergedArtists, artists, 6000);
   const mergedGenres = [...new Map([...(previous.genres || []), ...genres]
     .map(item => [String(item.id || item.name), item])).values()];
   const newlyFoundArtistNames = artists
-    .filter(item => !previousArtistKeys.has(normalize(item?.name).toLocaleLowerCase("ru").replace(/ё/g, "е")))
+    .filter(item => !previousArtistKeys.has(musicCatalogArtistKey(item)))
     .map(item => item.name);
+  const newlyFoundArtistKeys = new Set(newlyFoundArtistNames.map(name =>
+    String(name || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
+  ));
+  const retainedNewArtistCount = snapshotArtists.filter(item => newlyFoundArtistKeys.has(musicCatalogArtistKey(item))).length;
   const newlyFoundGenreNames = genres.filter(item =>
     !previousGenreKeys.has(String(item.id || item.name).toLocaleLowerCase("ru"))
   ).map(item => item.name);
   const snapshot = {
     version: 1,
     updatedAt: new Date().toISOString(),
-    artists: mergedArtists.slice(0, 6000),
+    artists: snapshotArtists,
     genres: mergedGenres.slice(0, 500),
     diagnostics
   };
@@ -625,6 +666,9 @@ export async function refreshMusicCatalog(db, options = {}) {
   return {
     updatedAt: snapshot.updatedAt,
     artistCount: snapshot.artists.length,
+    catalogCap: 6000,
+    droppedArtistCount: Math.max(0, mergedArtists.length - snapshot.artists.length),
+    retainedNewArtists: retainedNewArtistCount,
     genreCount: snapshot.genres.length,
     attributedArtistCount: snapshot.artists.filter(item => (item.genres || []).length).length,
     russianArtistCount: snapshot.artists.filter(item => item.country === "Россия").length,
