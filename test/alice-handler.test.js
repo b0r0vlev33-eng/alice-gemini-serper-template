@@ -499,7 +499,8 @@ test("Alice music voice route gives a safe provider-status answer without statio
   }), { DB: db });
   const data = await response.json();
   assert.equal(response.status, 200);
-  assert.match(data.response.text, /Spotify сейчас не подключён|история Spotify и Яндекс Музыки сейчас недоступна/i);
+  assert.match(data.response.text, /Spotify сейчас недоступен|Spotify сейчас не подключён|история Spotify и Яндекс Музыки сейчас недоступна/i);
+  assert.match(data.response.text, /Deezer|резервный каталог/i);
   assert.equal(data.response.end_session, false);
 });
 
