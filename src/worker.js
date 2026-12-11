@@ -776,7 +776,8 @@ export default {
       const profileSuffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const testProfileId = "migration-test-spotify-" + profileSuffix;
       const useLiveProviders = url.searchParams.get("live") === "true";
-      const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders
+      try {
+        const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders
         ? {
           ...(url.searchParams.get("telegram") === "true" ? { fast: true, telegram: true } : {}),
           // Never reuse a previous candidate pool in the live-provider gate.
@@ -839,6 +840,10 @@ export default {
         },
         recommendationText: recommendationText.slice(0, 16000)
       }, { status: verified ? 200 : 502 });
+      } catch (error) {
+        console.error("Live music recommendation test failed:", error?.name || "Error", String(error?.message || error).slice(0, 240));
+        return Response.json({ ok: false, readOnly: true, testOnly: true, mode, error: String(error?.message || error).slice(0, 240) }, { status: 502 });
+      }
     }
 
     if (url.pathname === "/api/music/release-date-probe-test") {
