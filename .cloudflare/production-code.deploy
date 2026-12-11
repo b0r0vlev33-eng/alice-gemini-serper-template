@@ -141,7 +141,6 @@ Daily digest rendering correction:
 - Regression tests cover both link types; full suite passed 258/258.
 
 
-Enable production Telegram self-test
 - Send exactly one owner-only read-only self-test report to the existing owner chat through @MyMetalAssistantBot.
 - Verify Telegram API, existing production webhook, D1 read, seven menu screens, 39 inline buttons, 25 actions, and 18 command handler types.
 - Do not change the webhook, bot token, production user data, secrets, or Cron Triggers.
@@ -331,6 +330,3 @@ Music-only production deployment retry 2026-12-11:
 - Re-trigger the exact same guarded music-only code deployment. Keep D1 data, secrets, @MyMetalAssistantBot webhook, Telegram menu, and all existing Cron Triggers unchanged.
 
 PRODUCTION_DEPLOYMENT_HOLD_PENDING_LIVE_METADATA_VALIDATION
-
-Enable production Telegram self-test
-APPROVE_PRODUCTION_DEPLOYMENT
