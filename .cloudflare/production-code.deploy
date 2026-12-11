@@ -323,3 +323,9 @@ Music-only production deployment 2026-12-11 — exact candidate branch head 1f04
 - Deploy only Worker code with a temporary Wrangler config that omits [triggers]. Snapshot the existing production Cron list before deploy and require an exact match afterward.
 - Do not apply D1 migrations, refresh or mutate the production music catalog, register Telegram commands, send owner diagnostics, or call provider generation endpoints during this code-only promotion.
 - Production acceptance is Worker health/integration readiness and read-only confirmation that the existing Telegram webhook and Cron Triggers are unchanged.
+
+
+Music-only production deployment retry 2026-12-11:
+- The previous deployment attempt stopped before any production change because npm ci was incompatible with this repository (there is no package-lock.json).
+- The deployment workflow now uses npm install --no-audit --no-fund; the full test workflow passed on the updated candidate (run 48756420566).
+- Re-trigger the exact same guarded music-only code deployment. Keep D1 data, secrets, @MyMetalAssistantBot webhook, Telegram menu, and all existing Cron Triggers unchanged.
