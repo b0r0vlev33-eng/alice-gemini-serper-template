@@ -785,8 +785,8 @@ export default {
         });
       const summary = classifySpotifyRecommendationResult(result);
       const recommendationText = String(summary.recommendationText || "");
-      const yearCount = (recommendationText.match(/(?:^|\\n)Год: (?:19|20)\\d{2}/g) || []).length;
-      const genreCount = (recommendationText.match(/(?:^|\\n)Жанры: (?!не подтверждены)(?!нет данных)\\S.+/g) || []).length;
+      const yearCount = (recommendationText.match(/(?:^|\n)Год: (?:19|20)\\d{2}/g) || []).length;
+      const genreCount = (recommendationText.match(/(?:^|\n)Жанры: (?!не подтверждены)(?!нет данных)\\S.+/g) || []).length;
       return Response.json({
         ok: summary.ok,
         readOnly: true,
