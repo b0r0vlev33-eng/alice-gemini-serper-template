@@ -300,3 +300,9 @@ Catalog source-policy cleanup — validated on 2026-12-11:
 - Other sources remain healthy: DARKSIDE 4,389 attributed entries in the catalog, Altwall 758, IMUDB 582, More Hate 356, Metal Underground 269, RostovRock Archive 77.
 - The live isolated Ozon fallback is also verified: when Serper has no credits, it returns five clearly labeled Wildberries cards and never presents them as Ozon.
 - Promote the exact tested commit to production. Preserve the existing two Cron schedules, @MyMetalAssistantBot, its webhook, production D1 data except the stated catalog source-policy cleanup, and all secrets. Do not send another owner-only diagnostic message.
+
+Production verification correction for catalog source cleanup:
+- The previous deployment uploaded a new Worker version, but the immediate post-deploy catalog refresh still returned the old Strah/TheMetalNet diagnostics. The isolated Worker already proves the new code sanitizes them. This is treated as an unverified production rollout, not success.
+- Production workflow now waits 10 seconds after Wrangler deployment before calling the live catalog refresh, and its assertion explicitly requires no Strah or TheMetalNet entries in sourceHealth, diagnostics.attempted, or sourceCounts.
+- Re-run the exact tested source-policy code from commit 4996f0ddb68664cf472222cfa888e1ed0cfb11ac. Do not mark the source cleanup complete unless the production refresh itself returns no restricted source labels and the expected reduced catalog counts.
+- Preserve the two existing Cron Triggers, the Telegram webhook, @MyMetalAssistantBot, secrets, and production D1 except for the explicitly described removal of restricted-source-only catalog records. Do not send an owner-only diagnostic message.
