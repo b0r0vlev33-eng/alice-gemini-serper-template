@@ -12,10 +12,11 @@ import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, 
 test("synthetic music fixtures are allowed only in non-live isolated unit tests", () => {
   const env = { MIGRATION_TEST_MODE: "true" };
   const fixtures = [{ id: "deezer-test-147" }];
-  assert.equal(shouldAllowSyntheticMusicFixtures(env, { testCandidateTracks: fixtures }), true);
-  assert.equal(shouldAllowSyntheticMusicFixtures(env, { testCandidateTracks: fixtures, live: true }), false);
-  assert.equal(shouldAllowSyntheticMusicFixtures(env, { testCandidateTracks: fixtures, telegram: true }), false);
-  assert.equal(shouldAllowSyntheticMusicFixtures({}, { testCandidateTracks: fixtures }), false);
+  assert.equal(shouldAllowSyntheticMusicFixtures(env, { testCandidateTracks: fixtures }), false);
+  assert.equal(shouldAllowSyntheticMusicFixtures(env, { allowSyntheticFixtures: true }), true);
+  assert.equal(shouldAllowSyntheticMusicFixtures(env, { allowSyntheticFixtures: true, live: true }), false);
+  assert.equal(shouldAllowSyntheticMusicFixtures(env, { allowSyntheticFixtures: true, telegram: true }), false);
+  assert.equal(shouldAllowSyntheticMusicFixtures({}, { allowSyntheticFixtures: true }), false);
 });
 
 test("music selector rejects synthetic fixture tracks unless isolated tests explicitly opt in", () => {
