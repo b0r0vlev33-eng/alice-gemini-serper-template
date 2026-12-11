@@ -1185,6 +1185,11 @@ const CURATED_ALBUM_RELEASE_DATES = new Map([
     date: "2026-11-06",
     source: "Bandcamp",
     url: "https://arcanumsanctum.bandcamp.com/album/pax-instrumental-version"
+  }],
+  ["сруб|ележивика", {
+    date: "2025-08-29",
+    source: "MusicBrainz",
+    url: "https://musicbrainz.org/release/d216a298-efc0-4098-bb0e-69c0fc4d5ecb"
   }]
 ]);
 function getCuratedAlbumReleaseDate(artistName, albumName) {
