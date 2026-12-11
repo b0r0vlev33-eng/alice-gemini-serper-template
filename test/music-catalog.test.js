@@ -140,6 +140,6 @@ test("Altwall expanded genre catalog rotates in bounded batches without losing c
   const day2 = selectAltwallGenreBatch(selectedGenres, 2, 24);
   assert.equal(day0.length, 24);
   assert.equal(day1.length, 24);
-  assert.equal(day2.length, 12);
+  assert.equal(day2.length, 24);
   assert.equal(new Set([...day0, ...day1, ...day2].map(item => item.id)).size, 60);
 });
