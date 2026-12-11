@@ -498,6 +498,9 @@ export default {
       }
       const targets = [
         { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 15000 },
+        { name: "DARKSIDE full band directory", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
+        { name: "DARKSIDE official links W", url: "https://www.darkside.ru/links/bands/W/", timeoutMs: 15000 },
+        { name: "DARKSIDE official links X", url: "https://www.darkside.ru/links/bands/X/", timeoutMs: 15000 },
         { name: "DARKSIDE W page 25s", url: "https://darkside.ru/bands/index.phtml?letter=W", timeoutMs: 25000 },
         { name: "DARKSIDE X page 25s", url: "https://darkside.ru/bands/index.phtml?letter=X", timeoutMs: 25000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
@@ -569,7 +572,7 @@ export default {
             contentType: response.headers.get("content-type") || "",
             bytes: body.length, title: title.slice(0, 160),
             bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
-            ...(target.name === "DARKSIDE bands" ? {
+            ...(target.name.startsWith("DARKSIDE") ? {
               parsedBandCount: parseDarksideBandEntries(body).length,
               parsedRussianBandCount: parseDarksideBandEntries(body).filter(item => item.country === "Россия").length,
               parsedBandSamples: parseDarksideBandEntries(body).slice(0, 8)
