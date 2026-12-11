@@ -236,3 +236,5 @@ Final promotion after Cron consolidation:
 Production promotion guard correction:
 - Pin checkout to the exact commit that triggered the workflow so workflow logic and checked-out configuration cannot come from different branch revisions.
 - Keep the two existing Free-plan Cron schedules unchanged; no third schedule is added because the account-wide limit is already reached.
+
+One-time production schedule consolidation: remove the obsolete standalone 03:00 catalog trigger because catalog refresh now runs inside the existing 04:00 daily radar trigger. Keep the 04:00 daily and 16:00 Friday schedules.
