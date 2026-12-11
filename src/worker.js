@@ -15,6 +15,7 @@ import { runIntegrationSmokeTest } from "./integration-diagnostics.js";
 import { resolveTelegramChatId } from "./telegram-destination.js";
 import { syncPublicCouponSources } from "./public-coupon-sources.js";
 import { compareMarketplacePrices, listSavedCoupons } from "./marketplace-compare.js";
+import { searchOzonProducts } from "./ozon-search.js";
 import { searchDirectMarketplace } from "./marketplace-direct.js";
 import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
@@ -346,6 +347,35 @@ export default {
       try { payload = await request.json(); } catch {}
       const result = await searchDirectMarketplace(payload.marketplace, payload.query);
       return Response.json({ testOnly: true, readOnly: true, ...result }, { status: 200 });
+    }
+
+    if (url.pathname === "/api/ozon/search-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      let payload = {};
+      try { payload = await request.json(); } catch {}
+      const query = String(payload.query || "").trim().slice(0, 160);
+      if (!query) return Response.json({ ok: false, testOnly: true, error: "query_required" }, { status: 400 });
+      try {
+        const result = await searchOzonProducts(query, env);
+        const productLinks = [...String(result).matchAll(/href=["'](https?:\\/\\/(?:www\\.)?ozon\\.ru\\/product\\/[^"']+)["']/gi)]
+          .map(match => match[1]).slice(0, 5);
+        return Response.json({
+          ok: productLinks.length > 0,
+          testOnly: true,
+          readOnly: true,
+          query,
+          productCount: productLinks.length,
+          productLinks,
+          result: String(result).slice(0, 3000)
+        }, { status: productLinks.length > 0 ? 200 : 502 });
+      } catch (error) {
+        console.warn("Ozon search diagnostic failed:", error?.name || "Error");
+        return Response.json({ ok: false, testOnly: true, readOnly: true, error: "ozon_search_failed" }, { status: 502 });
+      }
     }
 
     if (url.pathname === "/api/kinopoisk/profile-diagnostic") {
