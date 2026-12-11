@@ -438,7 +438,7 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=russian&profile=$profile")"
           echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
-          echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка"))'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
 
       - name: Validate YouTube song of the day in isolated Worker
         # A transient third-party YouTube failure must not skip the independent
