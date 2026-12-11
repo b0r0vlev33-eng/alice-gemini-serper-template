@@ -791,12 +791,12 @@ export default {
       const yearCount = (recommendationText.match(/(?:^|\n)Год: (?:19|20)\d{2}/g) || []).length;
       const genreCount = (recommendationText.match(/(?:^|\n)Жанры: (?!не подтверждены)(?!нет данных)\S.+/g) || []).length;
       const normalizeTrackPart = value => String(value || "").normalize("NFKC")
-        .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+        .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       const seededProfile = await getJson(env.DB, "music-profile/chat-" + testProfileId, {});
       const listenedKeys = new Set([...(seededProfile.recent || []), ...(seededProfile.saved || [])]
         .map(track => normalizeTrackPart(track?.name) + "|" + normalizeTrackPart(track?.artists?.[0]?.name))
         .filter(key => key !== "|"));
-      const returnedTrackKeys = [...recommendationText.matchAll(/\\d+\\.\\s*<b>(.*?)\\s+—\\s+(.*?)<\\/b>/g)]
+      const returnedTrackKeys = [...recommendationText.matchAll(/\d+\.\s*<b>(.*?)\s+—\s+(.*?)<\/b>/g)]
         .map(match => normalizeTrackPart(match[2]) + "|" + normalizeTrackPart(match[1]));
       const listenedTrackCount = returnedTrackKeys.filter(key => listenedKeys.has(key)).length;
       const maxListenedTrackCount = Math.floor(summary.trackCount * 0.5);
@@ -812,7 +812,7 @@ export default {
       const hasSyntheticCatalog = syntheticTrackCount > 0;
       const allTracksProviderBacked = summary.trackCount > 0 && providerTrackCount === summary.trackCount &&
         uniqueProviderTrackCount === summary.trackCount && callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
-      const verified = summary.ok && (!useLiveProviders || allTracksProviderBacked);
+      const verified = summary.ok && (!useLiveProviders || (allTracksProviderBacked && withinListenedCap));
       return Response.json({
         ok: verified,
         readOnly: true,
