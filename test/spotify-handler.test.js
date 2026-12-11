@@ -424,6 +424,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : 309, release_date: "" }), { status: 200 });
+    if (value.includes("/track/310")) return new Response(JSON.stringify({ id: 310, release_date: "", isrc: "USABC1900001" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
       if (query === "isrc:USABC1900001") {
@@ -490,7 +491,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-310", name: "Трек с ISRC",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { name: "Альбом не указан" }, _catalogSource: "deezer",
-    _deezerArtistId: "101", _deezerTrackId: "310", _deezerIsrc: "USABC1900001"
+    _deezerArtistId: "101", _deezerTrackId: "310"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
@@ -512,6 +513,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
     assert.ok(store.has("music-metadata/deezer-track/304"));
+    assert.ok(store.has("music-metadata/deezer-track/v2/310"));
     assert.ok(store.has("music-metadata/release-year-v2/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
     assert.ok(store.has("music-metadata/release-year-v2/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
     assert.ok(store.has("music-metadata/release-year-v2/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
