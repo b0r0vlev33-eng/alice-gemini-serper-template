@@ -73,10 +73,10 @@ test("Russian mode keeps familiar Russian artists eligible for new tracks", () =
 
 test("Russian mode applies the same 50% listened-track ceiling", () => {
   const listened = Array.from({ length: 8 }, (_, i) => ({
-    id: "ru-old-" + i, name: "Старая песня " + i, artists: [{ name: "Amatory" }]
+    id: "ru-old-" + i, name: "Старая песня " + i, artists: [{ name: "Слушанный артист " + i }]
   }));
   const fresh = Array.from({ length: 8 }, (_, i) => ({
-    id: "ru-new-" + i, name: "Новая песня " + i, artists: [{ name: "Слот" }]
+    id: "ru-new-" + i, name: "Новая песня " + i, artists: [{ name: "Новый артист " + i }]
   }));
   const index = createMusicExclusionIndex({ yandexProfile: { recent: listened } });
   const picks = [];
