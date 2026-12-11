@@ -358,7 +358,9 @@ export function renderMusicProfile(profile = {}) {
     (index + 1) + ". " + escapeTelegram(track.name) + " — " +
     escapeTelegram((track.artists || []).map(artist => artist.name).join(", "))
   ).join("\n") || "Пока нет списка треков.";
-  const primaryGenres = profile.primaryGenres || profile.genres || [];
+  const primaryGenres = Array.isArray(profile.primaryGenres) && profile.primaryGenres.length
+    ? profile.primaryGenres
+    : (profile.genres || []);
   const broadGenres = profile.broadGenres || [];
   const genres = primaryGenres.length
     ? primaryGenres.map(escapeTelegram).join(", ") +
