@@ -442,6 +442,7 @@ jobs:
         continue-on-error: true
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          SPOTIFY_READY: ${{ steps.provider_smoke.outputs.spotify_ready }}
         shell: bash
         run: |
           set -uo pipefail
@@ -510,7 +511,14 @@ jobs:
           run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and contains("Новости Ростова и области") and (contains("1.") or contains("2.") or contains("3.") or contains("4.") or contains("5."))'
           # Keep Alice's recommendation history separate from the independent
           # Spotify provider smoke profile so neither test consumes the other's pool.
-          run_case "music" "Посоветуй музыку" "music" '(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4' "migration-test-spotify-alice-run-$GITHUB_RUN_ID"
+          if [[ "$SPOTIFY_READY" == "true" ]]; then
+            music_validator='(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4'
+          else
+            # Under provider degradation return only safe tracks actually found;
+            # never relax history or feedback exclusions to force four results.
+            music_validator='(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length >= 1 and length <= 4)'
+          fi
+          run_case "music" "Посоветуй музыку" "music" "$music_validator" "migration-test-spotify-alice-run-$GITHUB_RUN_ID"
           run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
 
           if [[ "${#failures[@]}" -gt 0 ]]; then
