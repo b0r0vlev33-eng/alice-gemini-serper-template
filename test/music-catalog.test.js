@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, getMusicCatalogStats } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, getMusicCatalogStats } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -166,4 +166,26 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
   assert.ok(stats.rostovArtistCount >= 1);
   assert.equal(stats.sourceHealth.find(item => item.source === "Altwall").refreshed, true);
   assert.equal(stats.sourceHealth.find(item => item.source === "DARKSIDE").refreshed, false);
+});
+
+
+test("Strah Rostov scene parser imports named bands, local genres and formation years", () => {
+  const html = '<a href="/artist/angel-khranitel/">Ангел-Хранитель 2014 · Heavy 94.4</a><a href="/artist/first-martyr/">First Martyr 2004 · Black 88.1</a><a href="/artist/infuzoria-tufelka/">Infuzoria Tufelka 2010 · Death 86.1</a>';
+  const bands = parseStrahRostovBands(html);
+  assert.equal(bands.length, 3);
+  assert.equal(bands[0].name, "Ангел-Хранитель");
+  assert.deepEqual(bands[0].genres, ["Heavy Metal"]);
+  assert.equal(bands[0].formedYear, 2014);
+  assert.equal(bands[1].genres[0], "Black Metal");
+  assert.equal(bands[2].genres[0], "Death Metal");
+  assert.equal(bands[0].city, "Ростов-на-Дону");
+});
+
+test("IMUDB Rostov place parser keeps group profiles and excludes individual musicians", () => {
+  const html = '<a href="/artist/abc/motorama"><strong>Motorama</strong><span>Russian band</span></a><a href="/artist/def/kasta">Каста Group · RU · 1999</a><a href="/artist/ghi/solo">Solo Artist Person · RU</a><a href="/artist/jkl/funeral-speech">Funeral Speech Brutal Death Metal</a>';
+  const bands = parseImudbRostovBands(html);
+  assert.deepEqual(bands.map(item => item.name), ["Motorama", "Каста", "Funeral Speech"]);
+  assert.deepEqual(bands[2].genres, ["Brutal Death Metal"]);
+  assert.equal(bands[1].formedYear, 1999);
+  assert.ok(bands.every(item => item.city === "Ростов-на-Дону" && item.country === "Россия"));
 });
