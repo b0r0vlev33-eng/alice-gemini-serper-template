@@ -241,3 +241,5 @@ One-time production schedule consolidation: remove the obsolete standalone 03:00
 
 RUN_OWNER_TELEGRAM_SELF_TEST=true
 Production promotion includes the tested bounded-concurrency music catalog refresh. Run the owner-only Telegram self-test once after deployment.
+
+Promote the isolated-tested DARKSIDE lower-concurrency fetch, catalog error handling, and refreshed IMUDB/Rostov source coverage to production. Preserve the existing two Cron schedules and Telegram webhook.
