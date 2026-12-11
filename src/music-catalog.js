@@ -640,9 +640,7 @@ export async function refreshMusicCatalog(db, options = {}) {
   const newlyFoundArtistNames = artists
     .filter(item => !previousArtistKeys.has(musicCatalogArtistKey(item)))
     .map(item => item.name);
-  const newlyFoundArtistKeys = new Set(newlyFoundArtistNames.map(name =>
-    String(name || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
-  ));
+  const newlyFoundArtistKeys = new Set(newlyFoundArtistNames.map(name => musicCatalogArtistKey({ name })));
   const retainedNewArtistCount = snapshotArtists.filter(item => newlyFoundArtistKeys.has(musicCatalogArtistKey(item))).length;
   const newlyFoundGenreNames = genres.filter(item =>
     !previousGenreKeys.has(String(item.id || item.name).toLocaleLowerCase("ru"))
