@@ -2147,9 +2147,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     };
   }
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState, {
-    // Alice can use cached catalog/profile genres without network enrichment;
-    // Telegram cards additionally query independent genre sources.
-    skipMetadataEnrichment: Boolean(options.fast || (mode === "russian" && spotifyRateLimited))
+    // Fast Alice voice responses may use cached catalog/profile metadata.
+    // Telegram Russian recommendations must still enrich release years and
+    // genre sources when Spotify is rate-limited and Deezer is the live source.
+    skipMetadataEnrichment: Boolean(options.fast)
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
