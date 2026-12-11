@@ -41,7 +41,7 @@ test("Rostov rock encyclopedia parser marks its groups as historical catalog ent
   const historic = catalog.find(item => item.name === "Coda");
   const current = catalog.find(item => item.name === "Ядрица");
   assert.equal(historic.status, "historical");
-  assert.equal(historic.city, "Rostov-on-Don");
+  assert.equal(historic.city, "Ростов-на-Дону");
   assert.equal(historic.country, "Россия");
   assert.equal(current.city, "Ростов-на-Дону");
   assert.equal(normalizeMusicCatalogCity("Ростов"), normalizeMusicCatalogCity("Ростов-на-Дону"));
