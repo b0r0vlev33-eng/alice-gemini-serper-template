@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "cloudflare/migration-foundation"
+      - "cloudflare/music-only-production-candidate"
     paths:
       - "src/**"
       - "api/**"
