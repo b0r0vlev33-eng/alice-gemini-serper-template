@@ -272,7 +272,7 @@ test("recommendation selection allows no more than half of a full list to be alr
   const listened = Array.from({ length: 10 }, (_, i) => ({
     id: "old-" + i, name: "Прослушанный трек " + i, artists: [{ name: "Артист старый " + i }]
   }));
-  const fresh = Array.from({ length: 10 }, (_, i) => ({
+  const fresh = Array.from({ length: 5 }, (_, i) => ({
     id: "new-" + i, name: "Новый трек " + i, artists: [{ name: "Артист новый " + i }]
   }));
   const exclusionIndex = createMusicExclusionIndex({ yandexProfile: { recent: listened } });
