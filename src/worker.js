@@ -45,6 +45,67 @@ const isolatedMusicProfileSeed = () => {
   };
 };
 
+const isolatedMusicCandidateSeed = () => {
+  const rows = [
+    ["101", "4 Words (To Choke Upon)", "Bullet For My Valentine", 96],
+    ["102", "Tears Don't Fall", "Bullet For My Valentine", 94],
+    ["103", "Nothing Left", "As I Lay Dying", 92],
+    ["104", "My Curse", "Killswitch Engage", 90],
+    ["105", "Carrion", "Parkway Drive", 89],
+    ["106", "Two Weeks", "All That Remains", 88],
+    ["107", "Hey Mister", "Miss May I", 87],
+    ["108", "White Washed", "August Burns Red", 86],
+    ["109", "Danger: Wildman", "The Devil Wears Prada", 85],
+    ["110", "My Will Be Done", "Unearth", 84],
+    ["111", "In Waves", "Trivium", 83],
+    ["112", "The American Nightmare", "Ice Nine Kills", 82],
+    ["113", "Another Life", "Motionless In White", 81],
+    ["114", "About That Life", "Attila", 80],
+    ["115", "Monsters", "Currents", 79],
+    ["116", "Circle With Me", "Spiritbox", 78],
+    ["117", "Lucid", "Polaris", 77],
+    ["118", "Silence Speaks", "While She Sleeps", 76],
+    ["119", "Doomsday", "Architects", 75],
+    ["120", "Stranded", "Gojira", 74],
+    ["121", "Pisces", "Jinjer", 73],
+    ["122", "Bleed", "Meshuggah", 72],
+    ["123", "Memento Mori", "Lamb of God", 71],
+    ["124", "In the End", "Black Veil Brides", 70],
+    ["125", "Drown", "Bring Me The Horizon", 69],
+    ["126", "FEEL NOTHING", "The Plot In You", 68],
+    ["127", "Lie to My Face", "Carnifex", 67],
+    ["128", "Сентябрь", "Stigmata", 66],
+    ["129", "Юность", "AMATORY", 65],
+    ["130", "The Sound of Truth", "As I Lay Dying", 64],
+    ["131", "Pull Harder on the Strings of Your Martyr", "Trivium", 63],
+    ["132", "The Void", "Parkway Drive", 62]
+  ];
+  return rows.map(([id, name, artist, popularity]) => {
+    const query = encodeURIComponent(name + " " + artist);
+    return {
+      id: "deezer-test-" + id,
+      name,
+      artists: [{ id: "test-artist-" + artist, name: artist }],
+      album: {
+        id: "test-album-" + id,
+        name: "Isolated test catalogue",
+        release_date: "2022-01-01",
+        external_urls: {
+          spotify: "https://open.spotify.com/search/" + query,
+          deezer: "https://www.deezer.com/album/" + id
+        }
+      },
+      external_urls: {
+        spotify: "https://open.spotify.com/search/" + query,
+        deezer: "https://www.deezer.com/track/" + id
+      },
+      uri: "https://www.deezer.com/track/" + id,
+      popularity,
+      _catalogSource: "deezer"
+    };
+  });
+};
+
 /**
  * Cloudflare Worker entry point.
  *
@@ -504,6 +565,12 @@ export default {
       const recommend = async (command = "персональные рекомендации") => {
         const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
         await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", isolatedMusicProfileSeed());
+        await putJson(env.DB, "music-candidates/chat-" + profile.id + ".json", {
+          mode: "new",
+          searchGenres: ["progressive metal", "groove metal", "metalcore", "djent", "deathcore"],
+          updatedAt: new Date().toISOString(),
+          tracks: isolatedMusicCandidateSeed()
+        });
         const profileEnv = {
           ...env,
           USER_PROFILE_ID: profile.id,
@@ -512,7 +579,7 @@ export default {
         const result = await handleSpotifyCommand(command, profile.id, profileEnv);
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
-        if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(Math.min(2, tracks.length));
+        if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
         return { profile, result, summary, tracks };
       };
       try {
@@ -520,8 +587,14 @@ export default {
         if (before.tracks.length < 2) {
           return Response.json({ ok: false, stage: "baseline", status: before.summary.status, trackCount: before.tracks.length }, { status: 502 });
         }
-        const likedTrack = before.tracks[0];
-        const dislikedTrack = before.tracks[1];
+        const likedTrack = before.tracks.find(track =>
+          String(track.primaryArtist || "").toLocaleLowerCase("ru") === "bullet for my valentine"
+        ) || before.tracks[0];
+        const dislikedTrack = before.tracks.find(track =>
+          String(track.id) !== String(likedTrack.id) &&
+          String(track.primaryArtist || "").toLocaleLowerCase("ru") !==
+            String(likedTrack.primaryArtist || "").toLocaleLowerCase("ru")
+        ) || before.tracks.find(track => String(track.id) !== String(likedTrack.id));
         const liked = await recordMusicFeedback(before.profile.id, likedTrack.id, "like", env.DB, platformUserId, "telegram");
         const disliked = await recordMusicFeedback(before.profile.id, dislikedTrack.id, "dislike", env.DB, platformUserId, "telegram");
         const profileAfterFeedback = await ensureUserProfile(env.DB, "telegram", platformUserId);
