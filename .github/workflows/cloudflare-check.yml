@@ -628,5 +628,3 @@ jobs:
           callback=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback)
           [[ "$login" = "503" || "$login" = "302" ]]
           [[ "$callback" = "503" || "$callback" = "400" ]]
-
-# Isolated live music command validation run requested on 2026-12-11.
