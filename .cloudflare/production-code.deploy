@@ -238,3 +238,6 @@ Production promotion guard correction:
 - Keep the two existing Free-plan Cron schedules unchanged; no third schedule is added because the account-wide limit is already reached.
 
 One-time production schedule consolidation: remove the obsolete standalone 03:00 catalog trigger because catalog refresh now runs inside the existing 04:00 daily radar trigger. Keep the 04:00 daily and 16:00 Friday schedules.
+
+RUN_OWNER_TELEGRAM_SELF_TEST=true
+Production promotion includes the tested bounded-concurrency music catalog refresh. Run the owner-only Telegram self-test once after deployment.
