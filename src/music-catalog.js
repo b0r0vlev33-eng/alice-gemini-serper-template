@@ -679,7 +679,7 @@ export async function refreshMusicCatalog(db, options = {}) {
       const pages = await mapInBatches(letters, 2, async letter => {
         try {
           const url = "https://www.darkside.ru/links/bands/" + letter + "/";
-          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 15000));
+          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 30000));
           if (!response.ok) throw new Error("HTTP " + response.status);
           const bytes = await response.arrayBuffer();
           let html;
