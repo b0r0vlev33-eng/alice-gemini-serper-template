@@ -423,13 +423,14 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
-    if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : 309, release_date: "" }), { status: 200 });
+    if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/310")) return new Response(JSON.stringify({ id: Number(value.split("/track/")[1]), release_date: "" }), { status: 200 });
+    if (value.includes("/track/311")) return new Response(JSON.stringify({ id: 311, release_date: "", isrc: "USABC1900002" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
-      if (query === "isrc:USABC1900001") {
+      if (query === "isrc:USABC1900001" || query === "isrc:USABC1900002") {
         return new Response(JSON.stringify({ recordings: [{
-          title: "Трек с ISRC",
-          "first-release-date": "2020-03-10",
+          title: query.endsWith("0001") ? "Трек с ISRC" : "Трек с ISRC из Deezer metadata",
+          "first-release-date": query.endsWith("0001") ? "2020-03-10" : "2021-06-15",
           "artist-credit": [{ name: "Tracktor Bowling", artist: { name: "Tracktor Bowling" } }]
         }] }), { status: 200 });
       }
@@ -491,6 +492,11 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { name: "Альбом не указан" }, _catalogSource: "deezer",
     _deezerArtistId: "101", _deezerTrackId: "310", _deezerIsrc: "USABC1900001"
+  }, {
+    id: "deezer-311", name: "Трек с ISRC из Deezer metadata",
+    artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
+    album: { name: "Альбом не указан" }, _catalogSource: "deezer",
+    _deezerArtistId: "101", _deezerTrackId: "311"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
@@ -499,6 +505,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[5].album.release_date, "2016-01-01");
     assert.equal(first[6].album.release_date, "2015");
     assert.equal(first[7].album.release_date, "2020-03-10");
+    assert.equal(first[8].album.release_date, "2021-06-15");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
