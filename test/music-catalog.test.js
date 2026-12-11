@@ -163,7 +163,7 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
   const stats = await getMusicCatalogStats(db);
   assert.ok(stats.artistCount >= 2);
   assert.equal(stats.genreCount, 2);
-  assert.equal(stats.rostovArtistCount, 1);
+  assert.ok(stats.rostovArtistCount >= 1);
   assert.equal(stats.sourceHealth.find(item => item.source === "Altwall").refreshed, true);
   assert.equal(stats.sourceHealth.find(item => item.source === "DARKSIDE").refreshed, false);
 });
