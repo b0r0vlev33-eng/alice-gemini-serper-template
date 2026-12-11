@@ -442,6 +442,13 @@ export function isHeavyMusicCatalogArtist(artist) {
   return /metal|hardcore|punk|djent|deathcore|black metal|doom|thrash|groove metal|metalcore/.test(genres) ||
     /darkside|more hate|metal underground/.test(sources);
 }
+export function shouldAllowSyntheticMusicFixtures(env = {}, options = {}) {
+  // Synthetic candidates are useful for deterministic unit tests only. Even
+  // the isolated live-provider smoke route must exercise real catalog IDs.
+  return env.MIGRATION_TEST_MODE === "true" && options.live !== true && options.telegram !== true &&
+    Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0;
+}
+
 export function isSyntheticMusicTrack(track = {}) {
   const id = String(track?.id || "");
   const artistIds = (track?.artists || []).map(artist => String(artist?.id || ""));
@@ -1240,7 +1247,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v4/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v5/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId))
       });
     }
@@ -1263,7 +1270,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v5/" + trackId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v6/" + trackId, async () =>
           getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
@@ -1289,7 +1296,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v14/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v15/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
@@ -2043,8 +2050,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 160);
   const seenRecommendationKeys = new Set();
-  const allowInjectedTestFixtures = env.MIGRATION_TEST_MODE === "true" &&
-    Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0;
+  const allowInjectedTestFixtures = shouldAllowSyntheticMusicFixtures(env, options);
   const rankedTracks = uniqueTracks([
     ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
     ...reusableCandidateTracks
@@ -2079,8 +2085,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     sharedAvoidGenres,
     russianArtistNames: new Set([...russianArtists, ...russianCatalogNames].map(name => String(name).toLocaleLowerCase("ru").trim())),
     limit: recommendationTarget,
-    allowSyntheticFixtures: env.MIGRATION_TEST_MODE === "true" &&
-      Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0
+    allowSyntheticFixtures: shouldAllowSyntheticMusicFixtures(env, options)
   };
   addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
 
