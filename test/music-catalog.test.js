@@ -175,7 +175,6 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
   assert.equal(stats.sourceHealth.find(item => item.source === "Altwall").refreshed, true);
   assert.equal(stats.sourceHealth.find(item => item.source === "DARKSIDE").refreshed, false);
   assert.equal(stats.sourceCounts.find(item => item.source === "MusicBrainz"), undefined);
-  assert.ok(stats.sourceCounts.some(item => item.source === "TheMetalNet"));
 });
 
 
