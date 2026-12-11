@@ -479,7 +479,17 @@ export default {
         { name: "VK public id page", url: "https://m.vk.com/public242527" },
         { name: "VK FOAF profile", url: "https://vk.com/foaf.php?id=242527" },
         { name: "VK group wall direct", url: "https://m.vk.com/wall-242527" },
+        { name: "VK group wall Chrome UA", url: "https://m.vk.com/wall-242527", headers: {
+          "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "ru-RU,ru;q=0.9,en-US;q=0.8"
+        } },
         { name: "VK group wall offset", url: "https://m.vk.com/wall-242527?offset=0" },
+        { name: "VK group wall .ru Chrome UA", url: "https://m.vk.ru/wall-242527", headers: {
+          "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "accept-language": "ru-RU,ru;q=0.9,en-US;q=0.8"
+        } },
         { name: "VK wall section", url: "https://m.vk.com/rocknrostov?act=wall" },
         { name: "VK wall section parameter", url: "https://m.vk.com/rocknrostov?section=wall" },
         { name: "VK RSSHub group feed", url: "https://rsshub.app/vk/group/242527" },
@@ -504,7 +514,7 @@ export default {
         try {
           const response = await fetch(target.url, {
             redirect: "follow",
-            headers: { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
+            headers: target.headers || { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
             signal: controller.signal
           });
           const contentType = response.headers.get("content-type") || "";
