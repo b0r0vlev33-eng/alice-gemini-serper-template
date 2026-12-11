@@ -918,8 +918,13 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   const albumDate = String(releaseMatch?.["first-release-date"] || "");
   if (albumDate) return albumDate;
 
-  // Album-level Apple metadata is a separate fallback from track matching:
-  // it still works when Deezer uses a transliterated title or a compilation.
+  // Search for the exact recording before accepting a compilation/reissue
+  // album date. This is important when Deezer returns "Best Of" collections.
+  const trackWebDate = track ? await getWebAlbumReleaseYear(artist, "", env, track) : "";
+  if (trackWebDate) return trackWebDate;
+
+  // Album-level Apple metadata is a separate fallback when no exact track
+  // release year can be verified.
   const appleAlbumDate = await getITunesAlbumReleaseYear(artist, album);
   return appleAlbumDate || await getWebAlbumReleaseYear(artist, album, env);
 }
@@ -1191,7 +1196,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v5/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v6/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
