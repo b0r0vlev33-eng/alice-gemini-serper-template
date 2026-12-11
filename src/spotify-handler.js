@@ -1154,6 +1154,11 @@ async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
     };
   });
 }
+function validMusicReleaseDate(value) {
+  const date = String(value || "").trim();
+  return /^(?:19|20)\\d{2}(?:-\\d{2}(?:-\\d{2})?(?:T.*)?)?$/.test(date) ? date : "";
+}
+
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
@@ -1198,7 +1203,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   for (const track of deezerTracks) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
-    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
@@ -1218,7 +1223,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
     const trackMetadata = trackJobs.get(trackId)?.value || null;
-    const trackDate = String(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
+    const trackDate = validMusicReleaseDate(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
     const trackName = String(track.name || "").trim();
@@ -1229,7 +1234,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v9/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v10/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
@@ -1304,8 +1309,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumNameKey = String(track.album?.name || "").trim().toLocaleLowerCase("ru");
     const trackNameKey = String(track.name || "").trim().toLocaleLowerCase("ru");
     const releaseKey = artistNameKey + "|" + trackNameKey + "|" + albumNameKey;
-    const releaseDate = String(track.album?.release_date || albumValues.get(albumId) ||
-      trackValues.get(trackId) || releaseValues.get(releaseKey) || "");
+    const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumValues.get(albumId)) ||
+      validMusicReleaseDate(trackValues.get(trackId)) || validMusicReleaseDate(releaseValues.get(releaseKey));
     return {
       ...track,
       album: { ...track.album, release_date: releaseDate },
