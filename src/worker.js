@@ -525,9 +525,7 @@ export default {
           "referer": "https://www.ozon.ru/"
         } },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
-        { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
-        { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
         { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
         { name: "More Hate Russian metal label catalog", url: "https://www.morehate.com/bands?id=345" }
       ];
