@@ -775,10 +775,10 @@ export default {
       // persistent test identity eventually exhausts its unseen-track pool.
       const profileSuffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const testProfileId = "migration-test-spotify-" + profileSuffix;
-      const result = await handleSpotifyCommand(command, testProfileId, env, {
-        // Deterministic isolated catalogue: exercise real selection, exclusions,
-        // language filters and recommendation rendering without relying on a
-        // live provider having spare quota or returning the same search results.
+      const useLiveProviders = url.searchParams.get("live") === "true";
+      const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders ? {} : {
+        // Deterministic isolated catalogue for selection/filter tests. A live=true
+        // run deliberately bypasses fixtures and exercises the real fallback chain.
         testCandidateTracks: isolatedMusicCandidateSeed()
       });
       const summary = classifySpotifyRecommendationResult(result);
@@ -786,6 +786,7 @@ export default {
         ok: summary.ok,
         readOnly: true,
         mode,
+        candidateSource: useLiveProviders ? "live-providers" : "seeded-test-catalog",
         status: summary.status,
         trackCount: summary.trackCount,
         recommendationText: summary.recommendationText.slice(0, 6000)
