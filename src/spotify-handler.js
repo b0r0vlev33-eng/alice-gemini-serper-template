@@ -1,4 +1,5 @@
 import { getJson, putJson } from "./d1-store.js";
+import { searchWebResults } from "./search-provider.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
 import { findUserProfile, syncMusicLibraryPreferences } from "./user-profile.js";
@@ -736,7 +737,47 @@ async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   return String(detail?.release_date || "");
 }
-async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", timeoutMs = 7000) {
+async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
+  const artist = String(artistName || "").trim();
+  const album = String(albumName || "").trim();
+  if (!artist || !album || album === "Альбом не указан") return "";
+  const query = '"' + artist + '" "' + album + '" album release date year';
+  try {
+    // Use the no-key Bing RSS path as a free fallback after structured catalogs.
+    const response = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
+    const trustedDomains = [
+      "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
+      "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
+      "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org"
+    ];
+    const normalize = value => String(value || "").normalize("NFKC")
+      .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
+    const albumTerms = normalize(album).split(" ").filter(term => term.length > 1);
+    const candidates = (response?.organic || []).map(item => {
+      let host = "";
+      try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
+      const text = normalize(String(item.title || "") + " " + String(item.snippet || ""));
+      const trusted = trustedDomains.some(domain => host === domain || host.endsWith("." + domain));
+      const artistMatch = artistAliases.some(alias => alias && text.includes(alias));
+      const albumMatch = albumTerms.length > 0 && albumTerms.every(term => text.includes(term));
+      const years = [...new Set((String(item.title || "") + " " + String(item.snippet || ""))
+        .match(/\b(?:19|20)\d{2}\b/g) || [])];
+      return { trusted, artistMatch, albumMatch, years };
+    }).filter(item => item.trusted && item.artistMatch && item.albumMatch && item.years.length);
+    if (!candidates.length) return "";
+    const votes = new Map();
+    for (const candidate of candidates) {
+      const year = candidate.years[0];
+      votes.set(year, (votes.get(year) || 0) + 1);
+    }
+    const ranked = [...votes].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
+    return ranked[0]?.[0] || "";
+  } catch {
+    return "";
+  }
+}
+async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
   const track = String(trackName || "").trim();
@@ -763,7 +804,8 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   const releases = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + releaseParams, timeoutMs);
   const targetAlbum = normalizeTitle(album);
   const releaseMatch = (releases?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === targetAlbum);
-  return String(releaseMatch?.["first-release-date"] || "");
+  const albumDate = String(releaseMatch?.["first-release-date"] || "");
+  return albumDate || await getWebAlbumReleaseYear(artist, album, env);
 }
 async function getDeezerTrackReleaseDate(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
@@ -1027,7 +1069,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
-            getMusicBrainzAlbumReleaseDate(artistName, albumName, String(track.name || "")), 30 * 86400000)
+            getMusicBrainzAlbumReleaseDate(artistName, albumName, String(track.name || ""), env), 30 * 86400000)
         });
       }
     }
