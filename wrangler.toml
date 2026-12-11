@@ -18,6 +18,6 @@ PUBLIC_BASE_URL = "https://personal-assistant.b0r0vlev33.workers.dev"
 SPOTIFY_REDIRECT_URI = "https://personal-assistant.b0r0vlev33.workers.dev/api/spotify/callback"
 
 [triggers]
-# Music catalog refresh at 06:00 MSK; daily music radar at 07:00 MSK; Friday digests at 19:00 MSK.
-# The Friday trigger sends both the metal-release and free-cinema digests.
-crons = ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]
+# Daily catalog refresh + music radar at 07:00 MSK; Friday metal and free-cinema digests at 19:00 MSK.
+# The catalog refresh shares the daily radar invocation to stay within the Cloudflare Free account Cron limit.
+crons = ["0 4 * * *", "0 16 * * 5"]
