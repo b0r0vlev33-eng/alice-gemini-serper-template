@@ -648,7 +648,7 @@ test("Spotify recommendations retain feedback buttons and commit history only af
       for (const payload of telegramPayloads) {
         assert.equal(payload.reply_markup.inline_keyboard.length, 1);
         assert.equal(payload.reply_markup.inline_keyboard[0].length, 2);
-        assert.doesNotMatch(payload.text, /tg-spoiler/);
+        assert.match(payload.text, /<tg-spoiler>/);
       }
       const saved = db.rows.get("music-recommendations/chat-321.json");
       if (deliveryOk) {
