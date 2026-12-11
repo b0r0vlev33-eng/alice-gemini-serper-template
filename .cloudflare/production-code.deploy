@@ -225,3 +225,5 @@ Final controlled production promotion retry 2026-12-11:
 - Current production Cron API confirms two existing schedules: 04:00 MSK and Friday 19:00 MSK; restore only the previously approved missing 03:00 MSK catalog refresh, yielding the three approved schedules.
 - Deploy the isolated-tested Worker code with a temporary Wrangler config that omits [triggers], then verify the exact three approved schedules after promotion.
 - Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration. Run the existing owner-only self-test and production smoke checks in the workflow.
+
+One-time owner-only read-only Telegram self-test requested by the user. Send exactly one report to the existing owner chat; do not change webhook, D1 data, secrets, or Cron Triggers.
