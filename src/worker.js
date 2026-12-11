@@ -350,6 +350,7 @@ export default {
         personal: "персональные рекомендации",
         adjacent: "расширь поиск",
         familiar: "знакомые исполнители",
+        russian: "русская музыка",
         foreign: "зарубежная музыка",
         metalcore: "жанр metalcore",
         progressiveMetal: "жанр progressive metal",
