@@ -217,7 +217,7 @@ jobs:
             (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
             ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
             (.checks.bingFallback.status == "ok" or .checks.bingFallback.status == "unreachable" or .checks.bingFallback.status == "no_relevant_results" or .checks.bingFallback.status == "error") and
-            ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "skipped" or .checks.spotify.status == "not_configured")'
+            ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "catalog_unavailable" or .checks.spotify.status == "skipped" or .checks.spotify.status == "not_configured")'
 
       - name: Probe free search providers individually in isolated Worker
         env:
