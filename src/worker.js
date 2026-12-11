@@ -469,8 +469,16 @@ export default {
       const targets = [
         { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 12000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
+        { name: "MelodicMetal www", url: "https://www.melodicmetal.ru/" },
+        { name: "MelodicMetal HTTP", url: "http://melodicmetal.ru/" },
+        { name: "MelodicMetal bands path", url: "https://melodicmetal.ru/bands/" },
+        { name: "RockNRostov archive", url: "https://rock-n-rostov.ru/" },
+        { name: "RockNRostov www", url: "https://www.rock-n-rostov.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
+        { name: "VK public id page", url: "https://m.vk.com/public242527" },
+        { name: "VK FOAF profile", url: "https://vk.com/foaf.php?id=242527" },
+        { name: "VK public group API", url: "https://api.vk.com/method/groups.getById?group_ids=rocknrostov&v=5.199" },
         { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
@@ -517,6 +525,12 @@ export default {
             }),
             genreLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/genre\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 12).map(match => ({ href: match[1].slice(0, 120), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
             sampleText: body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 280),
+            ...(target.name.startsWith("VK") ? {
+              metaSamples: [...body.matchAll(/<meta\b[^>]*(?:property|name)=["']([^"']+)["'][^>]*content=["']([^"']*)["'][^>]*>/gi)].slice(0, 16).map(match => ({ key: match[1], value: match[2].slice(0, 220) })),
+              scriptSrcSamples: [...body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].slice(0, 12).map(match => match[1].slice(0, 180)),
+              embeddedGroupSignals: [...body.matchAll(/.{0,100}(?:rocknrostov|public242527|242527|group_id|wall-[0-9]+|club[0-9]+).{0,180}/gi)].slice(0, 10).map(match => match[0].replace(/\s+/g, " ").slice(0, 260)),
+              rawHead: body.slice(0, 900)
+            } : {}),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
             loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
           };
