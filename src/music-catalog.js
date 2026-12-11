@@ -502,7 +502,7 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("RostovRock");
-    const response = await fetchWithTimeout("https://www.rostovrock.ru/groups", timeoutMs);
+    const response = await fetchWithTimeout("https://www.rostovrock.ru/groups", Math.max(timeoutMs, 15000));
     if (!response.ok) throw new Error("HTTP " + response.status);
     const names = parseRostovRockGroups(await response.text());
     if (!names.length) throw new Error("No group records parsed");
@@ -581,11 +581,11 @@ export async function refreshMusicCatalog(db, options = {}) {
     ["doom-metal", "Doom Metal"],
     ["heavy-metal", "Heavy Metal"],
     ["metalcore", "Metalcore"],
-    ["deathcore", "Deathcore"],
-    ["progressive-metal", "Progressive Metal"],
+    ["atmospheric-black-metal", "Atmospheric Black Metal"],
+    ["gothic-metal", "Gothic Metal"],
     ["folk-metal", "Folk Metal"],
     ["thrash-metal", "Thrash Metal"],
-    ["power-metal", "Power Metal"]
+    ["thrash-metal", "Thrash Metal"]
   ];
   try {
     diagnostics.attempted.push("IMUDB");
