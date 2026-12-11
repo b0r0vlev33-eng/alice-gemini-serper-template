@@ -558,6 +558,18 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     artists: [{ id: "yandex-artist-no-album", name: "No Album Artist" }],
     album: { name: "Альбом не указан", release_date: "" },
     _catalogSource: "yandex"
+  }, {
+    id: "yandex-second-to-sun-leviathan",
+    name: "Marsch Der Wölfe",
+    artists: [{ id: "yandex-second-to-sun", name: "Second to Sun" }],
+    album: { name: "Leviathan", release_date: "" },
+    _catalogSource: "yandex"
+  }, {
+    id: "yandex-arcanum-pax-instrumental",
+    name: "Wake up (Instrumental Version)",
+    artists: [{ id: "yandex-arcanum", name: "Arcanum Sanctum" }],
+    album: { name: "Pax (Instrumental Version)", release_date: "" },
+    _catalogSource: "yandex"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -571,6 +583,10 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[10].album.release_date, "2005-06-01T00:00:00Z");
     assert.equal(first[11].album.release_date, "2021-07-14", "Spotify tracks should receive release-year enrichment too");
     assert.equal(first[12].album.release_date, "2022", "tracks without album titles should still receive trusted release-year lookup");
+    assert.equal(first[13].album.release_date, "2020-09-27", "Second to Sun Leviathan year should use the band's official Bandcamp release date");
+    assert.equal(first[13].album.release_source, "Bandcamp");
+    assert.equal(first[14].album.release_date, "2026-11-06", "Arcanum Sanctum instrumental EP year should use the official Bandcamp release date");
+    assert.equal(first[14].album.release_source, "Bandcamp");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
