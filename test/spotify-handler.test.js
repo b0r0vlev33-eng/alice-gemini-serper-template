@@ -529,10 +529,10 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
-    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310)/.test(url)).length;
+    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     await enrichTrackMetadata("", tracks, { DB: db });
-    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310)/.test(url)).length;
+    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCallsAfterSecondPass = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     assert.equal(providerCallsAfterSecondPass, providerCalls);
     assert.equal(musicBrainzCallsAfterSecondPass, musicBrainzCalls);
