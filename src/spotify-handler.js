@@ -487,33 +487,37 @@ export function addEligibleRecommendationTracks({
   const pickedKeys = new Set(picks.map(recommendationTrackKey).filter(Boolean));
   let listenedPicks = picks.filter(track => exclusionIndex.hasListened?.(track)).length;
   const maxListenedPicks = Math.floor(limit * 0.5);
-  for (const track of candidates) {
-    if (picks.length >= limit) break;
-    const trackId = String(track?.id || "");
-    const trackKey = recommendationTrackKey(track);
-    if ((trackId && pickedIds.has(trackId)) || (trackKey && pickedKeys.has(trackKey))) continue;
-    if (mode === "russian" && !isRussianLanguageTrack(track, russianArtistNames)) continue;
-    if (mode === "foreign" && isRussianLanguageTrack(track, russianArtistNames)) continue;
-    if (exclusionIndex.has(track)) continue;
-    const wasListened = Boolean(exclusionIndex.hasListened?.(track));
-    // The cap applies to the actual returned list, not merely the requested limit.
-    // A heard track is eligible only when adding it still leaves heard tracks at <= 50%.
-    if (wasListened && (listenedPicks >= maxListenedPicks ||
-      listenedPicks + 1 > Math.floor((picks.length + 1) * 0.5))) continue;
-    const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
-    if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
-    const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
-    if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
-    if (mode === "familiar") {
-      if (!artistKeys.some(name => familiarArtists.has(name))) continue;
-    } else if (mode !== "russian" &&
-      artistKeys.some(name => familiarArtists.has(name) && !likedArtists.has(name))) continue;
-    if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
-    for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
-    picks.push(track);
-    if (wasListened) listenedPicks++;
-    if (trackId) pickedIds.add(trackId);
-    if (trackKey) pickedKeys.add(trackKey);
+  // Fill the list with fresh discoveries first, then use heard tracks as a
+  // reserve. This guarantees the 50% ceiling against the actual result size.
+  for (const listenedPass of [false, true]) {
+    for (const track of candidates) {
+      if (picks.length >= limit) break;
+      const trackId = String(track?.id || "");
+      const trackKey = recommendationTrackKey(track);
+      if ((trackId && pickedIds.has(trackId)) || (trackKey && pickedKeys.has(trackKey))) continue;
+      if (mode === "russian" && !isRussianLanguageTrack(track, russianArtistNames)) continue;
+      if (mode === "foreign" && isRussianLanguageTrack(track, russianArtistNames)) continue;
+      if (exclusionIndex.has(track)) continue;
+      const wasListened = Boolean(exclusionIndex.hasListened?.(track));
+      if (wasListened !== listenedPass) continue;
+      // The cap applies to the actual returned list, not merely the requested limit.
+      if (wasListened && (listenedPicks >= maxListenedPicks ||
+        listenedPicks + 1 > Math.floor((picks.length + 1) * 0.5))) continue;
+      const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
+      if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
+      const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
+      if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
+      if (mode === "familiar") {
+        if (!artistKeys.some(name => familiarArtists.has(name))) continue;
+      } else if (mode !== "russian" &&
+        artistKeys.some(name => familiarArtists.has(name) && !likedArtists.has(name))) continue;
+      if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
+      for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
+      picks.push(track);
+      if (wasListened) listenedPicks++;
+      if (trackId) pickedIds.add(trackId);
+      if (trackKey) pickedKeys.add(trackKey);
+    }
   }
   return picks;
 }
