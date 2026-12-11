@@ -1833,7 +1833,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
   const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
   const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
-  const cachedCandidateTracks = candidateCache?.mode === mode &&
+  const cachedCandidateTracks = !options.forceLiveCatalog && candidateCache?.mode === mode &&
     JSON.stringify(candidateCache?.searchGenres || []) === JSON.stringify(searchGenres) &&
     Number.isFinite(candidateCacheUpdatedAt) &&
     Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
