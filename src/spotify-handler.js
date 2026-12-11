@@ -745,16 +745,29 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName
   const trustedDomains = [
     "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
     "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
-    "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org"
+    "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org",
+    "slot.ru", "louna.ru", "metal-archives.com", "mastersland.org",
+    "play.coreradio.ru", "sub-cult.ru", "rockcult.ru", "disco.market",
+    "spirit-of-metal.com", "prostars.org", "1tv.ru"
   ];
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
   const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
   const searchFor = async (target, kind) => {
     const targetAliases = kind === "track" && normalize(target) === "сентябрь"
       ? ["сентябрь", "september"]
       : [normalize(target)];
-    const targetTerms = targetAliases.map(alias => alias.split(" ").filter(term => term.length > 1));
+    const targetTerms = targetAliases.flatMap(alias => {
+      const normalized = normalize(alias);
+      const latin = latinize(alias);
+      return [normalized, latin].map(value => value.split(" ").filter(term => term.length > 1));
+    });
     const query = kind === "track"
       ? '"' + artist + '" "' + target + '" song release date year'
       : '"' + artist + '" "' + target + '" album release date year';
@@ -762,12 +775,18 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName
       const candidates = (response?.organic || []).map(item => {
         let host = "";
         try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
-        const text = normalize(String(item.title || "") + " " + String(item.snippet || ""));
+        const rawText = String(item.title || "") + " " + String(item.snippet || "");
+        const text = normalize(rawText);
+        const latinText = latinize(rawText);
         const trusted = trustedDomains.some(domain => host === domain || host.endsWith("." + domain));
-        const artistMatch = artistAliases.some(alias => alias && text.includes(alias));
-        const targetMatch = targetTerms.some(terms => terms.length > 0 && terms.every(term => text.includes(term)));
-        const years = [...new Set((String(item.title || "") + " " + String(item.snippet || ""))
-          .match(/\b(?:19|20)\d{2}\b/g) || [])];
+        const artistMatch = artistAliases.some(alias => alias &&
+          (text.includes(alias) || latinText.includes(latinize(alias))));
+        const targetMatch = targetTerms.some(terms => terms.length > 0 &&
+          terms.every(term => text.includes(term) || latinText.includes(latinize(term))));
+        const allYears = [...new Set(rawText.match(/\b(?:19|20)\d{2}\b/g) || [])];
+        const contextual = [...rawText.matchAll(/(?:album|single|release(?:d| date)?|released on|вышел|вышла|вышедший|релиз|альбом|сингл|дата выпуска|дата релиза)[^0-9]{0,60}((?:19|20)\d{2})/gi)]
+          .map(match => match[1]);
+        const years = contextual.length ? contextual : allYears.length ? [allYears.sort((a, b) => Number(a) - Number(b))[0]] : [];
         return { trusted, artistMatch, targetMatch, years };
       }).filter(item => item.trusted && item.artistMatch && item.targetMatch && item.years.length);
       if (!candidates.length) return "";
@@ -1196,7 +1215,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v7/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v8/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
