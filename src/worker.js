@@ -380,7 +380,11 @@ export default {
         { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
-        { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" }
+        { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
+        { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
+        { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
+        { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
+        { name: "More Hate Rostov bands", url: "https://www.morehate.com/bands?id=345" }
       ];
       const results = await Promise.all(targets.map(async target => {
         const controller = new AbortController();
