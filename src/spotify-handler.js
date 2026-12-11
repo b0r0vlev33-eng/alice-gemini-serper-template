@@ -1018,8 +1018,10 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackDate = String(trackJobs.get(trackId)?.value || "");
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
-    if (!albumDate && !trackDate && artistName && albumName && albumName !== "Альбом не указан") {
-      const key = artistName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
+    const trackName = String(track.name || "").trim();
+    if (!albumDate && !trackDate && artistName && albumName && albumName !== "Альбом не указан" && trackName) {
+      // A recording's first-release year can differ across tracks on compilations.
+      const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
         const cacheKey = "music-metadata/musicbrainz-release-group/" + encodeURIComponent(key);
         releaseJobs.set(key, {
@@ -1091,7 +1093,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const artistNameKey = String(track.artists?.[0]?.name || "").trim().toLocaleLowerCase("ru");
     const albumNameKey = String(track.album?.name || "").trim().toLocaleLowerCase("ru");
-    const releaseKey = artistNameKey + "|" + albumNameKey;
+    const trackNameKey = String(track.name || "").trim().toLocaleLowerCase("ru");
+    const releaseKey = artistNameKey + "|" + trackNameKey + "|" + albumNameKey;
     const releaseDate = String(track.album?.release_date || albumValues.get(albumId) ||
       trackValues.get(trackId) || releaseValues.get(releaseKey) || "");
     return {
