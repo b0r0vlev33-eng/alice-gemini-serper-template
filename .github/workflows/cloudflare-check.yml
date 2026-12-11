@@ -427,18 +427,24 @@ jobs:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
           set -euo pipefail
-          profile="russian-live-$GITHUB_RUN_ID"
-          test_profile="migration-test-spotify-$profile"
-          seed="$(curl --fail --silent --show-error --max-time 15 \
-            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
-            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=$test_profile")"
-          echo "$seed" | jq '{ok, testOnly, profileSeed, artists, knownListenedTracksExcluded, productionDataAccessed}'
-          echo "$seed" | jq -e '.ok == true and .testOnly == true and .productionDataAccessed == false'
-          response="$(curl --fail --silent --show-error --max-time 120 \
-            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
-            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=russian&profile=$profile")"
-          echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
-          echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
+          for mode in personal adjacent familiar foreign russian; do
+            profile="$mode-live-$GITHUB_RUN_ID"
+            test_profile="migration-test-spotify-$profile"
+            seed="$(curl --fail --silent --show-error --max-time 15 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=$test_profile")"
+            echo "$seed" | jq '{ok, testOnly, profileSeed, artists, knownListenedTracksExcluded, productionDataAccessed}'
+            echo "$seed" | jq -e '.ok == true and .testOnly == true and .productionDataAccessed == false'
+            response="$(curl --fail --silent --show-error --max-time 120 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=$profile")"
+            echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
+            if [[ "$mode" == "russian" ]]; then
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
+            else
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == $mode and .trackCount >= 1' --arg mode "$mode"
+            fi
+          done
 
       - name: Validate YouTube song of the day in isolated Worker
         # A transient third-party YouTube failure must not skip the independent
