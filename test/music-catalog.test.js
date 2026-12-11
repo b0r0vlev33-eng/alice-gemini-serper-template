@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches, describeFetchError } from "../src/music-catalog.js";
+import { describeFetchError, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches, describeFetchError } from "../src/music-catalog.js";
+
+test("catalog fetch errors are described without throwing", () => {
+  const timeout = new Error("The request timed out\\nwhile reading");
+  timeout.name = "AbortError";
+  assert.equal(describeFetchError(timeout), "AbortError:The request timed out while reading");
+  assert.equal(describeFetchError({ message: "HTTP 503" }), "Error:HTTP 503");
+});
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
