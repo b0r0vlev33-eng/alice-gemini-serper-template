@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -426,6 +426,13 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : 309, release_date: "" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
+      if (query === "isrc:USABC1900001") {
+        return new Response(JSON.stringify({ recordings: [{
+          title: "Трек с ISRC",
+          "first-release-date": "2020-03-10",
+          "artist-credit": [{ name: "Tracktor Bowling", artist: { name: "Tracktor Bowling" } }]
+        }] }), { status: 200 });
+      }
       if (query.includes("Трек с MusicBrainz recording")) {
         const attempts = (recordingAttempts.get(query) || 0) + 1;
         recordingAttempts.set(query, attempts);
@@ -479,6 +486,11 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-309", name: "Штурмуя небеса",
     artists: [{ id: "deezer-artist-102", name: "Louna" }],
     album: { name: "The Best Of" }, _catalogSource: "deezer", _deezerArtistId: "102", _deezerTrackId: "309"
+  }, {
+    id: "deezer-310", name: "Трек с ISRC",
+    artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
+    album: { name: "Альбом не указан" }, _catalogSource: "deezer",
+    _deezerArtistId: "101", _deezerTrackId: "310", _deezerIsrc: "USABC1900001"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
@@ -486,6 +498,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[1].album.release_date, "2019-02-01");
     assert.equal(first[5].album.release_date, "2016-01-01");
     assert.equal(first[6].album.release_date, "2015");
+    assert.equal(first[7].album.release_date, "2020-03-10");
+    const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
+    assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
@@ -500,14 +515,18 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20isrc%7C%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC%20%D0%BD%D0%B5%20%D1%83%D0%BA%D0%B0%D0%B7%D0%B0"));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
-    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304)/.test(url)).length;
+    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310)/.test(url)).length;
+    const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     await enrichTrackMetadata("", tracks, { DB: db });
-    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304)/.test(url)).length;
+    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310)/.test(url)).length;
+    const musicBrainzCallsAfterSecondPass = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     assert.equal(providerCallsAfterSecondPass, providerCalls);
+    assert.equal(musicBrainzCallsAfterSecondPass, musicBrainzCalls);
   } finally {
     globalThis.fetch = originalFetch;
   }
