@@ -1233,7 +1233,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
 
   const adjacentGenres = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "industrial metal"];
-  const fallbackMetalGenres = ["metalcore", "progressive metal", "deathcore", "groove metal", "djent"];
+  const fallbackMetalGenres = ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
   const baseGenres = libraryGenres.length ? libraryGenres : fallbackMetalGenres;
   const searchGenres = (mode === "adjacent"
     ? [...new Set([...baseGenres, ...adjacentGenres])]
@@ -1345,7 +1345,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор"]
-        : ["metalcore", "progressive metal", "deathcore"];
+        : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
       const artistNames = [...new Set(candidates.slice(0, 8).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
@@ -1405,7 +1405,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // preserving listening history, feedback, language, and artist diversity.
   const artistCounts = new Map();
   const picks = [];
-  const preferredDiscoveryArtists = candidates.slice(0, 40);
+  const preferredDiscoveryArtists = candidates.slice(0, 80);
   const seenRecommendationKeys = new Set();
   const rankedTracks = uniqueTracks([
     ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
@@ -1504,7 +1504,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
       }, options.fast ? 12 : 4);
-      const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+      const reserveDeezerBatches = await Promise.all(["metalcore", "progressive metal", "death metal", "black metal", "doom metal"].map(term =>
         searchDeezerTracks(term, 50, options.fast ? 3200 : 7000).catch(() => [])
       ));
       const reserveDeezer = uniqueTracks([
