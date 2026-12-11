@@ -1221,7 +1221,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   for (const track of deezerTracks) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
-    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
     const trackMetadata = trackJobs.get(trackId)?.value || null;
     const trackDate = validMusicReleaseDate(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
     const artistName = String(track.artists?.[0]?.name || "").trim();
