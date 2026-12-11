@@ -1428,9 +1428,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
           String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
       }, 4),
       searchInWaves(candidates.slice(0, mode === "russian" ? 48 : 16), async name => {
-        const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
-        return found.filter(track => (track.artists || []).some(artist =>
-          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+        const [quoted, plain] = await Promise.all([
+          searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
+          searchDeezerTracks(name, 20, timeoutMs).catch(() => [])
+        ]);
+        return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
+          normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
       }, mode === "russian" ? 12 : 8)
     ]);
     const exactTracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
