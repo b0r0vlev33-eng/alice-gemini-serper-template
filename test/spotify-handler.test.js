@@ -423,7 +423,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
-    if (value.includes("/track/304") || value.includes("/track/308")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : 308, release_date: "" }), { status: 200 });
+    if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : 309, release_date: "" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
       if (query.includes("Трек с MusicBrainz recording")) {
@@ -435,6 +435,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
       return new Response(JSON.stringify({ recordings: [] }), { status: 200 });
     }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
+    if (value.includes("www.bing.com/search")) {
+      return new Response('<rss><channel><item><title>Louna — The Best Of — 2015</title><link>https://altwall.net/groups.php?show=louna</link><description>Album The Best Of by Louna, released in 2015.</description><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate></item></channel></rss>', { status: 200 });
+    }
     if (value.includes("musicbrainz.org")) return new Response(JSON.stringify({ artists: [] }), { status: 200 });
     return new Response(JSON.stringify({}), { status: 200 });
   };
@@ -472,12 +475,17 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-308", name: "Трек без записи",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { name: "Septima" }, _catalogSource: "deezer", _deezerArtistId: "101", _deezerTrackId: "308"
+  }, {
+    id: "deezer-309", name: "Штурмуя небеса",
+    artists: [{ id: "deezer-artist-102", name: "Louna" }],
+    album: { name: "The Best Of" }, _catalogSource: "deezer", _deezerArtistId: "102", _deezerTrackId: "309"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
     assert.equal(first[0].album.release_date, "2018-04-01");
     assert.equal(first[1].album.release_date, "2019-02-01");
     assert.equal(first[5].album.release_date, "2016-01-01");
+    assert.equal(first[6].album.release_date, "2015");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
@@ -491,6 +499,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-track/304"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
+    assert.ok(store.has("music-metadata/musicbrainz-release-group/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
