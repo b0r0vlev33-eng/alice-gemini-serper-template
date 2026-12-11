@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, getMusicCatalogStats } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
