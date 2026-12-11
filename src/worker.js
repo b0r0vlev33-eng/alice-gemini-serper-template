@@ -361,17 +361,29 @@ export default {
       if (!query) return Response.json({ ok: false, testOnly: true, error: "query_required" }, { status: 400 });
       try {
         const result = await searchOzonProducts(query, env);
-        const productLinks = [...String(result).matchAll(/href=["'](https?:\/\/(?:www\.)?ozon\.ru\/product\/[^"']+)["']/gi)]
+        const html = String(result);
+        const ozonProductLinks = [...html.matchAll(/href=["'](https?:\/\/(?:www\.)?ozon\.ru\/product\/[^"']+)["']/gi)]
           .map(match => match[1]).slice(0, 5);
+        const wildberriesProductLinks = [...html.matchAll(/href=["'](https:\/\/www\.wildberries\.ru\/catalog\/\d+\/detail\.aspx[^"']*)["']/gi)]
+          .map(match => match[1]).slice(0, 5);
+        const fallbackMarketplace = ozonProductLinks.length ? "ozon" :
+          wildberriesProductLinks.length ? "wildberries" : null;
+        const productLinks = ozonProductLinks.length ? ozonProductLinks : wildberriesProductLinks;
+        const ok = productLinks.length > 0;
         return Response.json({
-          ok: productLinks.length > 0,
+          ok,
           testOnly: true,
           readOnly: true,
           query,
           productCount: productLinks.length,
           productLinks,
-          result: String(result).slice(0, 3000)
-        }, { status: productLinks.length > 0 ? 200 : 502 });
+          ozonProductCount: ozonProductLinks.length,
+          ozonProductLinks,
+          wildberriesProductCount: wildberriesProductLinks.length,
+          wildberriesProductLinks,
+          fallbackMarketplace,
+          result: html.slice(0, 3000)
+        }, { status: ok ? 200 : 502 });
       } catch (error) {
         console.warn("Ozon search diagnostic failed:", error?.name || "Error");
         return Response.json({ ok: false, testOnly: true, readOnly: true, error: "ozon_search_failed" }, { status: 502 });
