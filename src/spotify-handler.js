@@ -1559,25 +1559,25 @@ async function similarMusic(accessToken, query, chatId, db, env) {
   if (seed?.name) names.add(String(seed.name).toLowerCase());
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedIds = await getListenedTrackIds(accessToken);
-  const recentIds = new Set(state.recentTrackIds || []);
-  const recentKeys = new Set(state.recentTrackKeys || []);
   const yandexProfile = await maybeSyncYandexMusicProfile(env);
   const exclusionIndex = createMusicExclusionIndex({
     yandexProfile,
     listenedTrackIds: listenedIds,
     recommendationState: state
   });
-  const picks=uniqueTracks(batches.flat()).filter(x=>
-    (x.artists||[]).every(y=>!names.has(y.name.toLowerCase())) &&
-    !exclusionIndex.has(x)
-  ).slice(0,8);
-  return renderTrackList(accessToken, "Похожая музыка на "+q,picks,"Подборка по жанровым меткам Spotify.",chatId,db,env,state);
+  const candidates = uniqueTracks(batches.flat()).filter(x =>
+    (x.artists || []).every(y => !names.has(y.name.toLowerCase())) && !exclusionIndex.has(x)
+  );
+  const picks = [];
+  addEligibleRecommendationTracks({ candidates, picks, exclusionIndex, limit: 8, maxTracksPerArtist: 2 });
+  return renderTrackList(accessToken, "Похожая музыка на " + q, picks,
+    "Подборка по жанровой близости; не более половины — из прослушанного.", chatId, db, env, state);
 }
 async function genreMusic(accessToken, query, chatId, db, env) {
-  const q=String(query||"").trim();
-  if(!q)return "Укажи жанр или настроение: «Жанр progressive metal».";
-  let tracks=await searchSpotifyTracks(accessToken,'genre:"'+q+'"',50).catch(()=>[]);
-  if(!tracks.length)tracks=await searchSpotifyTracks(accessToken,q,50);
+  const q = String(query || "").trim();
+  if (!q) return "Укажи жанр или настроение: «Жанр progressive metal».";
+  let tracks = await searchSpotifyTracks(accessToken, 'genre:"' + q + '"', 50).catch(() => []);
+  if (!tracks.length) tracks = await searchSpotifyTracks(accessToken, q, 50);
   const state = await loadMusicRecommendationState(chatId, db);
   const listenedIds = await getListenedTrackIds(accessToken);
   const yandexProfile = await maybeSyncYandexMusicProfile(env);
@@ -1586,8 +1586,16 @@ async function genreMusic(accessToken, query, chatId, db, env) {
     listenedTrackIds: listenedIds,
     recommendationState: state
   });
-  tracks = uniqueTracks(tracks).filter(track => !exclusionIndex.has(track));
-  return renderTrackList(accessToken, "Подборка: "+q,tracks.slice(0,8),"Новые варианты без уже предложенных треков.",chatId,db,env,state);
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: uniqueTracks(tracks).filter(track => !exclusionIndex.has(track)),
+    picks,
+    exclusionIndex,
+    limit: 8,
+    maxTracksPerArtist: 2
+  });
+  return renderTrackList(accessToken, "Подборка: " + q, picks,
+    "Подборка по жанру; не более половины — из прослушанного.", chatId, db, env, state);
 }
 
 export function extractSpotifyRecommendationText(result) {
