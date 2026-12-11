@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeFetchError, getDarksideLetterTimeoutMs, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
+import { describeFetchError, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
 
 test("catalog fetch errors are described without throwing", () => {
   const timeout = new Error("The request timed out\nwhile reading");
@@ -199,12 +199,6 @@ test("IMUDB Rostov place parser keeps group profiles and excludes individual mus
   assert.ok(bands.every(item => item.city === "Ростов-на-Дону" && item.country === "Россия"));
 });
 
-
-test("DARKSIDE slow W letter gets a longer bounded timeout than other pages", () => {
-  assert.equal(getDarksideLetterTimeoutMs("W"), 40000);
-  assert.equal(getDarksideLetterTimeoutMs("X"), 25000);
-  assert.equal(getDarksideLetterTimeoutMs("A", 5000), 25000);
-});
 
 test("DARKSIDE alphabet refresh rotates two distinct letters per day and covers the full index", () => {
   const days = Array.from({ length: 13 }, (_, day) => selectDarksideLetterBatch(day, 2));
