@@ -1389,6 +1389,12 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
   });
 }
 
+export function shouldSkipMusicMetadataEnrichment(options = {}) {
+  // Only explicitly fast voice paths skip metadata lookups. A Spotify rate
+  // limit must not suppress Deezer/Apple/MusicBrainz enrichment for Telegram.
+  return Boolean(options.fast);
+}
+
 async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null, options = {}) {
   if (!tracks.length) return "Не удалось найти подходящие треки в доступных музыкальных каталогах.";
   const enriched = !options.skipMetadataEnrichment
@@ -2150,7 +2156,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // Fast Alice voice responses may use cached catalog/profile metadata.
     // Telegram Russian recommendations must still enrich release years and
     // genre sources when Spotify is rate-limited and Deezer is the live source.
-    skipMetadataEnrichment: Boolean(options.fast)
+    skipMetadataEnrichment: shouldSkipMusicMetadataEnrichment(options)
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
