@@ -257,3 +257,6 @@ Music catalog reliability promotion — isolated verification completed 2026-12-
 Promote the latest isolated-tested sequential DARKSIDE page refresh (two pages/day, one request at a time, 15-second source timeout) and verified source diagnostics. Preserve the existing two production Cron schedules, Telegram webhook, secrets, and D1 data.
 
 Serialize DARKSIDE directory requests sequentially and use the 15-second source timeout. This version passed the isolated Cloudflare catalog and Telegram feedback suite.
+
+Promote the tested More Hate Productions roster parser and source-health diagnostics to production. Preserve existing Telegram webhook and Cron schedules.
+RUN_OWNER_TELEGRAM_SELF_TEST=true
