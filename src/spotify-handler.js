@@ -772,20 +772,21 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
     const ranked = [...votes].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
     return ranked[0]?.[0] || "";
   };
+  // Prefer the free no-key Bing RSS path; an empty/error response must not
+  // prevent trying the already-configured Serper account as a last resort.
+  let bing = null;
   try {
-    // Prefer the free no-key Bing RSS path; use the already-configured Serper
-    // account only when Bing returns no attributable year.
-    const bing = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
-    const bingYear = extractYear(bing);
-    if (bingYear) return bingYear;
-    if (env.SERPER_API_KEY) {
+    bing = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
+  } catch {}
+  const bingYear = extractYear(bing);
+  if (bingYear) return bingYear;
+  if (env.SERPER_API_KEY) {
+    try {
       const serper = await searchWebResults(query, env.SERPER_API_KEY, { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
       return extractYear(serper);
-    }
-    return "";
-  } catch {
-    return "";
+    } catch {}
   }
+  return "";
 }
 async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, isrc = "", timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
