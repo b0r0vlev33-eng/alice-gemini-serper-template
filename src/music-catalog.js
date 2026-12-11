@@ -263,12 +263,12 @@ const STRAH_GENRES = {
 
 export function parseStrahRostovBands(html) {
   const entries = new Map();
-  const pattern = /<a\\b[^>]*href=["']([^"']*\\/artist\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  const pattern = /<a\b[^>]*href=["']([^"']*\/artist\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const rawLabel = normalize(match[2]);
-    const genreMatch = rawLabel.match(/·\\s*([A-Za-z]+)\\s+[\\d.]+$/);
-    const yearMatch = rawLabel.match(/\\b((?:19|20)\\d{2})\\b/);
-    const name = normalize(rawLabel.replace(/\\s+\\d{4}\\s*·.*$/, "").replace(/\\s*·\\s*[A-Za-z]+\\s+[\\d.]+$/, ""));
+    const genreMatch = rawLabel.match(/·\s*([A-Za-z]+)\s+[\d.]+$/);
+    const yearMatch = rawLabel.match(/\b((?:19|20)\d{2})\b/);
+    const name = normalize(rawLabel.replace(/\s+\d{4}\s*·.*$/, "").replace(/\s*·\s*[A-Za-z]+\s+[\d.]+$/, ""));
     if (!name || name.length < 2 || name.length > 100) continue;
     const genres = genreMatch && STRAH_GENRES[genreMatch[1]] ? [STRAH_GENRES[genreMatch[1]]] : [];
     const href = match[1].startsWith("http") ? match[1] : "https://strahmusic.com" + match[1];
@@ -285,33 +285,33 @@ export function parseStrahRostovBands(html) {
 
 export function parseImudbRostovBands(html, placePageUrl = "https://imudb.co/place/rostov-on-don/") {
   const entries = new Map();
-  const pattern = /<a\\b[^>]*href=["']([^"']*\\/artist\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  const pattern = /<a\b[^>]*href=["']([^"']*\/artist\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of String(html || "").matchAll(pattern)) {
     const rawHtml = match[2];
     const rawLabel = normalize(rawHtml);
-    const heading = rawHtml.match(/<(?:strong|b|h[1-6])\\b[^>]*>([\\s\\S]*?)<\\/(?:strong|b|h[1-6])>/i);
-    const isGroup = /\\bgroup\\b|\\bband\\b|\\bduo\\b|\\bchoir\\b|\\bproject\\b/i.test(rawLabel);
+    const heading = rawHtml.match(/<(?:strong|b|h[1-6])\b[^>]*>([\s\S]*?)<\/(?:strong|b|h[1-6])>/i);
+    const isGroup = /\bgroup\b|\bband\b|\bduo\b|\bchoir\b|\bproject\b/i.test(rawLabel);
     if (!isGroup) continue;
-    const markers = /\\s+(?:Group\\s*·|Russian\\s+(?:[a-z-]+\\s+)?(?:band|metal)|Post-punk\\s+from\\s+Russia|Black\\s+Metal|Death\\s+Metal|Brutal\\s+Death|Folk\\s+Metal|Heavy\\s+Metal|Trance\\s+duo|Choir\\s*·)/i;
+    const markers = /\s+(?:Group\s*·|Russian\s+(?:[a-z-]+\s+)?(?:band|metal)|Post-punk\s+from\s+Russia|Black\s+Metal|Death\s+Metal|Brutal\s+Death|Folk\s+Metal|Heavy\s+Metal|Trance\s+duo|Choir\s*·)/i;
     const marker = rawLabel.match(markers);
     const inferredName = marker ? rawLabel.slice(0, marker.index).trim() : rawLabel;
     const name = normalize(heading ? heading[1] : inferredName);
     if (!name || name.length < 2 || name.length > 100) continue;
     const genres = [];
     const genreRules = [
-      [/death\\s*\\/\\s*black\\s+metal|black\\s*\\/\\s*death\\s+metal/i, "Blackened Death Metal"],
-      [/brutal\\s+death\\s+metal/i, "Brutal Death Metal"],
-      [/death\\s+metal/i, "Death Metal"],
-      [/black\\s+metal/i, "Black Metal"],
-      [/folk\\s+black\\s+metal/i, "Folk Black Metal"],
-      [/folk\\s+metal/i, "Folk Metal"],
-      [/heavy\\s+metal/i, "Heavy Metal"],
+      [/death\s*\/\s*black\s+metal|black\s*\/\s*death\s+metal/i, "Blackened Death Metal"],
+      [/brutal\s+death\s+metal/i, "Brutal Death Metal"],
+      [/death\s+metal/i, "Death Metal"],
+      [/black\s+metal/i, "Black Metal"],
+      [/folk\s+black\s+metal/i, "Folk Black Metal"],
+      [/folk\s+metal/i, "Folk Metal"],
+      [/heavy\s+metal/i, "Heavy Metal"],
       [/post-?punk/i, "Post-Punk"],
       [/trance/i, "Trance"]
     ];
     for (const [patternGenre, label] of genreRules) if (patternGenre.test(rawLabel) && !genres.includes(label)) genres.push(label);
     const href = match[1].startsWith("http") ? match[1] : "https://imudb.co" + match[1];
-    const yearMatch = rawLabel.match(/\\b((?:19|20)\\d{2})\\b/);
+    const yearMatch = rawLabel.match(/\b((?:19|20)\d{2})\b/);
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     entries.set(key, {
       name, genres, sources: ["IMUDB"], urls: [href, placePageUrl],
