@@ -331,3 +331,6 @@ Music-only production deployment retry 2026-12-11:
 - Re-trigger the exact same guarded music-only code deployment. Keep D1 data, secrets, @MyMetalAssistantBot webhook, Telegram menu, and all existing Cron Triggers unchanged.
 
 PRODUCTION_DEPLOYMENT_HOLD_PENDING_LIVE_METADATA_VALIDATION
+
+Enable production Telegram self-test
+APPROVE_PRODUCTION_DEPLOYMENT
