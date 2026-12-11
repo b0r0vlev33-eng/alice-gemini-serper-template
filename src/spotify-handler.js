@@ -1365,19 +1365,21 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // Explicit likes get a dedicated plain-name lookup as well as the
     // quoted Deezer artist syntax. Deezer's public search sometimes treats
     // the quoted form as a literal phrase and returns no exact artist match.
-    const likedArtistBatches = await searchInWaves(likedArtistNames.slice(0, 8), async name => {
-      const [quoted, plain] = await Promise.all([
-        searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
-        searchDeezerTracks(name, 30, timeoutMs).catch(() => [])
-      ]);
-      return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
-        String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
-    }, 4);
-    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
-      const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
-      return found.filter(track => (track.artists || []).some(artist =>
-        String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    }, 4);
+    const [likedArtistBatches, deezerArtistBatches] = await Promise.all([
+      searchInWaves(likedArtistNames.slice(0, 8), async name => {
+        const [quoted, plain] = await Promise.all([
+          searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
+          searchDeezerTracks(name, 30, timeoutMs).catch(() => [])
+        ]);
+        return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
+          String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
+      }, 4),
+      searchInWaves(candidates.slice(0, 16), async name => {
+        const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
+        return found.filter(track => (track.artists || []).some(artist =>
+          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
+      }, 8)
+    ]);
     const exactTracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     let tracks = exactTracks;
     if (!exactTracks.length || mode === "russian") {
