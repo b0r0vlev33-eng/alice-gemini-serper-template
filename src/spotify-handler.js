@@ -827,11 +827,15 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   const albumDate = String(releaseMatch?.["first-release-date"] || "");
   return albumDate || await getWebAlbumReleaseYear(artist, album, env);
 }
-async function getDeezerTrackReleaseDate(trackId, timeoutMs = 7000) {
+async function getDeezerTrackMetadata(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
-  if (!/^\d+$/.test(id)) return "";
+  if (!/^\d+$/.test(id)) return null;
   const detail = await fetchGenreJson("https://api.deezer.com/track/" + encodeURIComponent(id), timeoutMs);
-  return String(detail?.release_date || detail?.album?.release_date || "");
+  const metadata = {
+    releaseDate: String(detail?.release_date || detail?.album?.release_date || ""),
+    isrc: String(detail?.isrc || "").trim().toUpperCase()
+  };
+  return metadata.releaseDate || metadata.isrc ? metadata : null;
 }
 async function getCachedMusicMetadata(db, key, loader, positiveTtlMs = 30 * 86400000) {
   const now = Date.now();
@@ -1064,8 +1068,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/" + trackId, async () =>
-          getDeezerTrackReleaseDate(trackId), 14 * 86400000)
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v2/" + trackId, async () =>
+          getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
   }
@@ -1079,11 +1083,12 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
-    const trackDate = String(trackJobs.get(trackId)?.value || "");
+    const trackMetadata = trackJobs.get(trackId)?.value || null;
+    const trackDate = String(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
     const trackName = String(track.name || "").trim();
-    const isrc = String(track._deezerIsrc || track.external_ids?.isrc || "").trim().toUpperCase();
+    const isrc = String(track._deezerIsrc || track.external_ids?.isrc || trackMetadata?.isrc || "").trim().toUpperCase();
     const hasValidIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc);
     if (!albumDate && !trackDate && artistName && trackName &&
         (hasValidIsrc || (albumName && albumName !== "Альбом не указан"))) {
@@ -1109,7 +1114,10 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const artistNames = new Map([...artistJobs].filter(([id]) => id.startsWith("name:"))
     .map(([id, job]) => [id.slice(5), job.value || empty]));
   const albumValues = new Map([...albumJobs].map(([id, job]) => [id, job.value || ""]));
-  const trackValues = new Map([...trackJobs].map(([id, job]) => [id, job.value || ""]));
+  const trackValues = new Map([...trackJobs].map(([id, job]) => {
+    const value = job.value || null;
+    return [id, String(value?.releaseDate || (typeof value === "string" ? value : ""))];
+  }));
   const releaseValues = new Map([...releaseJobs].map(([id, job]) => [id, job.value || ""]));
 
   const nonDeezerTracks = normalizedTracks.filter(track => track?._catalogSource !== "deezer");
