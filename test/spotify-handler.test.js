@@ -524,6 +524,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/release-year-v2/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
     const isrcCacheKey = "music-metadata/release-year-v2/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
+    assert.ok(store.has("music-metadata/release-year-v2/" + encodeURIComponent("tracktor bowling|трек с isrc из deezer metadata|альбом не указан")));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
