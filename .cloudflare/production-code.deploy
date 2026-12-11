@@ -314,3 +314,12 @@ Music-only production deployment 2026-12-11 — exact isolated-tested source com
 - Alice voice routes passed, including music within the 4.2-second response target; Telegram like/dislike feedback changed the next batch and the disliked track remained excluded.
 - Music catalog refresh and Altwall/DARKSIDE/More Hate/MelodicMetal/VK source probes passed in the isolated Worker.
 - Deploy only the tested Worker code. Keep the existing @MyMetalAssistantBot webhook, secrets, production D1 user data, and the two approved Cron schedules unchanged. Production catalog refresh is allowed; do not send an owner-only Telegram diagnostic and do not register or alter the webhook/menu.
+
+
+Music-only production deployment 2026-12-11 — exact candidate branch head 1f042a034b1b6ccb137fd1c99373a85f4eaa143b:
+- Music handler and regression tests are isolated from the broader migration; the only application files changed from the last production-tested baseline are src/spotify-handler.js and test/spotify-handler.test.js.
+- Full GitHub Actions test suite passed on this exact candidate (run 48756176271).
+- Keep the existing @MyMetalAssistantBot, webhook, production D1 data, secrets, and every existing Cron Trigger unchanged.
+- Deploy only Worker code with a temporary Wrangler config that omits [triggers]. Snapshot the existing production Cron list before deploy and require an exact match afterward.
+- Do not apply D1 migrations, refresh or mutate the production music catalog, register Telegram commands, send owner diagnostics, or call provider generation endpoints during this code-only promotion.
+- Production acceptance is Worker health/integration readiness and read-only confirmation that the existing Telegram webhook and Cron Triggers are unchanged.
