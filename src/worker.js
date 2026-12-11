@@ -795,11 +795,12 @@ export default {
         (message?.reply_markup?.inline_keyboard || []).flat().map(button => String(button?.callback_data || ""))
       ).filter(value => value.startsWith("mf:l:")).map(value => value.slice("mf:l:".length));
       const providerTrackCount = callbackIds.filter(id => /^(?:deezer-|yandex-)/.test(id) || /^[A-Za-z0-9]{22}$/.test(id)).length;
+      const uniqueProviderTrackCount = new Set(callbackIds).size;
       const syntheticTrackCount = callbackIds.filter(id => /^(?:test-|deezer-test-)/.test(id)).length +
         (recommendationText.includes("Isolated test catalogue") ? 1 : 0);
       const hasSyntheticCatalog = syntheticTrackCount > 0;
       const allTracksProviderBacked = summary.trackCount > 0 && providerTrackCount === summary.trackCount &&
-        callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
+        uniqueProviderTrackCount === summary.trackCount && callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
       const verified = summary.ok && (!useLiveProviders || allTracksProviderBacked);
       return Response.json({
         ok: verified,
@@ -813,6 +814,7 @@ export default {
         provenance: {
           callbackTrackCount: callbackIds.length,
           providerTrackCount,
+          uniqueProviderTrackCount,
           syntheticTrackCount,
           allTracksProviderBacked
         },
