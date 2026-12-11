@@ -375,7 +375,6 @@ jobs:
           done
 
       - name: Verify live Ozon product search returns real product cards
-        if: contains(github.event.head_commit.message, 'Verify live Ozon product search')
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
