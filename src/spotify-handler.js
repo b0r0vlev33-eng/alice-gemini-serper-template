@@ -1794,6 +1794,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     russianCatalogItems = russianCatalog.filter(isHeavyMusicCatalogArtist);
     russianCatalogNames = [...new Set(russianCatalogItems.map(item => item.name))];
   }
+  const russianArtistKeys = new Set([...russianArtists, ...russianCatalogNames]
+    .map(normalizeMusicArtistKey).filter(Boolean));
   if (mode === "russian") {
     // Interleave curated Russian acts with freshly catalogued Russian bands,
     // so bounded search waves cover both familiar favourites and new names.
@@ -1810,14 +1812,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     for (const artist of candidateProfileArtists) {
       const key = String(artist.name || "").toLocaleLowerCase("ru");
       for (const name of neighbors[key] || []) {
+        if (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name))) continue;
         if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
       }
     }
   }
   // Explicit likes are a discovery signal, not merely a familiar-artist flag.
-  candidates.splice(0, candidates.length, ...prependLikedArtistCandidates(candidates, likedArtistNames));
+  const eligibleLikedArtists = mode === "foreign"
+    ? likedArtistNames.filter(name => !russianArtistKeys.has(normalizeMusicArtistKey(name)))
+    : likedArtistNames;
+  candidates.splice(0, candidates.length, ...prependLikedArtistCandidates(candidates, eligibleLikedArtists));
   const defaults = mode === "russian" ? [] : ["Gojira", "Meshuggah", "Jinjer", "Spiritbox", "Currents", "Polaris", "While She Sleeps", "Bad Omens", "Killswitch Engage", "Lamb of God"];
   for (const name of defaults) {
+    if (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name))) continue;
     if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
   }
 
@@ -1852,6 +1859,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const catalogCandidateItems = mode === "russian" || mode === "familiar" ? [] :
     (await getMusicCatalogArtists(db, { genres: searchGenres, limit: 240 }).catch(() => []))
       .filter(item => item.genres?.length)
+      .filter(item => mode !== "foreign" || (
+        String(item.country || "").toLocaleLowerCase("ru") !== "россия" &&
+        !russianArtistKeys.has(normalizeMusicArtistKey(item.name))
+      ))
       .filter(item => !familiarArtists.has(item.name.toLocaleLowerCase("ru")) && !candidates.includes(item.name));
   const catalogCandidates = catalogCandidateItems.map(item => item.name);
   if (catalogCandidates.length) candidates.splice(Math.min(6, candidates.length), 0, ...catalogCandidates);
