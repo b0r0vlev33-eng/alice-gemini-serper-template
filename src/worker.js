@@ -705,7 +705,8 @@ export default {
           String(track.primaryArtist || "").toLocaleLowerCase("ru") === likedArtistName.toLocaleLowerCase("ru")
         );
         const likedNeighborhood = {
-          "bullet for my valentine": ["trivium", "killswitch engage", "as i lay dying", "all that remains", "miss may i", "parkway drive", "august burns red", "the devil wears prada", "unearth"]
+          "bullet for my valentine": ["trivium", "killswitch engage", "as i lay dying", "all that remains", "miss may i", "parkway drive", "august burns red", "the devil wears prada", "unearth"],
+          "while she sleeps": ["architects", "spiritbox", "currents", "polaris", "northlane", "silent planet"]
         };
         const likedPreferenceInfluencedNextBatch = likedArtistReturned || nextTracks.some(track =>
           (likedNeighborhood[likedArtistName.toLocaleLowerCase("ru")] || []).includes(
