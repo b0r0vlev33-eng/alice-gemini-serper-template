@@ -448,6 +448,7 @@ jobs:
               echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == $mode and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited") and (.recommendationText | length >= 20)' --arg mode "$mode"
             fi
           done
+          mode_failed=0
           for mode in personal adjacent familiar foreign russian; do
             live_profile="$mode-live-provider-$GITHUB_RUN_ID"
             live_test_profile="migration-test-spotify-$live_profile"
@@ -455,21 +456,26 @@ jobs:
               -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
               "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=$live_test_profile")"
             echo "$live_seed" | jq -e '.ok == true and .productionDataAccessed == false'
-            live_response="$(curl --fail --silent --show-error --max-time 120 \
+            live_response="$(curl --silent --show-error --max-time 120 \
               -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
               "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=$live_profile&live=true&telegram=true")"
             echo "$live_response" | jq '{ok, readOnly, mode, candidateSource, provenance, metadataCoverage, status, trackCount, recommendationText}'
-            echo "$live_response" | jq -e '.ok == true and .readOnly == true and .mode == $mode and .candidateSource == "verified-live-provider-ids" and .provenance.allTracksProviderBacked == true and .provenance.uniqueProviderTrackCount == .trackCount and .provenance.syntheticTrackCount == 0 and .trackCount >= 4 and .metadataCoverage.yearCount == .trackCount and .metadataCoverage.genreCount == .trackCount and .metadataCoverage.hasSyntheticCatalog == false and (.recommendationText | contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Isolated test catalogue") | not) and (contains("год не указан") | not) and (contains("не подтверждены") | not))' --arg mode "$mode"
-            live_track_count="$(printf '%s' "$live_response" | jq -r '.trackCount')"
-            live_years="$(printf '%s' "$live_response" | jq -r '.metadataCoverage.yearCount')"
-            live_genres="$(printf '%s' "$live_response" | jq -r '.metadataCoverage.genreCount')"
-            echo "Verified live Telegram $mode coverage: years=$live_years genres=$live_genres tracks=$live_track_count"
-            test "$live_years" -eq "$live_track_count"
-            test "$live_genres" -eq "$live_track_count"
+            if ! echo "$live_response" | jq -e '.ok == true and .readOnly == true and .mode == $mode and .candidateSource == "verified-live-provider-ids" and .provenance.allTracksProviderBacked == true and .provenance.uniqueProviderTrackCount == .trackCount and .provenance.syntheticTrackCount == 0 and .trackCount >= 4 and .metadataCoverage.yearCount == .trackCount and .metadataCoverage.genreCount == .trackCount and .metadataCoverage.hasSyntheticCatalog == false and (.recommendationText | contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Isolated test catalogue") | not) and (contains("год не указан") | not) and (contains("не подтверждены") | not))' --arg mode "$mode" >/dev/null; then
+              echo "::error::Live provider-backed music mode failed: $mode"
+              mode_failed=1
+            fi
+            live_track_count="$(printf '%s' "$live_response" | jq -r '.trackCount // 0')"
+            live_years="$(printf '%s' "$live_response" | jq -r '.metadataCoverage.yearCount // 0')"
+            live_genres="$(printf '%s' "$live_response" | jq -r '.metadataCoverage.genreCount // 0')"
+            echo "Live Telegram $mode coverage: years=$live_years genres=$live_genres tracks=$live_track_count"
             if [[ "$mode" == "russian" ]]; then
-              echo "$live_response" | jq -e '.recommendationText | contains("Русская музыка") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not)'
+              if ! echo "$live_response" | jq -e '.recommendationText | contains("Русская музыка") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not)' >/dev/null; then
+                echo "::error::Russian live music response failed language/source validation"
+                mode_failed=1
+              fi
             fi
           done
+          test "$mode_failed" = "0"
 
       - name: Validate YouTube song of the day in isolated Worker
         # A transient third-party YouTube failure must not skip the independent
