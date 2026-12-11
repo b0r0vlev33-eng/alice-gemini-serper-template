@@ -20,7 +20,7 @@ import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate, scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { refreshMusicCatalog } from "./music-catalog.js";
+import { refreshMusicCatalog, parseDarksideBandEntries } from "./music-catalog.js";
 
 const isolatedMusicProfileSeed = () => {
   const artists = [
@@ -373,7 +373,7 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
-        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
+        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/index.phtml?letter=R", timeoutMs: 12000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
@@ -407,6 +407,11 @@ export default {
             contentType: response.headers.get("content-type") || "",
             bytes: body.length, title: title.slice(0, 160),
             bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
+            ...(target.name === "DARKSIDE bands" ? {
+              parsedBandCount: parseDarksideBandEntries(body).length,
+              parsedRussianBandCount: parseDarksideBandEntries(body).filter(item => item.country === "Россия").length,
+              parsedBandSamples: parseDarksideBandEntries(body).slice(0, 8)
+            } : {}),
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
             catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group|artist)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
