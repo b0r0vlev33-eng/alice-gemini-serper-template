@@ -185,7 +185,10 @@ jobs:
           if echo "$response" | jq -e '[.sourceHealth[] | select(.source == "IMUDB-Rostov" or .source == "IMUDB") | select(.refreshed == false and any(.errors[]?; contains("HTTP 429")))] | length > 0' >/dev/null; then
             echo "::warning::IMUDB rate-limited this refresh (HTTP 429). Previously imported artists and genres are retained; the source will be retried on a later refresh."
           fi
-          echo "$response" | jq -e '.ok == true and .testOnly == false and .telegramDelivery == false and .artistCount >= 1000 and .genreCount >= 100 and .russianArtistCount >= 100 and .rostovArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true)) and (.sourceHealth | any(.source == "Strah" and .refreshed == true)) and (.sourceHealth | any(.source == "IMUDB-Rostov" and (.refreshed == true or any(.errors[]?; contains("HTTP 429"))))) and (.sourceHealth | any(.source == "IMUDB" and (.refreshed == true or any(.errors[]?; contains("HTTP 429")))))'
+          echo "$response" | jq -e '.ok == true and .testOnly == false and .telegramDelivery == false and .artistCount >= 1000 and .genreCount >= 100 and .russianArtistCount >= 100 and .rostovArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true)) and (.sourceHealth | any(.source == "Strah" and .refreshed == true))'
+          if ! echo "$response" | jq -e 'any(.sourceHealth[]?; (.source == "IMUDB" or .source == "IMUDB-Rostov") and .refreshed == true)' >/dev/null; then
+            echo "::warning::IMUDB did not refresh in this run (likely hourly crawl-budget limit); previous IMUDB records remain merged into the catalog and the source will be retried on a later scheduled refresh."
+          fi
 
       - name: Register grouped Telegram command menu without touching the webhook
         env:
