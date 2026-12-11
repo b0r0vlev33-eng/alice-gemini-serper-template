@@ -696,6 +696,20 @@ async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   return String(detail?.release_date || "");
 }
+async function getMusicBrainzAlbumReleaseDate(artistName, albumName, timeoutMs = 7000) {
+  const artist = String(artistName || "").trim();
+  const album = String(albumName || "").trim();
+  if (!artist || !album || album === "Альбом не указан") return "";
+  const query = 'releasegroup:"' + album.replace(/["\\\\]/g, " ") +
+    '" AND artist:"' + artist.replace(/["\\\\]/g, " ") + '"';
+  const params = new URLSearchParams({ query, limit: "5", fmt: "json" });
+  const data = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + params, timeoutMs);
+  const normalizeTitle = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const target = normalizeTitle(album);
+  const match = (data?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === target);
+  return String(match?.["first-release-date"] || "");
+}
 async function getDeezerTrackReleaseDate(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
   if (!/^\d+$/.test(id)) return "";
@@ -720,11 +734,17 @@ async function getCachedMusicMetadata(db, key, loader, positiveTtlMs = 30 * 8640
   }
   return value;
 }
-async function runMetadataJobs(jobs, concurrency = 2) {
+async function runMetadataJobs(jobs, concurrency = 2, delayBetweenJobsMs = 0) {
   let cursor = 0;
+  let lastStartedAt = 0;
   const worker = async () => {
     while (cursor < jobs.length) {
       const job = jobs[cursor++];
+      if (delayBetweenJobsMs > 0) {
+        const waitMs = Math.max(0, lastStartedAt + delayBetweenJobsMs - Date.now());
+        if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+        lastStartedAt = Date.now();
+      }
       try { job.value = await job.load(); }
       catch { job.value = job.fallback; }
     }
@@ -927,6 +947,31 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   }
   await runMetadataJobs([...trackJobs.values()], 2);
 
+  // Deezer may omit dates for older Russian releases. Resolve only remaining
+  // gaps through MusicBrainz release-group search and respect its public API
+  // request cadence; results are cached in D1 for subsequent recommendations.
+  const releaseJobs = new Map();
+  for (const track of deezerTracks) {
+    const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
+    const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
+    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    const trackDate = String(trackJobs.get(trackId)?.value || "");
+    const artistName = String(track.artists?.[0]?.name || "").trim();
+    const albumName = String(track.album?.name || "").trim();
+    if (!albumDate && !trackDate && artistName && albumName) {
+      const key = artistName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
+      if (!releaseJobs.has(key)) {
+        const cacheKey = "music-metadata/musicbrainz-release-group/" + encodeURIComponent(key);
+        releaseJobs.set(key, {
+          fallback: "",
+          load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
+            getMusicBrainzAlbumReleaseDate(artistName, albumName), 30 * 86400000)
+        });
+      }
+    }
+  }
+  await runMetadataJobs([...releaseJobs.values()], 1, 1000);
+
   const artistValues = new Map();
   for (const [id, job] of artistJobs) {
     if (id.startsWith("name:")) continue;
@@ -936,6 +981,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     .map(([id, job]) => [id.slice(5), job.value || empty]));
   const albumValues = new Map([...albumJobs].map(([id, job]) => [id, job.value || ""]));
   const trackValues = new Map([...trackJobs].map(([id, job]) => [id, job.value || ""]));
+  const releaseValues = new Map([...releaseJobs].map(([id, job]) => [id, job.value || ""]));
 
   const nonDeezerTracks = normalizedTracks.filter(track => track?._catalogSource !== "deezer");
   const nonDeezerArtists = new Map();
@@ -981,8 +1027,13 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       const genreSources = [...new Set([...(existing?.sources || []), ...(genre.sources || [])])];
       genres.set(key, { name: existing?.name || genre.name, count: genreSources.length, sources: genreSources });
     }
-    const releaseDate = String(track.album?.release_date || albumValues.get(String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "")) ||
-      trackValues.get(String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "")) || "");
+    const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
+    const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
+    const artistNameKey = String(track.artists?.[0]?.name || "").trim().toLocaleLowerCase("ru");
+    const albumNameKey = String(track.album?.name || "").trim().toLocaleLowerCase("ru");
+    const releaseKey = artistNameKey + "|" + albumNameKey;
+    const releaseDate = String(track.album?.release_date || albumValues.get(albumId) ||
+      trackValues.get(trackId) || releaseValues.get(releaseKey) || "");
     return {
       ...track,
       album: { ...track.album, release_date: releaseDate },
