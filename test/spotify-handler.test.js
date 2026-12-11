@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -226,4 +226,27 @@ test("dynamic Russian catalog artists pass Russian recommendation filtering", ()
     russianArtistNames: new Set(["big end bolt"])
   });
   assert.equal(picks.length, 1);
+});
+
+
+test("music catalog analytics command works without a Spotify token", async () => {
+  const snapshot = {
+    updatedAt: "2026-12-11T03:00:00.000Z",
+    artists: [{ name: "Rostov Test", country: "Россия", city: "Ростов-на-Дону", genres: ["Death Metal"], sources: ["Altwall"] }],
+    genres: [{ id: "1", name: "Death Metal" }],
+    diagnostics: { attempted: ["Altwall"], succeeded: ["Altwall:genres"], failed: [] }
+  };
+  const db = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async first() { return { key: "music-catalog/snapshot.json", value: JSON.stringify(snapshot) }; }
+      };
+    }
+  };
+  const result = await handleSpotifyCommand("/music_catalog", "catalog-test", { DB: db });
+  assert.match(result, /Музыкальный каталог/);
+  assert.match(result, /Жанров в дереве Altwall/);
+  assert.match(result, /Ростов-на-Дону/);
+  assert.match(result, /Altwall: обновлён/);
 });
