@@ -1201,9 +1201,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     "Морок", "Альгиз", "Чёрная Жемчужина", "Sacra", "Electric Chinas", "Fire'n'Roll"
   ];
   let russianCatalogNames = [];
+  let russianCatalogItems = [];
   if (mode === "russian" || mode === "foreign") {
     const russianCatalog = await getMusicCatalogArtists(db, { country: "Россия", limit: 600 }).catch(() => []);
-    russianCatalogNames = [...new Set(russianCatalog.filter(isHeavyMusicCatalogArtist).map(item => item.name))];
+    russianCatalogItems = russianCatalog.filter(isHeavyMusicCatalogArtist);
+    russianCatalogNames = [...new Set(russianCatalogItems.map(item => item.name))];
   }
   if (mode === "russian") {
     // Interleave curated Russian acts with freshly catalogued Russian bands,
@@ -1260,11 +1262,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const hasReusableCandidateCache = reusableCandidateTracks.length >= recommendationTarget * 3;
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
-  const catalogCandidates = mode === "russian" || mode === "familiar" ? [] :
+  const catalogCandidateItems = mode === "russian" || mode === "familiar" ? [] :
     (await getMusicCatalogArtists(db, { genres: searchGenres, limit: 240 }).catch(() => []))
       .filter(item => item.genres?.length)
-      .map(item => item.name)
-      .filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name));
+      .filter(item => !familiarArtists.has(item.name.toLocaleLowerCase("ru")) && !candidates.includes(item.name));
+  const catalogCandidates = catalogCandidateItems.map(item => item.name);
   if (catalogCandidates.length) candidates.splice(Math.min(6, candidates.length), 0, ...catalogCandidates);
   const primarySearchTerms = mode === "familiar"
     ? []
