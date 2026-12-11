@@ -101,14 +101,24 @@ export function describeFetchError(error) {
   const message = String(error?.message || "").replace(/\s+/g, " ").trim().slice(0, 100);
   return message ? name + ":" + message : name;
 }
-function fetchWithTimeout(url, timeoutMs = 7000) {
+function fetchWithTimeout(url, timeoutMs = 7000, extraHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, {
-    headers: { "user-agent": "PersonalAssistantMusicCatalog/1.0 (+catalog refresh)" },
+    headers: {
+      "user-agent": "PersonalAssistantMusicCatalog/1.0 (+catalog refresh)",
+      ...extraHeaders
+    },
     signal: controller.signal
   }).finally(() => clearTimeout(timer));
 }
+
+const DARKSIDE_REQUEST_HEADERS = {
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+  "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "accept-language": "ru-RU,ru;q=0.9,en;q=0.8",
+  "referer": "https://www.darkside.ru/"
+};
 
 export async function mapInBatches(items, batchSize, mapper) {
   const values = Array.isArray(items) ? items : [];
@@ -663,7 +673,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     let darksideEntries = [];
     try {
       const url = "https://www.darkside.ru/bands/";
-      const response = await fetchWithTimeout(url, Math.max(timeoutMs, 20000));
+      const response = await fetchWithTimeout(url, Math.max(timeoutMs, 30000), DARKSIDE_REQUEST_HEADERS);
       if (!response.ok) throw new Error("HTTP " + response.status);
       const bytes = await response.arrayBuffer();
       let html;
@@ -679,7 +689,7 @@ export async function refreshMusicCatalog(db, options = {}) {
       const pages = await mapInBatches(letters, 2, async letter => {
         try {
           const url = "https://www.darkside.ru/links/bands/" + letter + "/";
-          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 30000));
+          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 30000), DARKSIDE_REQUEST_HEADERS);
           if (!response.ok) throw new Error("HTTP " + response.status);
           const bytes = await response.arrayBuffer();
           let html;
