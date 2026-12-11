@@ -696,19 +696,34 @@ async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   return String(detail?.release_date || "");
 }
-async function getMusicBrainzAlbumReleaseDate(artistName, albumName, timeoutMs = 7000) {
+async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
-  if (!artist || !album || album === "Альбом не указан") return "";
-  const query = 'releasegroup:"' + album.replace(/["\\\\]/g, " ") +
-    '" AND artist:"' + artist.replace(/["\\\\]/g, " ") + '"';
-  const params = new URLSearchParams({ query, limit: "5", fmt: "json" });
-  const data = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + params, timeoutMs);
+  const track = String(trackName || "").trim();
+  if (!artist) return "";
+  const escapeLucene = value => String(value || "").replace(/["\\\\]/g, " ");
   const normalizeTitle = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const target = normalizeTitle(album);
-  const match = (data?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === target);
-  return String(match?.["first-release-date"] || "");
+
+  // Recording first-release dates are often indexed even when Deezer has no
+  // album date and the album title is a single/compilation.
+  if (track) {
+    const recordingQuery = 'recording:"' + escapeLucene(track) + '" AND artist:"' + escapeLucene(artist) + '"';
+    const recordingParams = new URLSearchParams({ query: recordingQuery, limit: "5", fmt: "json" });
+    const recordings = await fetchGenreJson("https://musicbrainz.org/ws/2/recording/?" + recordingParams, timeoutMs);
+    const targetTrack = normalizeTitle(track);
+    const recordingMatch = (recordings?.recordings || []).find(item => normalizeTitle(item?.title) === targetTrack);
+    const recordingDate = String(recordingMatch?.["first-release-date"] || "");
+    if (recordingDate) return recordingDate;
+  }
+
+  if (!album || album === "Альбом не указан") return "";
+  const releaseQuery = 'releasegroup:"' + escapeLucene(album) + '" AND artist:"' + escapeLucene(artist) + '"';
+  const releaseParams = new URLSearchParams({ query: releaseQuery, limit: "5", fmt: "json" });
+  const releases = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + releaseParams, timeoutMs);
+  const targetAlbum = normalizeTitle(album);
+  const releaseMatch = (releases?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === targetAlbum);
+  return String(releaseMatch?.["first-release-date"] || "");
 }
 async function getDeezerTrackReleaseDate(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
@@ -968,7 +983,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
-            getMusicBrainzAlbumReleaseDate(artistName, albumName), 30 * 86400000)
+            getMusicBrainzAlbumReleaseDate(artistName, albumName, String(track.name || "")), 30 * 86400000)
         });
       }
     }
