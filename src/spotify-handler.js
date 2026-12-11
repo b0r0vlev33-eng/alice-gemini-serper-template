@@ -839,6 +839,39 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
     .slice(0, 4);
   return { genres, sources, sourceCount: sources.length, sourceLinks };
 }
+async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
+  const cacheKey = "music-metadata/artist-name/" + encodeURIComponent(String(artistName || "").toLocaleLowerCase("ru"));
+  return getCachedMusicMetadata(env.DB, cacheKey, async () => {
+    const [musicbrainz, lastfm, catalogEntry] = await Promise.all([
+      getMusicBrainzGenres(artistName),
+      getLastFmGenres(artistName, env),
+      getMusicCatalogArtist(env.DB, artistName).catch(() => null)
+    ]);
+    const curated = getCuratedArtistGenreSources(artistName);
+    const votes = new Map();
+    const sources = [];
+    for (const [source, values] of [["MusicBrainz", musicbrainz], ["Last.fm", lastfm]]) {
+      if (values.length) { sources.push(source); addGenreVotes(votes, values, source); }
+    }
+    for (const item of curated) {
+      if (!sources.includes(item.source)) sources.push(item.source);
+      addGenreVotes(votes, item.genres, item.source);
+    }
+    if (catalogEntry?.genres?.length) {
+      for (const source of catalogEntry.sources || ["Altwall"]) {
+        if (!sources.includes(source)) sources.push(source);
+        addGenreVotes(votes, catalogEntry.genres, source);
+      }
+    }
+    const genres = [...votes.values()].map(item => ({
+      name: item.name, count: item.sources.size, sources: [...item.sources]
+    })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
+    return {
+      genres, sources, sourceCount: sources.length,
+      sourceLinks: [...new Set([...(catalogEntry?.urls || []), ...curated.map(item => item.url).filter(Boolean)])]
+    };
+  });
+}
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
@@ -878,36 +911,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (artistName && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
       artistJobs.set("name:" + artistName.toLocaleLowerCase("ru"), {
         fallback: { genres: [], sources: [], sourceCount: 0, sourceLinks: [] },
-        load: async () => {
-          const [musicbrainz, lastfm, catalogEntry] = await Promise.all([
-            getMusicBrainzGenres(artistName),
-            getLastFmGenres(artistName, env),
-            getMusicCatalogArtist(env.DB, artistName).catch(() => null)
-          ]);
-          const curated = getCuratedArtistGenreSources(artistName);
-          const votes = new Map();
-          const sources = [];
-          for (const [source, values] of [["MusicBrainz", musicbrainz], ["Last.fm", lastfm]]) {
-            if (values.length) { sources.push(source); addGenreVotes(votes, values, source); }
-          }
-          for (const item of curated) {
-            if (!sources.includes(item.source)) sources.push(item.source);
-            addGenreVotes(votes, item.genres, item.source);
-          }
-          if (catalogEntry?.genres?.length) {
-            for (const source of catalogEntry.sources || ["Altwall"]) {
-              if (!sources.includes(source)) sources.push(source);
-              addGenreVotes(votes, catalogEntry.genres, source);
-            }
-          }
-          const genres = [...votes.values()].map(item => ({
-            name: item.name, count: item.sources.size, sources: [...item.sources]
-          })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
-          return {
-            genres, sources, sourceCount: sources.length,
-            sourceLinks: [...new Set([...(catalogEntry?.urls || []), ...curated.map(item => item.url).filter(Boolean)])]
-          };
-        }
+        load: () => getSupplementalDeezerArtistInfo(artistName, env)
       });
     }
   }
