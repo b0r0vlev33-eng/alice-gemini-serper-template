@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, renderMusicProfile } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, renderMusicProfile, getMusicFeedbackScoreBonus } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -356,4 +356,17 @@ test("music profile reports a temporarily unavailable Spotify catalog without hi
   assert.match(output, /подключён, но каталог временно не отдал свежие данные/);
   assert.match(output, /Яндекс Музыка: не подключена/);
   assert.match(output, /Gojira/);
+});
+
+test("explicit music likes are normalized and strongly boost matching artists", () => {
+  const learned = normalizeSharedMusicPreferences([{
+    category: "music",
+    sentiment: "like",
+    text: "Исполнитель: While She Sleeps"
+  }]);
+  assert.deepEqual(learned.likedArtists, ["While She Sleeps"]);
+  const likedTrack = { artists: [{ name: "While She Sleeps" }] };
+  const unrelatedTrack = { artists: [{ name: "Polaris" }] };
+  assert.equal(getMusicFeedbackScoreBonus(likedTrack, learned.likedArtists), 35);
+  assert.equal(getMusicFeedbackScoreBonus(unrelatedTrack, learned.likedArtists), 0);
 });
