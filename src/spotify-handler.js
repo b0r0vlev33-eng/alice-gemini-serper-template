@@ -833,6 +833,34 @@ async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500
   matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
   return String(matches[0]?.releaseDate || "");
 }
+async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500) {
+  const artist = String(artistName || "").trim();
+  const album = String(albumName || "").trim();
+  if (!artist || !album || album === "Альбом не указан") return "";
+  const params = new URLSearchParams({
+    term: artist + " " + album,
+    entity: "album",
+    limit: "15",
+    country: "US"
+  });
+  const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
+  const normalize = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+  const targetArtist = normalize(artist);
+  const targetAlbum = normalize(album);
+  const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
+  const matches = (data?.results || []).filter(item => {
+    const itemArtist = normalize(item?.artistName);
+    const itemAlbum = normalize(item?.collectionName);
+    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
+      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
+    return artistMatch && itemAlbum === targetAlbum &&
+      /^(?:19|20)\\d{2}-\\d{2}-\\d{2}/.test(String(item?.releaseDate || ""));
+  });
+  if (!matches.length) return "";
+  matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
+  return String(matches[0]?.releaseDate || "");
+}
 async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, isrc = "", timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
@@ -888,7 +916,12 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   const targetAlbum = normalizeTitle(album);
   const releaseMatch = (releases?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === targetAlbum);
   const albumDate = String(releaseMatch?.["first-release-date"] || "");
-  return albumDate || await getWebAlbumReleaseYear(artist, album, env);
+  if (albumDate) return albumDate;
+
+  // Album-level Apple metadata is a separate fallback from track matching:
+  // it still works when Deezer uses a transliterated title or a compilation.
+  const appleAlbumDate = await getITunesAlbumReleaseYear(artist, album);
+  return appleAlbumDate || await getWebAlbumReleaseYear(artist, album, env);
 }
 async function getDeezerTrackMetadata(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
