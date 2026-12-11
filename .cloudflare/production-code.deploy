@@ -253,3 +253,5 @@ Music catalog reliability promotion — isolated verification completed 2026-12-
 - Preserve the existing two production Cron schedules exactly (daily 04:00 UTC and Friday 16:00 UTC). Do not add, remove, or modify schedules.
 - Promote the exact tested branch commit, then verify production Worker health/integrations, production catalog refresh, existing Telegram webhook, owner-only Telegram self-test delivery, and unchanged schedules.
 - Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration.
+
+Promote the latest isolated-tested sequential DARKSIDE page refresh (two pages/day, one request at a time, 15-second source timeout) and verified source diagnostics. Preserve the existing two production Cron schedules, Telegram webhook, secrets, and D1 data.
