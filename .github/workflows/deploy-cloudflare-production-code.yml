@@ -55,18 +55,24 @@ jobs:
           git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
           actual="$(git diff --name-only "$baseline" "$GITHUB_SHA" | sort)"
           expected_prepared="$(printf '%s\n' \
+            ".github/workflows/cloudflare-check.yml" \
             ".github/workflows/deploy-cloudflare-production-code.yml" \
             "src/spotify-handler.js" \
             "src/telegram-handler.js" \
+            "src/worker.js" \
             "test/spotify-handler.test.js" \
+            "test/spotify-language.test.js" \
             "test/telegram-handler.test.js" \
             "test/alice-handler.test.js" | sort)"
           expected_deploy="$(printf '%s\n' \
             ".cloudflare/production-code.deploy" \
+            ".github/workflows/cloudflare-check.yml" \
             ".github/workflows/deploy-cloudflare-production-code.yml" \
             "src/spotify-handler.js" \
             "src/telegram-handler.js" \
+            "src/worker.js" \
             "test/spotify-handler.test.js" \
+            "test/spotify-language.test.js" \
             "test/telegram-handler.test.js" \
             "test/alice-handler.test.js" | sort)"
           if [[ "$actual" != "$expected_prepared" && "$actual" != "$expected_deploy" ]]; then
@@ -75,7 +81,7 @@ jobs:
             printf '%s\n' "$actual"
             exit 1
           fi
-          echo "Verified: only music handler, its tests, and this guarded deployment manifest/workflow differ from the last production-tested baseline."
+          echo "Verified: only music handlers, migration-test-only diagnostics, their tests, and guarded deployment/check workflows differ from the last production-tested baseline."
 
       - name: Re-run complete automated test suite before production deployment
         run: npm test
