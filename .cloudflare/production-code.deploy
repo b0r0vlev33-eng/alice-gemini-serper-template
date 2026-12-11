@@ -255,3 +255,5 @@ Music catalog reliability promotion — isolated verification completed 2026-12-
 - Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration.
 
 Promote the latest isolated-tested sequential DARKSIDE page refresh (two pages/day, one request at a time, 15-second source timeout) and verified source diagnostics. Preserve the existing two production Cron schedules, Telegram webhook, secrets, and D1 data.
+
+Serialize DARKSIDE directory requests sequentially and use the 15-second source timeout. This version passed the isolated Cloudflare catalog and Telegram feedback suite.
