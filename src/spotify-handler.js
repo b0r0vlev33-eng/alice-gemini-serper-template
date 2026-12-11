@@ -1324,6 +1324,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const artistSearchLimit = mode === "russian" ? 16 : 8;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
+          if (spotifyRateLimited || Date.now() < spotifyRateLimitedUntil) return [];
           try {
             return (await searchSpotifyTracks(accessToken, item.query, 50, { fast: options.fast }))
               .map(track => ({ ...track, _discoveryGenre: item.genre }));
@@ -1333,6 +1334,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
           }
         }, 2),
         searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
+          if (spotifyRateLimited || Date.now() < spotifyRateLimitedUntil) return [];
           try {
             const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20, { fast: options.fast });
             return found.filter(track => (track.artists || []).some(a =>
@@ -1358,7 +1360,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, mode === "russian" ? 24 : 8)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 28 : 9));
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
@@ -1642,7 +1644,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState, {
     // Alice can use cached catalog/profile genres without network enrichment;
     // Telegram cards additionally query independent genre sources.
-    skipMetadataEnrichment: Boolean(options.fast)
+    skipMetadataEnrichment: Boolean(options.fast || (mode === "russian" && spotifyRateLimited))
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
