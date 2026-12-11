@@ -39,6 +39,14 @@ jobs:
           test -f .cloudflare/production-code.deploy
           test "$(head -n 1 .cloudflare/production-code.deploy)" = "DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS"
 
+      - name: Require explicit approval before any production deployment
+        run: |
+          set -euo pipefail
+          if ! grep -Fxq "APPROVE_PRODUCTION_DEPLOYMENT" .cloudflare/production-code.deploy; then
+            echo "::error::Production promotion is staged but not approved. Add the exact approval line only after the user explicitly authorizes deployment."
+            exit 1
+          fi
+
       - name: Enforce music-only promotion diff from the last production-tested baseline
         run: |
           set -euo pipefail
