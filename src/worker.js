@@ -507,6 +507,14 @@ export default {
           try { body = new TextDecoder(charset).decode(buffer); }
           catch { body = new TextDecoder().decode(buffer); }
           const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
+          let vkPrefetch = [];
+          if (target.name === "VK mobile supplied URL") {
+            const prefetchMatch = body.match(/window\.cur\.apiPrefetchCache\s*=\s*(\[[\s\S]*?\]);/);
+            if (prefetchMatch) {
+              try { vkPrefetch = JSON.parse(prefetchMatch[1]); }
+              catch (error) { console.warn("VK public prefetch data was not valid JSON", error?.name || "Error"); }
+            }
+          }
           return {
             name: target.name, status: response.status, finalUrl: response.url,
             contentType: response.headers.get("content-type") || "",
@@ -532,6 +540,23 @@ export default {
               metaSamples: [...body.matchAll(/<meta\b[^>]*(?:property|name)=["']([^"']+)["'][^>]*content=["']([^"']*)["'][^>]*>/gi)].slice(0, 16).map(match => ({ key: match[1], value: match[2].slice(0, 220) })),
               scriptSrcSamples: [...body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].slice(0, 12).map(match => match[1].slice(0, 180)),
               embeddedGroupSignals: [...body.matchAll(/.{0,100}(?:rocknrostov|public242527|242527|group_id|wall-[0-9]+|club[0-9]+).{0,180}/gi)].slice(0, 10).map(match => match[0].replace(/\s+/g, " ").slice(0, 260)),
+              prefetchMethods: vkPrefetch.map(item => ({
+                method: item.method,
+                responseKeys: Object.keys(item.response || {}),
+                groupsCount: Array.isArray(item.response?.groups) ? item.response.groups.length : 0,
+                postsCount: Array.isArray(item.response?.items) ? item.response.items.length : 0,
+                group: item.response?.groups?.[0] ? {
+                  id: item.response.groups[0].id,
+                  name: item.response.groups[0].name,
+                  screen_name: item.response.groups[0].screen_name,
+                  description: String(item.response.groups[0].description || "").slice(0, 1000)
+                } : null,
+                posts: Array.isArray(item.response?.items) ? item.response.items.slice(0, 8).map(post => ({
+                  id: post.id,
+                  date: post.date,
+                  text: String(post.text || "").slice(0, 650)
+                })) : []
+              })).slice(0, 16),
               rawHead: body.slice(0, 900)
             } : {}),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
