@@ -788,6 +788,37 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
   }
   return "";
 }
+async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500) {
+  const artist = String(artistName || "").trim();
+  const track = String(trackName || "").trim();
+  if (!artist || !track) return "";
+  const params = new URLSearchParams({
+    term: artist + " " + track,
+    entity: "song",
+    limit: "15",
+    country: "US"
+  });
+  const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
+  const normalize = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const targetArtist = normalize(artist);
+  const targetTrack = normalize(track);
+  const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
+  const matches = (data?.results || []).filter(item => {
+    const itemArtist = normalize(item?.artistName);
+    const itemTrack = normalize(item?.trackName);
+    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
+      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
+    const trackMatch = itemTrack === targetTrack || itemTrack.startsWith(targetTrack + " ") ||
+      targetTrack.startsWith(itemTrack + " ");
+    return artistMatch && trackMatch && /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
+  });
+  if (!matches.length) return "";
+  // For a song appearing on compilations and reissues, prefer the earliest
+  // exact artist/title release date rather than the compilation's later year.
+  matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
+  return String(matches[0]?.releaseDate || "");
+}
 async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, isrc = "", timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
@@ -817,6 +848,13 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
     const isrcResults = await fetchGenreJson("https://musicbrainz.org/ws/2/recording/?" + isrcParams, timeoutMs);
     const isrcDate = findRecordingDate(isrcResults?.recordings);
     if (isrcDate) return isrcDate;
+  }
+
+  // Apple/iTunes has a public no-key search endpoint with exact track/artist
+  // metadata and release dates; use it before the slower title/album queries.
+  if (track) {
+    const appleDate = await getITunesTrackReleaseYear(artist, track);
+    if (appleDate) return appleDate;
   }
 
   // Recording first-release dates are often indexed even when Deezer has no
