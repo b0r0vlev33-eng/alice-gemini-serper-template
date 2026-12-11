@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, renderMusicProfile } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -318,4 +318,42 @@ test("Russian catalogue admits metal-scene artists but rejects generic Russian r
   assert.equal(isHeavyMusicCatalogArtist({ genres: [], sources: ["More Hate Productions"] }), true);
   assert.equal(isHeavyMusicCatalogArtist({ genres: ["Russian Rock"], sources: ["Altwall"] }), false);
   assert.equal(isHeavyMusicCatalogArtist({ genres: ["Pop Rock"], sources: ["General music directory"] }), false);
+});
+
+test("music profile combines Spotify and Yandex artists, tracks, counts and connection status", () => {
+  const output = renderMusicProfile({
+    spotifyConnected: true,
+    spotifyDataAvailable: true,
+    artists: [{ name: "Gojira" }],
+    tracks: [{ id: "sp-1", name: "Flying Whales", artists: [{ name: "Gojira" }] }],
+    recent: [{ id: "sp-r1" }, { id: "sp-r2" }],
+    saved: [{ id: "sp-s1" }],
+    primaryGenres: ["progressive metal"],
+    yandexMusic: {
+      connected: true,
+      artists: [{ name: "AMATORY" }],
+      recent: [{ id: "ym-1", name: "Космо" , artists: [{ name: "AMATORY" }] }],
+      saved: [{ id: "ym-2", name: "Черно-белые дни", artists: [{ name: "AMATORY" }] }]
+    }
+  });
+  assert.match(output, /Spotify \+ Яндекс Музыка/);
+  assert.match(output, /Spotify: подключён/);
+  assert.match(output, /Яндекс Музыка: подключена/);
+  assert.match(output, /Gojira/);
+  assert.match(output, /AMATORY/);
+  assert.match(output, /Spotify — история: 2; любимые треки: 1/);
+  assert.match(output, /Яндекс Музыка — история: 1; лайки: 1/);
+  assert.match(output, /progressive metal/);
+});
+
+test("music profile reports a temporarily unavailable Spotify catalog without hiding cached profile", () => {
+  const output = renderMusicProfile({
+    spotifyConnected: true,
+    spotifyDataAvailable: false,
+    artists: [{ name: "Gojira" }],
+    yandexMusic: { connected: false, recent: [], saved: [] }
+  });
+  assert.match(output, /подключён, но каталог временно не отдал свежие данные/);
+  assert.match(output, /Яндекс Музыка: не подключена/);
+  assert.match(output, /Gojira/);
 });
