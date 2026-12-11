@@ -79,6 +79,8 @@ const ROSTOV_CURRENT_ARTISTS = [
   { name: "Оранжевый Свет", genres: ["Russian Rock"], sources: ["Rostovchanka"], urls: ["https://rostovchanka-media.ru/dosug-i-kultura/konczertyi/"], status: "reported-in-regional-press" },
   { name: "Морок", genres: ["Dark Folk Rock"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
   { name: "Альгиз", genres: ["Folk"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
+  { name: "ROTTING FOLIAGE", genres: ["Black Metal"], sources: ["More Hate Productions"], urls: ["https://www.morehate.com/bands?id=345"], status: "reported-formed-2022" },
+  { name: "MOURNER", genres: [], sources: ["More Hate Productions"], urls: ["https://www.morehate.com/bands?id=345"], status: "historical-reference" },
   { name: "Чёрная Жемчужина", genres: ["Rock"], sources: ["DON24"], urls: ["https://don24.ru/rubric/afisha/chto-poslushat-v-rostove-kolumbiyskiy-death-metal-elektronnyy-hip-hop-i-old-skul.html"], status: "historical-report" },
   ...["Поляриs", "Йошкин КотЪ", "Джон Нэш", "Нет Неба", "8БИТ"].map(name => ({
     name, genres: [], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current"
@@ -252,6 +254,75 @@ export function parseImudbRussianGenreBands(html, genreName, genrePageUrl = "") 
   return [...entries.values()];
 }
 
+const STRAH_GENRES = {
+  Death: "Death Metal", Black: "Black Metal", Heavy: "Heavy Metal",
+  Thrash: "Thrash Metal", Doom: "Doom Metal", Gothic: "Gothic Metal",
+  Power: "Power Metal", Prog: "Progressive Metal", Folk: "Folk Metal",
+  Industrial: "Industrial Metal"
+};
+
+export function parseStrahRostovBands(html) {
+  const entries = new Map();
+  const pattern = /<a\\b[^>]*href=["']([^"']*\\/artist\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const rawLabel = normalize(match[2]);
+    const genreMatch = rawLabel.match(/·\\s*([A-Za-z]+)\\s+[\\d.]+$/);
+    const yearMatch = rawLabel.match(/\\b((?:19|20)\\d{2})\\b/);
+    const name = normalize(rawLabel.replace(/\\s+\\d{4}\\s*·.*$/, "").replace(/\\s*·\\s*[A-Za-z]+\\s+[\\d.]+$/, ""));
+    if (!name || name.length < 2 || name.length > 100) continue;
+    const genres = genreMatch && STRAH_GENRES[genreMatch[1]] ? [STRAH_GENRES[genreMatch[1]]] : [];
+    const href = match[1].startsWith("http") ? match[1] : "https://strahmusic.com" + match[1];
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    entries.set(key, {
+      name, genres, sources: ["Strah"], urls: [href, "https://strahmusic.com/city/ru/rostov-on-don/"],
+      country: "Россия", city: "Ростов-на-Дону",
+      formedYear: yearMatch ? Number(yearMatch[1]) : null,
+      status: "catalogued", artistType: "group"
+    });
+  }
+  return [...entries.values()];
+}
+
+export function parseImudbRostovBands(html, placePageUrl = "https://imudb.co/place/rostov-on-don/") {
+  const entries = new Map();
+  const pattern = /<a\\b[^>]*href=["']([^"']*\\/artist\\/[^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const rawHtml = match[2];
+    const rawLabel = normalize(rawHtml);
+    const heading = rawHtml.match(/<(?:strong|b|h[1-6])\\b[^>]*>([\\s\\S]*?)<\\/(?:strong|b|h[1-6])>/i);
+    const isGroup = /\\bgroup\\b|\\bband\\b|\\bduo\\b|\\bchoir\\b|\\bproject\\b/i.test(rawLabel);
+    if (!isGroup) continue;
+    const markers = /\\s+(?:Group\\s*·|Russian\\s+(?:[a-z-]+\\s+)?(?:band|metal)|Post-punk\\s+from\\s+Russia|Black\\s+Metal|Death\\s+Metal|Brutal\\s+Death|Folk\\s+Metal|Heavy\\s+Metal|Trance\\s+duo|Choir\\s*·)/i;
+    const marker = rawLabel.match(markers);
+    const inferredName = marker ? rawLabel.slice(0, marker.index).trim() : rawLabel;
+    const name = normalize(heading ? heading[1] : inferredName);
+    if (!name || name.length < 2 || name.length > 100) continue;
+    const genres = [];
+    const genreRules = [
+      [/death\\s*\\/\\s*black\\s+metal|black\\s*\\/\\s*death\\s+metal/i, "Blackened Death Metal"],
+      [/brutal\\s+death\\s+metal/i, "Brutal Death Metal"],
+      [/death\\s+metal/i, "Death Metal"],
+      [/black\\s+metal/i, "Black Metal"],
+      [/folk\\s+black\\s+metal/i, "Folk Black Metal"],
+      [/folk\\s+metal/i, "Folk Metal"],
+      [/heavy\\s+metal/i, "Heavy Metal"],
+      [/post-?punk/i, "Post-Punk"],
+      [/trance/i, "Trance"]
+    ];
+    for (const [patternGenre, label] of genreRules) if (patternGenre.test(rawLabel) && !genres.includes(label)) genres.push(label);
+    const href = match[1].startsWith("http") ? match[1] : "https://imudb.co" + match[1];
+    const yearMatch = rawLabel.match(/\\b((?:19|20)\\d{2})\\b/);
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    entries.set(key, {
+      name, genres, sources: ["IMUDB"], urls: [href, placePageUrl],
+      country: "Россия", city: "Ростов-на-Дону",
+      formedYear: yearMatch ? Number(yearMatch[1]) : null,
+      status: "catalogued", artistType: "group"
+    });
+  }
+  return [...entries.values()];
+}
+
 export function parseRostovRockGroups(html) {
   const groups = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -374,6 +445,30 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.succeeded.push("RostovRock:" + names.length);
   } catch (error) {
     diagnostics.failed.push("RostovRock:" + (error?.name || "Error"));
+  }
+
+  try {
+    diagnostics.attempted.push("Strah");
+    const response = await fetchWithTimeout("https://strahmusic.com/city/ru/rostov-on-don/", timeoutMs);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bands = parseStrahRostovBands(await response.text());
+    artists = mergeArtists(artists, bands);
+    if (bands.length) diagnostics.succeeded.push("Strah:" + bands.length);
+    else diagnostics.failed.push("Strah:NoBandRecordsParsed");
+  } catch (error) {
+    diagnostics.failed.push("Strah:" + (error?.name || "Error"));
+  }
+
+  try {
+    diagnostics.attempted.push("IMUDB-Rostov");
+    const response = await fetchWithTimeout("https://imudb.co/place/rostov-on-don/", timeoutMs);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bands = parseImudbRostovBands(await response.text());
+    artists = mergeArtists(artists, bands);
+    if (bands.length) diagnostics.succeeded.push("IMUDB-Rostov:" + bands.length);
+    else diagnostics.failed.push("IMUDB-Rostov:NoBandRecordsParsed");
+  } catch (error) {
+    diagnostics.failed.push("IMUDB-Rostov:" + (error?.name || "Error"));
   }
 
   try {
