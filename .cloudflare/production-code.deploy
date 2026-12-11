@@ -232,3 +232,7 @@ Final promotion after Cron consolidation:
 - The production Worker currently has exactly two active schedules: daily 07:00 MSK (0 4 UTC) and Friday 19:00 MSK (0 16 UTC).
 - The Cloudflare Free account is at its account-wide Cron limit, so the daily catalog refresh now runs within the existing daily radar invocation; the weekly digest remains on its existing Friday trigger.
 - Production deployment must omit the Wrangler triggers section and verify the two existing schedules are unchanged.
+
+Production promotion guard correction:
+- Pin checkout to the exact commit that triggered the workflow so workflow logic and checked-out configuration cannot come from different branch revisions.
+- Keep the two existing Free-plan Cron schedules unchanged; no third schedule is added because the account-wide limit is already reached.
