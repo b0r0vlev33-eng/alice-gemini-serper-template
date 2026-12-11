@@ -676,23 +676,62 @@ async function getDeezerGenres(artistName) {
     return detail?.genre?.name ? [detail.genre.name] : [];
   } catch { return []; }
 }
-async function getDeezerGenresById(artistId) {
+async function getDeezerGenresById(artistId, timeoutMs = 7000) {
   const id = String(artistId || "").replace(/^deezer-artist-/, "");
   if (!/^\d+$/.test(id)) return [];
-  const detail = await fetchGenreJson("https://api.deezer.com/artist/" + encodeURIComponent(id));
+  const detail = await fetchGenreJson("https://api.deezer.com/artist/" + encodeURIComponent(id), timeoutMs);
   const values = [
     detail?.genre?.name,
     ...(Array.isArray(detail?.genres?.data) ? detail.genres.data.map(item => item?.name) : [])
   ].map(value => String(value || "").trim()).filter(Boolean);
+  if (!values.length && Number(detail?.genre_id) > 0) {
+    const genre = await fetchGenreJson("https://api.deezer.com/genre/" + encodeURIComponent(detail.genre_id), timeoutMs);
+    if (genre?.name) values.push(String(genre.name));
+  }
   return [...new Map(values.map(value => [normalizeGenre(value), value])).values()];
 }
-async function getDeezerAlbumReleaseDate(albumId) {
+async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const id = String(albumId || "").replace(/^deezer-album-/, "");
   if (!/^\d+$/.test(id)) return "";
-  const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id));
+  const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   return String(detail?.release_date || "");
 }
-
+async function getDeezerTrackReleaseDate(trackId, timeoutMs = 7000) {
+  const id = String(trackId || "").replace(/^deezer-/, "");
+  if (!/^\d+$/.test(id)) return "";
+  const detail = await fetchGenreJson("https://api.deezer.com/track/" + encodeURIComponent(id), timeoutMs);
+  return String(detail?.release_date || detail?.album?.release_date || "");
+}
+async function getCachedMusicMetadata(db, key, loader, positiveTtlMs = 30 * 86400000) {
+  const now = Date.now();
+  if (db) {
+    try {
+      const cached = await getJson(db, key, null);
+      if (cached && Number(cached.expiresAt || 0) > now && cached.value !== undefined) return cached.value;
+    } catch { /* a cache failure must not block live enrichment */ }
+  }
+  const value = await loader();
+  if (db) {
+    const hasValue = Array.isArray(value) ? value.length > 0 : Boolean(value);
+    const ttlMs = hasValue ? positiveTtlMs : 6 * 3600000;
+    try {
+      await putJson(db, key, { value, expiresAt: now + ttlMs });
+    } catch { /* metadata remains usable even if D1 cache writes fail */ }
+  }
+  return value;
+}
+async function runMetadataJobs(jobs, concurrency = 2) {
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try { job.value = await job.load(); }
+      catch { job.value = job.fallback; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
+  return jobs;
+}
 export function normalizeDeezerTrack(item) {
   if (!item?.id || !item?.title || !item?.artist?.name) return null;
   const artist = String(item.artist.name);
@@ -724,7 +763,8 @@ export function normalizeDeezerTrack(item) {
     popularity: Math.max(0, Math.min(100, Math.round(rank / 10000))),
     _catalogSource: "deezer",
     _deezerArtistId: artistId,
-    _deezerAlbumId: albumId
+    _deezerAlbumId: albumId,
+    _deezerTrackId: String(item.id)
   };
 }
 export async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
@@ -755,17 +795,15 @@ const CURATED_ARTIST_GENRES = new Map([
   ["ауткаст", [{ source: "Altwall", genres: ["Alternative Metal"], url: "https://altwall.net/genres.php?show=13" }]],
   ["ease of disgust", [{ source: "Altwall", genres: ["Deathcore"], url: "https://altwall.net/groups.php?show=easeofdisgust" }]],
   ["vector of underground", [{ source: "Altwall", genres: ["Death Metal", "Experimental"], url: "https://altwall.net/groups.php?show=vector" }]],
-  ["totem", [{ source: "Altwall", genres: ["Melodic Metalcore"], url: "https://altwall.net/groups.php?show=totem" }]],
+  ["totem", [{ source: "Altwall", genres: ["Melodic Metalcore"] }]],
   ["akado", [{ source: "Altwall", genres: ["Nu Metal", "Visual Kei"], url: "https://altwall.net/genres.php?show=21" }]],
   ["tracktor bowling", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]],
   ["molecul", [{ source: "Altwall", genres: ["Electronic", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]]
 ]);
-
 export function getCuratedArtistGenreSources(artistName) {
   const key = String(artistName || "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
   return CURATED_ARTIST_GENRES.get(key) || [];
 }
-
 async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   const artistName = String(artist?.name || "").trim();
   const [spotify, musicbrainz, deezer, lastfm, catalogEntry] = await Promise.all([
@@ -802,58 +840,147 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   return { genres, sources, sourceCount: sources.length, sourceLinks };
 }
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
-  const deezerGenreCache = new Map();
-  const deezerAlbumCache = new Map();
-  const artistJobs = new Map();
+  const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
+  const deezerTracks = normalizedTracks.filter(track => track?._catalogSource === "deezer");
+  const artistJobs = new Map();
+  const albumJobs = new Map();
+  const trackJobs = new Map();
 
-  // Resolve every distinct artist, but limit concurrency so independent catalogs
-  // are not flooded when a ten-track recommendation contains ten new artists.
-  for (const track of tracks) {
-    if (track?._catalogSource === "deezer") continue;
+  for (const track of deezerTracks) {
+    const artistId = String(track._deezerArtistId || track.artists?.[0]?.id || "").replace(/^deezer-artist-/, "");
+    const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
+    const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
+    const artistName = String(track.artists?.[0]?.name || "").trim();
+    if (artistId && !artistJobs.has(artistId)) {
+      artistJobs.set(artistId, {
+        fallback: [],
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-artist/" + artistId, async () => {
+          const values = await getDeezerGenresById(artistId);
+          return values;
+        })
+      });
+    }
+    if (albumId && !albumJobs.has(albumId)) {
+      albumJobs.set(albumId, {
+        fallback: "",
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/" + albumId, async () =>
+          getDeezerAlbumReleaseDate(albumId))
+      });
+    }
+    if (trackId && !trackJobs.has(trackId)) {
+      trackJobs.set(trackId, {
+        fallback: "",
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/" + trackId, async () =>
+          getDeezerTrackReleaseDate(trackId), 14 * 86400000)
+      });
+    }
+    if (artistName && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
+      artistJobs.set("name:" + artistName.toLocaleLowerCase("ru"), {
+        fallback: { genres: [], sources: [], sourceCount: 0, sourceLinks: [] },
+        load: async () => {
+          const [musicbrainz, lastfm, catalogEntry] = await Promise.all([
+            getMusicBrainzGenres(artistName),
+            getLastFmGenres(artistName, env),
+            getMusicCatalogArtist(env.DB, artistName).catch(() => null)
+          ]);
+          const curated = getCuratedArtistGenreSources(artistName);
+          const votes = new Map();
+          const sources = [];
+          for (const [source, values] of [["MusicBrainz", musicbrainz], ["Last.fm", lastfm]]) {
+            if (values.length) { sources.push(source); addGenreVotes(votes, values, source); }
+          }
+          for (const item of curated) {
+            if (!sources.includes(item.source)) sources.push(item.source);
+            addGenreVotes(votes, item.genres, item.source);
+          }
+          if (catalogEntry?.genres?.length) {
+            for (const source of catalogEntry.sources || ["Altwall"]) {
+              if (!sources.includes(source)) sources.push(source);
+              addGenreVotes(votes, catalogEntry.genres, source);
+            }
+          }
+          const genres = [...votes.values()].map(item => ({
+            name: item.name, count: item.sources.size, sources: [...item.sources]
+          })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
+          return {
+            genres, sources, sourceCount: sources.length,
+            sourceLinks: [...new Set([...(catalogEntry?.urls || []), ...curated.map(item => item.url).filter(Boolean)])]
+          };
+        }
+      });
+    }
+  }
+
+  await runMetadataJobs([...artistJobs.values(), ...albumJobs.values(), ...trackJobs.values()], 2);
+
+  const artistValues = new Map();
+  for (const [id, job] of artistJobs) {
+    if (id.startsWith("name:")) continue;
+    artistValues.set(id, job.value || []);
+  }
+  const artistNames = new Map([...artistJobs].filter(([id]) => id.startsWith("name:"))
+    .map(([id, job]) => [id.slice(5), job.value || empty]));
+  const albumValues = new Map([...albumJobs].map(([id, job]) => [id, job.value || ""]));
+  const trackValues = new Map([...trackJobs].map(([id, job]) => [id, job.value || ""]));
+
+  const nonDeezerTracks = normalizedTracks.filter(track => track?._catalogSource !== "deezer");
+  const nonDeezerArtists = new Map();
+  for (const track of nonDeezerTracks) {
     const artist = track?.artists?.[0];
     if (!artist?.name) continue;
     const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
-    if (!artistJobs.has(key)) artistJobs.set(key, { artist, result: empty });
+    if (!nonDeezerArtists.has(key)) nonDeezerArtists.set(key, { artist, value: empty });
   }
-  const jobs = [...artistJobs.entries()];
+  const jobs = [...nonDeezerArtists.entries()];
   let cursor = 0;
   const worker = async () => {
     while (cursor < jobs.length) {
       const [key, job] = jobs[cursor++];
-      try { job.result = await getVerifiedArtistGenres(accessToken, job.artist, env); }
-      catch { job.result = empty; }
-      artistJobs.set(key, job);
+      try { job.value = await getVerifiedArtistGenres(accessToken, job.artist, env); }
+      catch { job.value = empty; }
+      nonDeezerArtists.set(key, job);
     }
   };
   await Promise.all(Array.from({ length: Math.min(2, jobs.length) }, () => worker()));
 
-  return Promise.all(tracks.map(async track => {
-    if (track?._catalogSource === "deezer") {
-      const artistId = track._deezerArtistId || track.artists?.[0]?.id || "";
-      const albumId = track._deezerAlbumId || track.album?.id || "";
-      if (artistId && !deezerGenreCache.has(artistId)) {
-        deezerGenreCache.set(artistId, getDeezerGenresById(artistId).catch(() => []));
-      }
-      if (albumId && !deezerAlbumCache.has(albumId)) {
-        deezerAlbumCache.set(albumId, getDeezerAlbumReleaseDate(albumId).catch(() => ""));
-      }
-      const [genreNames, releaseDate] = await Promise.all([
-        artistId ? deezerGenreCache.get(artistId) : [],
-        albumId ? deezerAlbumCache.get(albumId) : ""
-      ]);
-      const genres = genreNames.map(name => ({ name, count: 1, sources: ["Deezer"] }));
-      return {
-        ...track,
-        album: { ...track.album, release_date: track.album?.release_date || releaseDate },
-        genreInfo: { genres, sources: genres.length ? ["Deezer"] : [], sourceCount: genres.length ? 1 : 0 }
-      };
+  return normalizedTracks.map(track => {
+    if (track?._catalogSource !== "deezer") {
+      const artist = track?.artists?.[0];
+      if (!artist?.name) return { ...track, genreInfo: empty };
+      const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
+      return { ...track, genreInfo: nonDeezerArtists.get(key)?.value || empty };
     }
-    const artist = track?.artists?.[0];
-    if (!artist?.name) return { ...track, genreInfo: empty };
-    const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
-    return { ...track, genreInfo: artistJobs.get(key)?.result || empty };
-  }));
+    const artistId = String(track._deezerArtistId || track.artists?.[0]?.id || "").replace(/^deezer-artist-/, "");
+    const artistName = String(track.artists?.[0]?.name || "").toLocaleLowerCase("ru");
+    const deezerGenres = artistValues.get(artistId) || [];
+    const secondary = artistNames.get(artistName) || empty;
+    const genres = new Map();
+    const sources = new Set();
+    for (const genre of deezerGenres) {
+      const key = normalizeGenre(genre);
+      genres.set(key, { name: genre, count: 1, sources: ["Deezer"] });
+      sources.add("Deezer");
+    }
+    for (const genre of secondary.genres || []) {
+      const key = normalizeGenre(genre.name);
+      const existing = genres.get(key);
+      const genreSources = [...new Set([...(existing?.sources || []), ...(genre.sources || [])])];
+      genres.set(key, { name: existing?.name || genre.name, count: genreSources.length, sources: genreSources });
+    }
+    const releaseDate = String(track.album?.release_date || albumValues.get(String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "")) ||
+      trackValues.get(String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "")) || "");
+    return {
+      ...track,
+      album: { ...track.album, release_date: releaseDate },
+      genreInfo: {
+        genres: [...genres.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4),
+        sources: [...new Set([...sources, ...(secondary.sources || [])])],
+        sourceCount: new Set([...sources, ...(secondary.sources || [])]).size,
+        sourceLinks: secondary.sourceLinks || []
+      }
+    };
+  });
 }
 export function buildVoiceTrackSummary(title, tracks, note = "", limit = 4) {
   const selected = (Array.isArray(tracks) ? tracks : []).slice(0, Math.max(1, Math.min(4, Number(limit) || 4)));
