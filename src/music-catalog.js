@@ -642,36 +642,47 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    // DARKSIDE can stall or throttle concurrent directory requests. Fetch two
-    // deterministic letters sequentially per day with a longer source-specific timeout;
-    // cumulative D1 merge preserves previous groups while A-Z rotates safely.
-    const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 2);
-    const pages = await mapInBatches(letters, 1, async letter => {
-      try {
-        const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
-        const response = await fetchWithTimeout(url, Math.max(timeoutMs, 15000));
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const bytes = await response.arrayBuffer();
-        let html;
-        try { html = new TextDecoder("windows-1251").decode(bytes); }
-        catch { html = new TextDecoder().decode(bytes); }
-        return parseDarksideBandEntries(html);
-      } catch (error) {
-        diagnostics.failed.push("DARKSIDE:" + letter + ":" + describeFetchError(error));
-        return [];
-      }
-    });
-    const darksideEntries = mergeArtists(...pages);
+    let darksideEntries = [];
+    try {
+      const url = "https://www.darkside.ru/bands/";
+      const response = await fetchWithTimeout(url, Math.max(timeoutMs, 20000));
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const bytes = await response.arrayBuffer();
+      let html;
+      try { html = new TextDecoder("windows-1251").decode(bytes); }
+      catch { html = new TextDecoder().decode(bytes); }
+      darksideEntries = parseDarksideBandEntries(html);
+      if (!darksideEntries.length) throw new Error("No band records parsed");
+      diagnostics.succeeded.push("DARKSIDE:full:" + darksideEntries.length +
+        ":russian=" + darksideEntries.filter(item => item.country === "Россия").length);
+    } catch (primaryError) {
+      diagnostics.failed.push("DARKSIDE:full:" + describeFetchError(primaryError));
+      const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 2);
+      const pages = await mapInBatches(letters, 1, async letter => {
+        try {
+          const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
+          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 25000));
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const bytes = await response.arrayBuffer();
+          let html;
+          try { html = new TextDecoder("windows-1251").decode(bytes); }
+          catch { html = new TextDecoder().decode(bytes); }
+          return parseDarksideBandEntries(html);
+        } catch (error) {
+          diagnostics.failed.push("DARKSIDE:" + letter + ":" + describeFetchError(error));
+          return [];
+        }
+      });
+      darksideEntries = mergeArtists(...pages);
+      if (darksideEntries.length) diagnostics.succeeded.push("DARKSIDE:fallback:" +
+        darksideEntries.length + ":letters=" + letters.join(""));
+      else diagnostics.failed.push("DARKSIDE:NoBandRecordsParsed");
+    }
     artists = mergeArtists(artists, darksideEntries.map(item => ({
       name: item.name, country: item.country, genres: [],
       sources: ["DARKSIDE"], urls: [item.url, "https://www.darkside.ru/bands/"],
       artistType: "group"
     })));
-    const parsedCount = pages.reduce((sum, page) => sum + page.length, 0);
-    if (parsedCount) diagnostics.succeeded.push("DARKSIDE:" + parsedCount +
-      ":letters=" + letters.join("") +
-      ":russian=" + darksideEntries.filter(item => item.country === "Россия").length);
-    else diagnostics.failed.push("DARKSIDE:NoBandRecordsParsed");
   } catch (error) {
     diagnostics.failed.push("DARKSIDE:" + describeFetchError(error));
   }
