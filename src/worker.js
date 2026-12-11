@@ -373,7 +373,7 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
-        { name: "DARKSIDE bands", url: "https://www.darkside.ru/bands/index.phtml?letter=R", timeoutMs: 12000 },
+        { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 12000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
