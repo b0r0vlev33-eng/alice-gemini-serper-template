@@ -210,3 +210,5 @@ Production code deployment retry 2026-12-11:
 - Verify the exact three existing schedules via the read-only Cloudflare schedules API before and after deployment.
 - Do not add, remove, or modify schedules; fail closed if the current schedule set differs.
 - Production code was uploaded in the prior attempt, but Wrangler's attempt to update Cron Triggers failed with account Free-plan limit 5 (Cloudflare error 10072).
+
+Retry after fixing the Cloudflare schedules response parser; read and preserve existing Cron Triggers.
