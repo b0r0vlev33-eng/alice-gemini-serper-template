@@ -639,17 +639,37 @@ function addGenreVotes(target, values, source) {
     target.set(key, item);
   }
 }
+let musicBrainzRequestQueue = Promise.resolve();
+let musicBrainzLastRequestAt = 0;
 async function fetchGenreJson(url, timeoutMs = 4500) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const perform = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": "PersonalMusicBot/1.0 (music metadata)",
+          "Accept": "application/json"
+        },
+        signal: controller.signal
+      });
+      return response.ok ? await response.json().catch(() => null) : null;
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+  };
+  if (!String(url).startsWith("https://musicbrainz.org/ws/2/")) return perform();
+  const previous = musicBrainzRequestQueue;
+  let release;
+  musicBrainzRequestQueue = new Promise(resolve => { release = resolve; });
+  await previous;
   try {
-    const response = await fetch(url, {
-      headers: { "User-Agent": "PersonalMusicBot/1.0 (genre metadata)" },
-      signal: controller.signal
-    });
-    return response.ok ? await response.json().catch(() => null) : null;
-  } catch { return null; }
-  finally { clearTimeout(timer); }
+    const waitMs = Math.max(0, musicBrainzLastRequestAt + 1000 - Date.now());
+    if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+    musicBrainzLastRequestAt = Date.now();
+    return await perform();
+  } finally {
+    release();
+  }
 }
 async function getMusicBrainzGenres(artistName) {
   if (!artistName) return [];
@@ -880,12 +900,14 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
 async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
   const cacheKey = "music-metadata/artist-name/" + encodeURIComponent(String(artistName || "").toLocaleLowerCase("ru"));
   return getCachedMusicMetadata(env.DB, cacheKey, async () => {
-    const [musicbrainz, lastfm, catalogEntry] = await Promise.all([
-      getMusicBrainzGenres(artistName),
-      getLastFmGenres(artistName, env),
-      getMusicCatalogArtist(env.DB, artistName).catch(() => null)
-    ]);
+    const catalogEntry = await getMusicCatalogArtist(env.DB, artistName).catch(() => null);
     const curated = getCuratedArtistGenreSources(artistName);
+    // Do not call slow external genre APIs when an attributed catalog or
+    // curated Altwall entry already provides a usable answer.
+    const needsExternalLookup = !catalogEntry?.genres?.length && !curated.some(item => item.genres?.length);
+    const [musicbrainz, lastfm] = needsExternalLookup
+      ? await Promise.all([getMusicBrainzGenres(artistName), getLastFmGenres(artistName, env)])
+      : [[], []];
     const votes = new Map();
     const sources = [];
     for (const [source, values] of [["MusicBrainz", musicbrainz], ["Last.fm", lastfm]]) {
@@ -988,7 +1010,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       }
     }
   }
-  await runMetadataJobs([...releaseJobs.values()], 1, 1000);
+  await runMetadataJobs([...releaseJobs.values()], 2);
 
   const artistValues = new Map();
   for (const [id, job] of artistJobs) {
