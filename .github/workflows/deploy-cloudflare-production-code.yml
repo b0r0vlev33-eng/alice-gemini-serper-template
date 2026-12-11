@@ -85,8 +85,8 @@ jobs:
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules" \
             -o "$RUNNER_TEMP/production-crons-before.json"
-          cat "$RUNNER_TEMP/production-crons-before.json" | jq '{success, schedules: [.result[]?.cron]}'
-          actual="$(jq -c '[.result[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
+          cat "$RUNNER_TEMP/production-crons-before.json" | jq '{success, schedules: [.result.schedules[]?.cron]}'
+          actual="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
           expected='["0 16 * * 5","0 3 * * *","0 4 * * *"]'
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-before.json")" = "true"
           if [[ "$actual" != "$expected" ]]; then
@@ -121,9 +121,9 @@ jobs:
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules" \
             -o "$RUNNER_TEMP/production-crons-after.json"
-          cat "$RUNNER_TEMP/production-crons-after.json" | jq '{success, schedules: [.result[]?.cron]}'
-          before="$(jq -c '[.result[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
-          after="$(jq -c '[.result[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json")"
+          cat "$RUNNER_TEMP/production-crons-after.json" | jq '{success, schedules: [.result.schedules[]?.cron]}'
+          before="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
+          after="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json")"
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-after.json")" = "true"
           if [[ "$before" != "$after" ]]; then
             echo "::error::Production Cron Triggers changed during code deployment."
