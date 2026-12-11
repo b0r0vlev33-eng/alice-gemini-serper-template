@@ -1,0 +1,630 @@
+name: Cloudflare access check
+
+on:
+  push:
+    branches:
+      - "cloudflare/migration-foundation"
+    paths:
+      - "src/**"
+      - "api/**"
+      - "test/**"
+      - "migrations/**"
+      - "wrangler.toml"
+      - "wrangler.test.toml"
+      - "package.json"
+      - "package-lock.json"
+      - ".cloudflare/**"
+      - ".github/workflows/cloudflare-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cloudflare-migration-check-v3-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Cloudflare authentication
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/user/tokens/verify)"
+          echo "$response" | jq '{success, errors}'
+          echo "$response" | jq -e '.success == true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: List accessible D1 databases
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database")"
+          echo "$response" | jq '{success, result: [.result[] | {name, uuid}]}'
+          echo "$response" | jq -e '.success == true and ([.result[] | select(.name == "personal-assistant-db")][0].uuid != [.result[] | select(.name == "personal-assistant-test-db")][0].uuid)'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify test D1 is isolated from production
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const readId = path => fs.readFileSync(path, "utf8").match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
+          const testId = readId("wrangler.test.toml");
+          const productionId = readId("wrangler.toml");
+          if (!testId || !productionId || testId === productionId) {
+            throw new Error("Test and production D1 database IDs must both exist and must differ.");
+          }
+          console.log("Verified separate test D1 database.");
+          NODE
+
+      - name: Apply pending remote D1 migrations
+        run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.test.toml --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify remote migration status
+        run: npx --yes wrangler@4 d1 migrations list DB --remote --config wrangler.test.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify created tables
+        run: npx --yes wrangler@4 d1 execute DB --remote --config wrangler.test.toml --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy isolated test Worker
+        run: npx --yes wrangler@4 deploy --config wrangler.test.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Diagnose public DNS and test Worker reachability
+        run: |
+          set +e
+          host="personal-assistant-migration-test.b0r0vlev33.workers.dev"
+          echo "Runner resolver:"
+          getent ahosts "$host" || true
+          echo "Cloudflare DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Google DNS-over-HTTPS:"
+          curl --silent --show-error --max-time 10 "https://dns.google/resolve?name=$host&type=A" | jq '{Status,Answer}'
+          echo "Worker health response:"
+          curl --silent --show-error --max-time 15 -i "https://$host/health" || true
+
+      - name: Retry isolated Telegram setup after DNS propagation
+        if: github.event_name == 'push' && (github.event.head_commit.message == 'Retry isolated Telegram setup after DNS propagation' || github.event.head_commit.message == 'Diagnose Cloudflare worker hostname DNS')
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ISOLATED_TEST_TELEGRAM_BOT_TOKEN: ${{ secrets.ISOLATED_TEST_TELEGRAM_BOT_TOKEN }}
+          PRODUCTION_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" || { echo "Missing ISOLATED_TEST_TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$TEST_CRON_SECRET" || { echo "Missing TEST_CRON_SECRET"; exit 1; }
+          if [[ -n "$PRODUCTION_TELEGRAM_BOT_TOKEN" && "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" == "$PRODUCTION_TELEGRAM_BOT_TOKEN" ]]; then
+            echo "Refusing to register the production Telegram bot on the isolated test Worker."
+            exit 1
+          fi
+          printf '%s' "$ISOLATED_TEST_TELEGRAM_BOT_TOKEN" | npx --yes wrangler@4 secret put TELEGRAM_BOT_TOKEN --config wrangler.test.toml
+          printf '%s' "$TEST_CRON_SECRET" | npx --yes wrangler@4 secret put CRON_SECRET --config wrangler.test.toml
+          me="$(curl --silent --show-error --max-time 10 "https://api.telegram.org/bot$ISOLATED_TEST_TELEGRAM_BOT_TOKEN/getMe")"
+          echo "$me" | jq '{ok: .ok, username: .result.username}'
+          echo "$me" | jq -e '.ok == true'
+          echo "Waiting for the newly deployed workers.dev hostname to propagate..."
+          sleep 45
+          for attempt in 1 2 3; do
+            response="$(curl --silent --show-error --max-time 30 \
+              -X POST \
+              -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              --data '{}' \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)"
+            echo "$response" | jq .
+            if echo "$response" | jq -e '.ok == true and .webhook == "registered" and .commands == "registered" and .menuButton == "commands"' >/dev/null; then
+              echo "Isolated Telegram webhook and command menu are ready."
+              exit 0
+            fi
+            detail="$(echo "$response" | jq -r '.detail // ""')"
+            if [[ "$detail" != *"resolve host"* ]]; then
+              echo "Telegram setup failed for a non-DNS reason; stopping without retry."
+              exit 1
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Telegram DNS is still propagating; retrying in 30 seconds (attempt $((attempt + 1))/3)."
+              sleep 30
+            fi
+          done
+          echo "Telegram could not resolve the test Worker hostname after retries."
+          exit 1
+
+      - name: Test Worker health endpoint and D1 binding
+        run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health
+
+      - name: Report configured integrations without exposing credentials
+        run: |
+          response="$(curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error https://personal-assistant-migration-test.b0r0vlev33.workers.dev/health/integrations)"
+          echo "$response" | jq '{database, integrations}'
+          echo "$response" | jq -e '.ok == true and .stage == "integration-readiness"'
+
+      - name: Smoke-test configured provider APIs without changing account data
+        id: provider_smoke
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped provider smoke test: TEST_CRON_SECRET is not configured in GitHub Actions."
+            echo "spotify_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          response="$(curl --retry 3 --retry-delay 2 --retry-connrefused --fail --silent --show-error \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"skipSpotify":false,"skipGemini":true,"forceBing":true}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+            echo "$response" | jq '{readOnly, checks}'
+          for provider in ozon kinopoisk; do
+            provider_status="$(echo "$response" | jq -r ".checks.$provider.status // \"unknown\"")"
+            if [[ "$provider_status" == "quota_exhausted" ]]; then
+              echo "::warning::$provider search provider is configured but its Serper credit quota is exhausted; Bing RSS fallback is checked separately."
+            fi
+          done
+          if [[ "$(echo "$response" | jq -r '.checks.ozon.status // "unknown"')" == "quota_exhausted" ]]; then
+            echo "ozon_quota_exhausted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ozon_quota_exhausted=false" >> "$GITHUB_OUTPUT"
+          fi
+          if ! echo "$response" | jq -e '(.checks.bingFallback.ozonProductResults >= 1) and (.checks.bingFallback.kinopoiskCardFound == true) and (.checks.bingFallback.kinopoiskRatingFound == true)' >/dev/null; then
+            echo "::warning::Bing RSS is reachable, but it did not return enough verified marketplace/cinema cards; user-facing search links remain available as a fallback."
+          fi
+          gemini_status="$(echo "$response" | jq -r '.checks.gemini.status // "unknown"')"
+          if [[ "$gemini_status" == "temporary_error" || "$gemini_status" == "rate_limited" ]]; then
+            echo "::warning::Gemini is temporarily unavailable ($gemini_status); provider status is reported, but unrelated deployment checks continue."
+          fi
+          spotify_status="$(echo "$response" | jq -r '.checks.spotify.status // "unknown"')"
+          spotify_api_verified="$(echo "$response" | jq -r '.checks.spotify.apiVerified // false')"
+          if [[ "$spotify_status" == "ok" && "$spotify_api_verified" == "true" ]]; then
+            echo "spotify_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "spotify_ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Spotify live recommendation test skipped: provider status is $spotify_status."
+          fi
+          echo "$response" | jq -e '.ok == true and .readOnly == true and
+            (.checks.telegram.status != "rejected" and .checks.telegram.status != "unreachable") and
+            (.checks.gemini.status == "ok" or .checks.gemini.status == "temporary_error" or .checks.gemini.status == "timeout" or .checks.gemini.status == "rate_limited" or .checks.gemini.status == "skipped") and
+            ((.checks.ozon.status != "rejected" and .checks.ozon.status != "unreachable") or .checks.ozon.httpStatus == 400) and
+            (.checks.cinema.status != "rejected" and .checks.cinema.status != "unreachable") and
+            ((.checks.kinopoisk.status != "rejected" and .checks.kinopoisk.status != "unreachable") or .checks.kinopoisk.httpStatus == 400) and
+            (.checks.bingFallback.status == "ok" or .checks.bingFallback.status == "unreachable" or .checks.bingFallback.status == "no_relevant_results" or .checks.bingFallback.status == "error") and
+            ((.checks.spotify.status == "ok" and .checks.spotify.apiVerified == true) or .checks.spotify.status == "rate_limited" or .checks.spotify.status == "catalog_unavailable" or .checks.spotify.status == "skipped" or .checks.spotify.status == "not_configured")'
+
+      - name: Probe free search providers individually in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          for provider in duckduckgo mojeek yahoo google startpage aol; do
+            echo "Testing free search provider: $provider"
+            printf -v payload '{"skipSpotify":true,"skipGemini":true,"forceAlternativeSearch":true,"alternativeSearchProviders":["%s"]}' "$provider"
+            response="$(curl --silent --show-error --max-time 35 -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" -H "Content-Type: application/json" --data "$payload" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/integration-smoke-test)"
+            echo "$response" | jq --arg provider "$provider" '.checks.freeSearchAlternatives.providers[$provider]'
+          done
+      - name: Allow Spotify rate-limit window to clear
+        if: steps.provider_smoke.outputs.spotify_ready == 'true'
+        run: sleep 35
+
+      - name: Generate a real Spotify recommendation in isolated test mode
+        if: steps.provider_smoke.outputs.spotify_ready == 'true'
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          if [[ -z "$TEST_CRON_SECRET" ]]; then
+            echo "Skipped Spotify recommendation test: TEST_CRON_SECRET is not configured."
+            exit 0
+          fi
+          failed=0
+          for mode in personal adjacent familiar russian foreign; do
+            live_query=""
+            if [[ "$mode" == "russian" ]]; then live_query="&live=true"; fi
+            response="$(curl --max-time 90 --silent --show-error \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=spotify-smoke-$GITHUB_RUN_ID$live_query")"
+            echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
+            if [[ "$mode" == "russian" ]]; then
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 4 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))' >/dev/null || failed=1
+            else
+              echo "$response" | jq -e '.ok == true and .readOnly == true and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited")' >/dev/null || failed=1
+            fi
+          done
+          test "$failed" = "0"
+
+      - name: Test D1 JSON storage read/write/delete
+        run: curl --retry 5 --retry-delay 2 --retry-connrefused --fail --silent --show-error -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/storage-check
+
+      - name: Verify Telegram webhook route is mounted and protected
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST -H "Content-Type: application/json" -d '{}' https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-webhook)
+          test "$status" = "401"
+
+      - name: Verify Telegram setup endpoint is protected
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/telegram-setup)
+          test "$status" = "401"
+
+      - name: Verify Alice webhook route
+        run: |
+          status=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)
+          test "$status" = "200"
+
+      - name: Scan public coupon sources in isolated D1
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --silent --show-error --max-time 20 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/coupon-source-check)"
+          echo "$response" | jq '{scannedSources, couponsFound, couponsSaved, sources, sampleCoupons}'
+          echo "$response" | jq -e '.ok == true and .scannedSources >= 2 and .couponsFound >= 1 and (.sources | length == 4)'
+      - name: Validate live film recommendations in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"kind":"film"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/recommendation-test)"
+          echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, minimumRating, allRatingsAtLeastMinimum, youtubeEnabled, youtubeReviewCount, youtubeCuratedCount, youtubeCurated, candidates}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and .dynamicCount >= 1 and .youtubeEnabled == true and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+
+      - name: Validate live series recommendations in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"kind":"series"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/recommendation-test)"
+          echo "$response" | jq '{ok, kind, candidateCount, minimumRating, allRatingsAtLeastMinimum, candidates}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .kind == "series" and .candidateCount >= 1 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+
+      - name: Validate weekly free cinema availability in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/cinema/free-digest-test)"
+          echo "$response" | jq '{ok, error, readOnly, telegramDelivery, candidatesDiscovered, watchedExcludedCount, candidatesChecked, availableCount, freeTitles, newFreeTitles, minimumRating, allRatingsAtLeastMinimum, items}'
+          echo "$response" | jq -e '.ok == true and .readOnly == true and .telegramDelivery == false and .candidatesChecked >= 1 and .watchedExcludedCount >= 0 and .minimumRating == 5 and .allRatingsAtLeastMinimum == true'
+
+      - name: Inspect public Kinopoisk profile in isolated Worker (read-only)
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"userId":"6549773"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/kinopoisk/profile-diagnostic)"
+          echo "$response" | jq '{readOnly, userId, status, source, httpStatus, pageTitle, hasListContainer, itemCount, totalVotes, maxImportableVotes, sampleTitles, apiStatus, apiHttpStatus, apiItemCount, finalUrlHost, profilePageStatus, votesPageStatus, pagesChecked}'
+          if ! echo "$response" | jq -e '.readOnly == true and .status == "ok" and .itemCount >= 1' >/dev/null; then
+            echo "::warning::Kinopoisk public profile is not importable anonymously; diagnostic details above show whether it is blocked, private, or unavailable."
+          fi
+
+      - name: Validate live current-day news feeds in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/news/digest-test)"
+          echo "$response" | jq '{testOnly, cacheWarmed, telegramDelivery, date, groups, currentDayCount, recentFallbackCount, sourceCount, availableItemCounts, availableSourceCounts, selectedSourceCounts, sourceAvailability, items}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .cacheWarmed == true and .telegramDelivery == false'
+          if ! echo "$response" | jq -e '.currentDayCount >= 3' >/dev/null; then
+            echo "::warning::Fewer than three current-day news items were found; inspect feed freshness. The bot may use its explicit recent-48-hour fallback."
+          fi
+
+      - name: Probe direct Ozon and Yandex Market catalogs in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          for marketplace in ozon yandex wildberries; do
+            response="$(curl --fail --silent --show-error --max-time 12 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              --data "{\"marketplace\":\"$marketplace\",\"query\":\"Sony WH-1000XM5\"}" \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/marketplace/direct-search-test)"
+            echo "$response" | jq '{readOnly, marketplace, status, httpStatus, itemCount, items, finalHost}'
+            if ! echo "$response" | jq -e '.readOnly == true and .status == "usable_results" and .itemCount >= 1' >/dev/null; then
+              echo "::warning::Direct $marketplace catalog did not provide parseable public product cards; it will not be enabled as a fallback."
+            elif [[ "$marketplace" == "wildberries" ]] && ! echo "$response" | jq -e 'any(.items[]; (.price // 0) > 0)' >/dev/null; then
+              echo "::warning::Wildberries returned product cards but no confirmed prices; do not enable price comparison yet."
+            fi
+          done
+
+      - name: Verify Ozon search or labeled Wildberries fallback returns real product cards
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"query":"Sony WH-1000XM5"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/ozon/search-test)"
+          echo "$response" | jq '{ok, testOnly, readOnly, query, productCount, ozonProductCount, wildberriesProductCount, fallbackMarketplace, productLinks, result}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and ((.fallbackMarketplace == "ozon" and .ozonProductCount >= 1 and all(.ozonProductLinks[]; startswith("https://www.ozon.ru/product/"))) or (.fallbackMarketplace == "wildberries" and .wildberriesProductCount >= 1 and (.result | contains("это другой маркетплейс")) and all(.wildberriesProductLinks[]; startswith("https://www.wildberries.ru/catalog/"))))'
+
+      - name: Refresh public music catalogs in isolated D1
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 150 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/catalog-test)"
+          echo "$response" | jq '{testOnly, artistCount, genreCount, attributedArtistCount, russianArtistCount, rostovArtistCount, historicalRostovArtistCount, currentRostovArtistCount, newlyFoundArtists, topGenres, topCities, sourceCounts, diagnostics}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .artistCount >= 100 and .genreCount >= 100 and .attributedArtistCount >= 100 and .russianArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true))'
+      - name: Probe MelodicMetal and VK music sources in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 45 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/source-probe-test)"
+          echo "$response" | jq '{testOnly, results}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false'
+          if ! echo "$response" | jq -e '[.results[] | select((.name == "DARKSIDE full band directory" or .name == "DARKSIDE official links W" or .name == "DARKSIDE official links X") and .status == 200 and .parsedBandCount > 0)] | length >= 1' >/dev/null; then
+            echo "::warning::No alternate DARKSIDE directory endpoint returned usable band records; keep the existing cached catalogue and use other sources."
+          fi
+          if ! echo "$response" | jq -e '[.results[] | select(.name == "More Hate Russian metal label catalog" and .status == 200 and .parsedBandCount >= 100)] | length == 1' >/dev/null; then
+            echo "::warning::More Hate label roster is unavailable or its parser found too few groups; other catalogues remain active."
+          fi
+      - name: Verify Russian music recommendations against refreshed Russian artist catalog
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          for mode in personal adjacent familiar foreign russian; do
+            profile="$mode-live-$GITHUB_RUN_ID"
+            test_profile="migration-test-spotify-$profile"
+            seed="$(curl --fail --silent --show-error --max-time 15 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=$test_profile")"
+            echo "$seed" | jq '{ok, testOnly, profileSeed, artists, knownListenedTracksExcluded, productionDataAccessed}'
+            echo "$seed" | jq -e '.ok == true and .testOnly == true and .productionDataAccessed == false'
+            response="$(curl --fail --silent --show-error --max-time 120 \
+              -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+              "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=$profile")"
+            echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
+            if [[ "$mode" == "russian" ]]; then
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and contains("Открыть в Deezer") and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
+            else
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == $mode and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited") and (.recommendationText | length >= 20)' --arg mode "$mode"
+            fi
+          done
+          live_profile="russian-live-provider-$GITHUB_RUN_ID"
+          live_test_profile="migration-test-spotify-$live_profile"
+          live_seed="$(curl --fail --silent --show-error --max-time 15 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=$live_test_profile")"
+          echo "$live_seed" | jq -e '.ok == true and .productionDataAccessed == false'
+          live_response="$(curl --fail --silent --show-error --max-time 120 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=russian&profile=$live_profile&live=true")"
+          echo "$live_response" | jq '{ok, readOnly, mode, candidateSource, status, trackCount, recommendationText}'
+          echo "$live_response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
+
+      - name: Validate YouTube song of the day in isolated Worker
+        # A transient third-party YouTube failure must not skip the independent
+        # Alice voice-route checks later in this isolated workflow.
+        continue-on-error: true
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 40 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/song-of-day-test)"
+          echo "$response" | jq '{ok, testOnly, telegramDelivery, candidateCount, songOfDay, candidates}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .candidateCount >= 1 and (.songOfDay.url | contains("youtube.com"))'
+      - name: Live marketplace comparison smoke test (read-only)
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --silent --show-error --max-time 35 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"query":"Sony WH-1000XM5"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/_internal/marketplace-compare-check)"
+          echo "$response" | jq '{configured, query, savedCouponsAvailable, ozonCardFound, yandexCardFound, wildberriesCardFound, comparison}'
+          echo "$response" | jq -e '.configured == true'
+          if ! echo "$response" | jq -e '.ozonCardFound == true or .yandexCardFound == true or .wildberriesCardFound == true' >/dev/null; then
+            echo "::warning::No parsed product cards were returned by Ozon, Yandex Market, or the Wildberries fallback for this query."
+          fi
+      - name: Smoke-test Alice webhook without spending Gemini quota
+        run: |
+          response="$(curl --fail --silent --show-error --max-time 12 \
+            -X POST -H "Content-Type: application/json" \
+            --data '{"request":{"command":""}}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api)"
+          echo "$response" | jq '{response: {text: .response.text}}'
+          echo "$response" | jq -e '.response.text | type == "string" and contains("Привет!") and length <= 120'
+
+      - name: Exercise Alice voice routes in isolated Worker (film, news, music, shopping)
+        id: alice_voice
+        continue-on-error: true
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          SPOTIFY_READY: ${{ steps.provider_smoke.outputs.spotify_ready }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -n "$TEST_CRON_SECRET"
+          curl --fail --silent --show-error --max-time 10 -X POST \
+            -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=migration-test-spotify-alice-run-$GITHUB_RUN_ID" | jq -e '.ok == true and .testOnly == true'
+          curl --fail --silent --show-error --max-time 10 -X POST \
+            -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/profile-seed-test?profile=migration-test-spotify-alice-run-$GITHUB_RUN_ID" | jq -e '.ok == true and .testOnly == true'
+          failures=()
+          ask_alice() {
+            local command="$1"
+            local suffix="$2"
+            local payload
+            local identity="${3:-voice-$suffix-$GITHUB_RUN_ID}"
+            payload="$(jq -n --arg command "$command" --arg id "voice-$suffix-$GITHUB_RUN_ID" --arg identity "$identity" '{
+              request: {command: $command},
+              session: {
+                session_id: $id,
+                user: {user_id: $identity},
+                application: {application_id: ""}
+              },
+              version: "1.0"
+            }')"
+            curl --fail --silent --show-error --max-time 75 \
+              -X POST -H "Content-Type: application/json" \
+              --data "$payload" \
+              https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api
+          }
+
+          run_case() {
+            local name="$1"
+            local command="$2"
+            local suffix="$3"
+            local validator="$4"
+            local response
+            local status
+            local identity="${5:-voice-$suffix-$GITHUB_RUN_ID}"
+            local started_ms
+            started_ms="$(date +%s%3N)"
+            response="$(ask_alice "$command" "$suffix" "$identity")"
+            status=$?
+            local elapsed_ms=$(( $(date +%s%3N) - started_ms ))
+            echo "Alice scenario: $name (${elapsed_ms}ms)"
+            if [[ "$elapsed_ms" -gt 4200 ]]; then
+              echo "::warning::Alice $name took ${elapsed_ms}ms; target response budget is 4200ms."
+              if [[ "$name" == "music" ]]; then
+                echo "::error::Alice music exceeded the 4200ms response target."
+                failures+=("$name: response exceeded 4200ms")
+              fi
+            fi
+            if [[ "$status" -ne 0 ]]; then
+              echo "::error::Alice $name request failed (curl exit $status)."
+              failures+=("$name: request failed")
+              return 0
+            fi
+            echo "$response" | jq '{text: .response.text, cinemaKind: .user_state_update.last_cinema_kind, recommendationType: .user_state_update.last_recommendation_type, musicRecommendationCount: (.user_state_update.last_music_recommendations | length), musicRecommendations: [.user_state_update.last_music_recommendations[]? | {id, title, primaryArtist}]}'
+            if ! echo "$response" | jq -e "$validator" >/dev/null; then
+              echo "::error::Alice $name returned an unexpected response."
+              failures+=("$name: unexpected response")
+            fi
+          }
+
+          run_case "film" "Посоветуй фильм" "film" '(.response.text | type == "string" and length > 0) and .user_state_update.last_cinema_kind == "film"'
+          run_case "news" "Новости Ростова" "news" '.response.text | type == "string" and contains("Новости Ростова и области") and (contains("1.") or contains("2.") or contains("3.") or contains("4.") or contains("5."))'
+          # Keep Alice's recommendation history separate from the independent
+          # Spotify provider smoke profile so neither test consumes the other's pool.
+          if [[ "$SPOTIFY_READY" == "true" ]]; then
+            music_validator='(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length) == 4'
+          else
+            # Under provider degradation return only safe tracks actually found;
+            # never relax history or feedback exclusions to force four results.
+            music_validator='(.response.text | type == "string" and length > 0) and (.user_state_update.last_music_recommendations | length >= 1 and length <= 4)'
+          fi
+          run_case "music" "Посоветуй музыку" "music" "$music_validator" "migration-test-spotify-alice-run-$GITHUB_RUN_ID"
+          run_case "shopping" "Найди на Ozon робот-пылесос" "shopping" '.response.text | type == "string" and length > 0 and (contains("Ozon") or contains("озон") or contains("карточек"))'
+
+          if [[ "${#failures[@]}" -gt 0 ]]; then
+            printf 'Alice voice scenario failures: %s\\n' "${failures[@]}"
+            exit 1
+          fi
+
+      - name: Verify Telegram music likes and dislikes affect the next recommendation batch in isolated D1
+        id: telegram_music_feedback
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          http_status="$(curl --silent --show-error --max-time 150 -o /tmp/music-feedback-result.json -w '%{http_code}' \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/feedback-test?profile=run-$GITHUB_RUN_ID")"
+          cat /tmp/music-feedback-result.json | jq '{ok, testOnly, telegramDelivery, stage, error, before, like, dislike, nextRecommendations, nextRecommendationCount}'
+          test "$http_status" = "200"
+          cat /tmp/music-feedback-result.json | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .like.accepted == true and .like.preferenceSaved == true and .dislike.accepted == true and .dislike.excludedAfterRemovingHistoryExclusion == true and .nextRecommendationCount >= 1'
+
+      - name: Enforce Alice and Telegram music recommendation smoke results
+        if: always()
+        env:
+          ALICE_VOICE_OUTCOME: ${{ steps.alice_voice.outcome }}
+          TELEGRAM_FEEDBACK_OUTCOME: ${{ steps.telegram_music_feedback.outcome }}
+        run: |
+          set -euo pipefail
+          echo "Alice voice scenarios: $ALICE_VOICE_OUTCOME"
+          echo "Telegram music feedback: $TELEGRAM_FEEDBACK_OUTCOME"
+          test "$ALICE_VOICE_OUTCOME" = "success"
+          test "$TELEGRAM_FEEDBACK_OUTCOME" = "success"
+
+      - name: Verify scheduled digest routes stay protected
+        run: |
+          daily=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/daily-metal-trends)
+          weekly=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/weekly-metal-digest)
+          cinema=$(curl --silent --output /dev/null --write-out "%{http_code}" -X POST https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/weekly-free-cinema)
+          test "$daily" = "401"
+          test "$weekly" = "401"
+          test "$cinema" = "401"
+
+      - name: Verify Spotify OAuth routes remain gated without secrets
+        run: |
+          login=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/login)
+          callback=$(curl --silent --output /dev/null --write-out "%{http_code}" https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/callback)
+          [[ "$login" = "503" || "$login" = "302" ]]
+          [[ "$callback" = "503" || "$callback" = "400" ]]
