@@ -1203,12 +1203,17 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
   const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
   const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
-  const reusableCandidateTracks = candidateCache?.mode === mode &&
+  const cachedCandidateTracks = candidateCache?.mode === mode &&
     JSON.stringify(candidateCache?.searchGenres || []) === JSON.stringify(searchGenres) &&
     Number.isFinite(candidateCacheUpdatedAt) &&
     Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
       ? (Array.isArray(candidateCache.tracks) ? candidateCache.tracks : [])
       : [];
+  const injectedTestCandidateTracks = env.MIGRATION_TEST_MODE === "true" &&
+    Array.isArray(options.testCandidateTracks) ? options.testCandidateTracks : [];
+  const reusableCandidateTracks = injectedTestCandidateTracks.length
+    ? injectedTestCandidateTracks
+    : cachedCandidateTracks;
   // A fresh cache with several alternatives already satisfies the request;
   // rerank it against current likes/dislikes without waiting on external APIs.
   const hasReusableCandidateCache = reusableCandidateTracks.length >= recommendationTarget * 3;
