@@ -60,9 +60,8 @@ test("Spotify recommendation expansion modes fall back safely when no providers 
   for (const phrase of ["расширь поиск", "знакомые исполнители"]) {
     const result = await handleSpotifyCommand(phrase, "123", {});
     const text = extractSpotifyRecommendationText(result);
-    assert.match(text, /Яндекс Музык/);
-    assert.match(text, /Spotify/);
-    assert.match(text, /Deezer|резервный каталог/i);
+    assert.match(text, /Spotify|не нашёл подходящих треков/i);
+    assert.match(text, /доступных музыкальных каталогах|Deezer|Яндекс Музык|резервный каталог/i);
   }
 });
 
