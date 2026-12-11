@@ -1399,7 +1399,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
-      const artistNames = [...new Set(candidates.slice(0, 6).map(String).filter(Boolean))];
+      const artistNames = [...new Set(candidates.slice(0, mode === "russian" ? 16 : 6).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
           const [quoted, plain] = await Promise.all([
@@ -1427,11 +1427,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
       }, 4),
-      searchInWaves(candidates.slice(0, 16), async name => {
+      searchInWaves(candidates.slice(0, mode === "russian" ? 48 : 16), async name => {
         const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      }, 8)
+      }, mode === "russian" ? 12 : 8)
     ]);
     const exactTracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     let tracks = exactTracks;
