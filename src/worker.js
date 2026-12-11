@@ -580,18 +580,14 @@ export default {
       const recommend = async (command = "персональные рекомендации") => {
         const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
         await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", isolatedMusicProfileSeed());
-        await putJson(env.DB, "music-candidates/chat-" + profile.id + ".json", {
-          mode: "new",
-          searchGenres: ["progressive metal", "groove metal", "metalcore", "djent", "deathcore"],
-          updatedAt: new Date().toISOString(),
-          tracks: isolatedMusicCandidateSeed()
-        });
         const profileEnv = {
           ...env,
           USER_PROFILE_ID: profile.id,
           USER_PROFILE_PREFERENCES: profile.profile.preferences || []
         };
-        const result = await handleSpotifyCommand(command, profile.id, profileEnv);
+        const result = await handleSpotifyCommand(command, profile.id, profileEnv, {
+          testCandidateTracks: isolatedMusicCandidateSeed()
+        });
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
         if (typeof result?.afterSend === "function" && tracks.length) await result.afterSend(tracks.length);
@@ -602,11 +598,18 @@ export default {
         if (before.tracks.length < 2) {
           return Response.json({ ok: false, stage: "baseline", status: before.summary.status, trackCount: before.tracks.length }, { status: 502 });
         }
+        const seededArtistCounts = new Map();
+        for (const track of isolatedMusicCandidateSeed()) {
+          const artist = String(track.artists?.[0]?.name || "").toLocaleLowerCase("ru");
+          seededArtistCounts.set(artist, (seededArtistCounts.get(artist) || 0) + 1);
+        }
         const likedTrack = before.tracks.find(track =>
           String(track.primaryArtist || "").toLocaleLowerCase("ru") === "bullet for my valentine"
+        ) || before.tracks.find(track =>
+          (seededArtistCounts.get(String(track.primaryArtist || "").toLocaleLowerCase("ru")) || 0) >= 2
         );
         if (!likedTrack) {
-          return Response.json({ ok: false, stage: "baseline-liked-artist-missing", trackCount: before.tracks.length }, { status: 502 });
+          return Response.json({ ok: false, stage: "baseline-no-repeatable-artist", trackCount: before.tracks.length }, { status: 502 });
         }
         const dislikedTrack = before.tracks.find(track =>
           String(track.id) !== String(likedTrack.id) &&
