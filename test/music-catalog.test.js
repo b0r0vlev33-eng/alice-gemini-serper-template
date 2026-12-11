@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeFetchError, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
+import { describeFetchError, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
 
 test("catalog fetch errors are described without throwing", () => {
   const timeout = new Error("The request timed out\nwhile reading");
@@ -251,4 +251,14 @@ test("catalog fetch diagnostics preserve safe error details", () => {
   const timeout = new Error("The operation was aborted due to timeout");
   timeout.name = "AbortError";
   assert.equal(describeFetchError(timeout), "AbortError:The operation was aborted due to timeout");
+});
+
+test("More Hate roster parser extracts unique group names and links", () => {
+  const html = '<a href="bands.php">BANDS</a><a href="bands.php?id=5">L.I.G.O.</a><a href="bands.php?id=216">ABORTED FETUS</a><a href="bands.php?id=217">L.I.G.O.</a>';
+  const bands = parseMoreHateBands(html);
+  assert.deepEqual(bands.map(item => item.name), ["L.I.G.O.", "ABORTED FETUS"]);
+  assert.deepEqual(bands[0].genres, []);
+  assert.deepEqual(bands[0].sources, ["More Hate Productions"]);
+  assert.deepEqual(bands[0].urls, ["https://www.morehate.com/bands.php?id=5", "https://www.morehate.com/bands.php?id=217"]);
+  assert.equal(bands[0].artistType, "group");
 });
