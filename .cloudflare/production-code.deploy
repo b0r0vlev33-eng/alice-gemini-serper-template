@@ -330,3 +330,16 @@ Music-only production deployment retry 2026-12-11:
 - Re-trigger the exact same guarded music-only code deployment. Keep D1 data, secrets, @MyMetalAssistantBot webhook, Telegram menu, and all existing Cron Triggers unchanged.
 
 PRODUCTION_DEPLOYMENT_HOLD_PENDING_LIVE_METADATA_VALIDATION
+
+
+Music command delivery correction — 2026-12-11:
+- Spotify HTTP 429 must not short-circuit independent Yandex Music and Deezer catalog searches.
+- Telegram music commands use bounded fast provider requests while retaining a ten-track recommendation target.
+- Keep the 50% maximum for previously listened tracks, deduplication, dislike exclusions, and source-accurate links.
+- Regression tests now cover all 26 inline menu actions, including the music catalog action, and the Deezer fallback response.
+- Full automated suite passed on candidate commit 5dbce17a80bf28d1b2a91498004027159da5c2e7.
+- Production read-only diagnostics previously confirmed Telegram webhook is healthy and Spotify catalog search is rate-limited; Gemini remains skipped to preserve quota.
+- Preserve @MyMetalAssistantBot, webhook, production D1 user data, secrets, and the two existing Cron Triggers.
+
+Enable production Telegram self-test
+APPROVE_PRODUCTION_DEPLOYMENT
