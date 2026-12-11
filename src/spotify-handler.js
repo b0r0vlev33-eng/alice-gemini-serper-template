@@ -248,7 +248,7 @@ async function getMusicProfile(accessToken, env = {}, options = {}) {
     "/me/player/recently-played?limit=20"
   ];
   const results = await Promise.all(paths.map(async path => {
-    const { response, data } = await spotifyRequest(path, accessToken);
+    const { response, data } = await spotifyRequest(path, accessToken, { fast: options.fast });
     if (!response.ok) return [];
     return Array.isArray(data?.items) ? data.items : [];
   }));
@@ -261,14 +261,15 @@ async function getMusicProfile(accessToken, env = {}, options = {}) {
       for (const range of topTrackRanges) {
         const { response, data } = await spotifyRequest(
           "/me/top/tracks?time_range=" + range + "&limit=20",
-          accessToken
+          accessToken,
+          { fast: options.fast }
         );
         if (response.ok && Array.isArray(data?.items) && data.items.length) return data.items;
       }
       return [];
     })(),
-    getPagedLibrary(accessToken, "/me/tracks", options.lightweight ? 1 : 3),
-    options.lightweight ? Promise.resolve([]) : getPagedLibrary(accessToken, "/me/albums")
+    getPagedLibrary(accessToken, "/me/tracks", options.lightweight ? 1 : 3, { fast: options.fast }),
+    options.lightweight ? Promise.resolve([]) : getPagedLibrary(accessToken, "/me/albums", 3, { fast: options.fast })
   ]);
   const recent = recentRaw.map(x => x.track).filter(Boolean);
   const saved = savedTrackItems.map(x => x.track).filter(Boolean);
@@ -366,9 +367,9 @@ async function getListenedTrackIds(accessToken) {
   return new Set(tracks.map(track => String(track?.id || "")).filter(Boolean));
 }
 
-async function searchSpotifyTracks(accessToken, query, limit=20) {
+async function searchSpotifyTracks(accessToken, query, limit=20, options = {}) {
   const params = new URLSearchParams({q:query,type:"track",limit:String(limit)});
-  const {response,data}=await spotifyRequest("/search?"+params,accessToken);
+  const {response,data}=await spotifyRequest("/search?"+params,accessToken,options);
   if(!response.ok) {
     const message = String(data?.error?.message || data?.error || "unknown").slice(0,120);
     console.warn("Spotify catalog search failed:", response.status, message);
@@ -1048,7 +1049,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // replaced by a reduced profile: the same artists, history and library data
   // are merged with the cached snapshot after both refreshes settle.
   const liveProfilePromise = accessToken && !cachedProfileFresh && Date.now() >= spotifyRateLimitedUntil
-    ? getMusicProfile(accessToken, env, { lightweight: true }).catch(error => {
+    ? getMusicProfile(accessToken, env, { lightweight: true, fast: options.fast }).catch(error => {
         if (error?.status !== 429) console.warn("Spotify profile refresh failed:", error?.name || "Error");
         return null;
       })
@@ -1221,7 +1222,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
-            return (await searchSpotifyTracks(accessToken, item.query, 50))
+            return (await searchSpotifyTracks(accessToken, item.query, 50, { fast: options.fast }))
               .map(track => ({ ...track, _discoveryGenre: item.genre }));
           } catch (error) {
             if (error?.status === 429) spotifyRateLimited = true;
@@ -1230,7 +1231,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         }, 2),
         searchInWaves(candidates.slice(0, artistSearchLimit), async name => {
           try {
-            const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20);
+            const found = await searchSpotifyTracks(accessToken, 'artist:"' + name + '"', 20, { fast: options.fast });
             return found.filter(track => (track.artists || []).some(a =>
               String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
           } catch (error) {
@@ -1357,7 +1358,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
-      searchSpotifyTracks(accessToken, term, 50).catch(error => { if (error?.status === 429) spotifyRateLimited = true; return []; })
+      searchSpotifyTracks(accessToken, term, 50, { fast: options.fast }).catch(error => { if (error?.status === 429) spotifyRateLimited = true; return []; })
     );
     const fallbackRanked = uniqueTracks(fallbackBatches.flat())
       .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, fallbackTerms) -
