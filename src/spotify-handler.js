@@ -742,18 +742,16 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
   const album = String(albumName || "").trim();
   if (!artist || !album || album === "Альбом не указан") return "";
   const query = '"' + artist + '" "' + album + '" album release date year';
-  try {
-    // Use the no-key Bing RSS path as a free fallback after structured catalogs.
-    const response = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
-    const trustedDomains = [
-      "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
-      "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
-      "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org"
-    ];
-    const normalize = value => String(value || "").normalize("NFKC")
-      .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
-    const albumTerms = normalize(album).split(" ").filter(term => term.length > 1);
+  const trustedDomains = [
+    "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
+    "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
+    "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org"
+  ];
+  const normalize = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
+  const albumTerms = normalize(album).split(" ").filter(term => term.length > 1);
+  const extractYear = response => {
     const candidates = (response?.organic || []).map(item => {
       let host = "";
       try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
@@ -773,6 +771,18 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
     }
     const ranked = [...votes].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
     return ranked[0]?.[0] || "";
+  };
+  try {
+    // Prefer the free no-key Bing RSS path; use the already-configured Serper
+    // account only when Bing returns no attributable year.
+    const bing = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
+    const bingYear = extractYear(bing);
+    if (bingYear) return bingYear;
+    if (env.SERPER_API_KEY) {
+      const serper = await searchWebResults(query, env.SERPER_API_KEY, { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
+      return extractYear(serper);
+    }
+    return "";
   } catch {
     return "";
   }
