@@ -464,6 +464,11 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
           { artistName: "Tracktor Bowling", collectionName: "Черта", releaseDate: "2005-06-01T00:00:00Z" }
         ] }), { status: 200 });
       }
+      if (params.get("entity") === "song" && term.includes("iTunes track fallback")) {
+        return new Response(JSON.stringify({ results: [
+          { artistName: "No Album Date Artist", trackName: "iTunes track fallback", releaseDate: "2024-02-01T00:00:00Z" }
+        ] }), { status: 200 });
+      }
       return new Response(JSON.stringify({ results: [] }), { status: 200 });
     }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
@@ -570,6 +575,18 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     artists: [{ id: "yandex-arcanum", name: "Arcanum Sanctum" }],
     album: { name: "Pax (Instrumental Version)", release_date: "" },
     _catalogSource: "yandex"
+  }, {
+    id: "yandex-itunes-year-fallback",
+    name: "iTunes track fallback",
+    artists: [{ id: "yandex-itunes-artist", name: "No Album Date Artist" }],
+    album: { name: "No Album Date", release_date: "" },
+    _catalogSource: "yandex"
+  }, {
+    id: "yandex-falling-in-reverse",
+    name: "Coming Home",
+    artists: [{ id: "yandex-fir-artist", name: "Falling in Reverse" }],
+    album: { name: "Coming Home", release_date: "2017-01-01" },
+    _catalogSource: "yandex"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -587,6 +604,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[13].album.release_source, "Bandcamp");
     assert.equal(first[14].album.release_date, "2026-11-06", "Arcanum Sanctum instrumental EP year should use the official Bandcamp release date");
     assert.equal(first[14].album.release_source, "Bandcamp");
+    assert.equal(first[15].album.release_date, "2024-02-01", "track-level Apple Music lookup should fill a missing album year");
+    assert.ok(first[16].genreInfo.genres.includes("Post-Hardcore"), "Falling in Reverse should receive attributed MusicBrainz genres");
+    assert.ok(first[16].genreInfo.sources.includes("MusicBrainz"));
     const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
     assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
     assert.match(curatedCard.text, /^<b>Проверка<\/b>/);
@@ -601,7 +621,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(first[2].genreInfo.genres.some(genre => genre.name === "Post-Grunge"));
     assert.ok(first[3].genreInfo.genres.some(genre => genre.name === "Melodic Metalcore"));
     assert.ok(first[4].genreInfo.genres.some(genre => genre.name === "Post-Black Metal"));
-    assert.ok(store.has("music-metadata/artist-name/v2/tracktor%20bowling"));
+    assert.ok(store.has("music-metadata/artist-name/v3/tracktor%20bowling"));
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/v3/202"));
     assert.ok(store.has("music-metadata/deezer-track/v4/304"));
