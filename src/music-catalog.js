@@ -291,8 +291,8 @@ function mergeArtists(...collections) {
 export function getSeedMusicCatalog() {
   return mergeArtists(
     SEED_ARTISTS.map(([name, genres]) => ({ name, genres, sources: ["Altwall"], urls: ["https://altwall.net/genres.php"] })),
-    ROSTOV_ARCHIVE_NAMES.map(name => ({ name, genres: [], sources: ["RostovRock Archive"], urls: ["https://www.rostovrock.ru/groups"], status: "historical" })),
-    ROSTOV_CURRENT_ARTISTS
+    ROSTOV_ARCHIVE_NAMES.map(name => ({ name, genres: [], sources: ["RostovRock Archive"], urls: ["https://www.rostovrock.ru/groups"], status: "historical", country: "Россия", city: "Rostov-on-Don", artistType: "group" })),
+    ROSTOV_CURRENT_ARTISTS.map(artist => ({ ...artist, country: "Россия", city: "Rostov-on-Don", artistType: "group" }))
   );
 }
 
@@ -344,7 +344,8 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (!names.length) throw new Error("No group records parsed");
     artists = mergeArtists(artists, names.map(name => ({
       name, genres: [], sources: ["RostovRock Archive"],
-      urls: ["https://www.rostovrock.ru/groups"], status: "historical"
+      urls: ["https://www.rostovrock.ru/groups"], status: "historical",
+      country: "Россия", city: "Rostov-on-Don", artistType: "group"
     })));
     diagnostics.succeeded.push("RostovRock:" + names.length);
   } catch (error) {
