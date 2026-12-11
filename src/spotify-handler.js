@@ -67,6 +67,10 @@ async function spotifyRequest(path, accessToken, options = {}) {
       if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
         spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + retryAfterSeconds * 1000);
       }
+    } else if (response.status >= 500) {
+      // Spotify catalog outages are not user errors. Open a short circuit so
+      // the same recommendation request can use Deezer/Yandex immediately.
+      spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + 120000);
     }
     if (response.status !== 429 || attempt === maxAttempts - 1) break;
 
@@ -1292,7 +1296,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
             return (await searchSpotifyTracks(accessToken, item.query, 50, { fast: options.fast }))
               .map(track => ({ ...track, _discoveryGenre: item.genre }));
           } catch (error) {
-            if (error?.status === 429) spotifyRateLimited = true;
+            if (error?.status === 429 || error?.status >= 500) spotifyRateLimited = true;
             return [];
           }
         }, 2),
@@ -1302,7 +1306,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
             return found.filter(track => (track.artists || []).some(a =>
               String(a.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
           } catch (error) {
-            if (error?.status === 429) spotifyRateLimited = true;
+            if (error?.status === 429 || error?.status >= 500) spotifyRateLimited = true;
             return [];
           }
         }, 3)
