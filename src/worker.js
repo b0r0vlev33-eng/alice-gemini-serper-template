@@ -788,10 +788,20 @@ export default {
     }
 
     const run = async () => {
+      const isCatalog = controller.cron === "0 3 * * *";
       const isDaily = controller.cron === "0 4 * * *";
       const isWeekly = controller.cron === "0 16 * * 5";
-      if (!isDaily && !isWeekly) {
+      if (!isCatalog && !isDaily && !isWeekly) {
         console.warn("Unknown scheduled trigger", controller.cron);
+        return;
+      }
+      if (isCatalog) {
+        try {
+          const result = await refreshMusicCatalog(env.DB);
+          console.log("Music catalog refreshed", result);
+        } catch (error) {
+          console.warn("Music catalog refresh failed:", error?.name || "Error");
+        }
         return;
       }
 
@@ -801,9 +811,6 @@ export default {
         headers: { authorization: env.CRON_SECRET ? "Bearer " + env.CRON_SECRET : "" }
       });
       if (isDaily) {
-        const musicCatalogPromise = refreshMusicCatalog(env.DB)
-          .then(result => console.log("Music catalog refreshed", result))
-          .catch(error => console.warn("Music catalog refresh failed:", error?.name || "Error"));
         const newsSnapshotPromise = getTodayNewsSnapshot()
           .then(async snapshot => {
             await putJson(env.DB, "news/today-snapshot.json", snapshot);
@@ -824,7 +831,7 @@ export default {
         const body = await response.text();
         if (!response.ok) console.error("Daily music radar failed", { status: response.status, body });
         else console.log("Daily music radar completed", { result: body });
-        await Promise.all([newsSnapshotPromise, musicCatalogPromise]);
+        await newsSnapshotPromise;
         return;
       }
 
