@@ -105,6 +105,17 @@ function fetchWithTimeout(url, timeoutMs = 7000) {
   }).finally(() => clearTimeout(timer));
 }
 
+export async function mapInBatches(items, batchSize, mapper) {
+  const values = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Math.min(values.length || 1, Number(batchSize) || 1));
+  const results = [];
+  for (let offset = 0; offset < values.length; offset += size) {
+    const batch = await Promise.all(values.slice(offset, offset + size).map(mapper));
+    results.push(...batch);
+  }
+  return results;
+}
+
 export function selectAltwallGenreBatch(discoveredGenres, dayNumber = Math.floor(Date.now() / 86400000), batchSize = 24) {
   const available = (discoveredGenres || []).filter(item => ALT_WALL_GENRES.some(name =>
     name.toLocaleLowerCase("en") === String(item.name || "").toLocaleLowerCase("en")
@@ -444,7 +455,7 @@ export function selectMusicCatalogSnapshotArtists(mergedArtists, currentArtists 
 }
 
 export async function refreshMusicCatalog(db, options = {}) {
-  const timeoutMs = Math.max(1500, Math.min(10000, Number(options.timeoutMs) || 7000));
+  const timeoutMs = Math.max(1500, Math.min(10000, Number(options.timeoutMs) || 9000));
   const previous = await getJson(db, CATALOG_KEY, { artists: [], genres: [] }).catch(() => ({ artists: [], genres: [] }));
   const diagnostics = { attempted: [], succeeded: [], failed: [] };
   let artists = getSeedMusicCatalog();
@@ -573,7 +584,7 @@ export async function refreshMusicCatalog(db, options = {}) {
   ];
   try {
     diagnostics.attempted.push("IMUDB");
-    const pages = await Promise.all(imudbGenres.map(async ([slug, genreName]) => {
+    const pages = await mapInBatches(imudbGenres, 3, async ([slug, genreName]) => {
       try {
         const url = "https://imudb.co/genre/" + slug + "/russia/";
         const response = await fetchWithTimeout(url, timeoutMs);
@@ -583,7 +594,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         diagnostics.failed.push("IMUDB:" + slug + ":" + (error?.name || "Error"));
         return [];
       }
-    }));
+    });
     const bands = pages.flat();
     artists = mergeArtists(artists, bands);
     if (bands.length) diagnostics.succeeded.push("IMUDB:" + bands.length);
@@ -597,7 +608,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     // small deterministic letter batch daily; cumulative D1 merge preserves
     // previously discovered groups while the complete alphabet rotates.
     const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 5);
-    const pages = await Promise.all(letters.map(async letter => {
+    const pages = await mapInBatches(letters, 3, async letter => {
       try {
         const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
         const response = await fetchWithTimeout(url, timeoutMs);
@@ -611,7 +622,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         diagnostics.failed.push("DARKSIDE:" + letter + ":" + (error?.name || "Error"));
         return [];
       }
-    }));
+    });
     const darksideEntries = mergeArtists(...pages);
     artists = mergeArtists(artists, darksideEntries.map(item => ({
       name: item.name, country: item.country, genres: [],
