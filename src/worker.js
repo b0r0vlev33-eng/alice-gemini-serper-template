@@ -483,7 +483,7 @@ export default {
       }
       if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
       try {
-        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 8500 });
+        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 8500, skipImudb: true });
         return Response.json({ ok: true, testOnly: true, telegramDelivery: false, ...result });
       } catch (error) {
         return Response.json({ ok: false, testOnly: true, error: String(error?.message || error).slice(0, 180) }, { status: 502 });
@@ -533,10 +533,6 @@ export default {
         { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
         { name: "MelodicMetal Wayback CDX", url: "https://web.archive.org/cdx/search/cdx?url=melodicmetal.ru/*&output=json&filter=statuscode:200&filter=mimetype:text/html&collapse=urlkey&limit=20" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
-        { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
-        { name: "IMUDB Russian atmospheric black metal", url: "https://imudb.co/genre/atmospheric-black-metal/russia/", timeoutMs: 12000 },
-        { name: "IMUDB Russian gothic metal", url: "https://imudb.co/genre/gothic-metal/russia/", timeoutMs: 12000 },
-        { name: "IMUDB Russian thrash metal", url: "https://imudb.co/genre/thrash-metal/russia/", timeoutMs: 12000 },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
         { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
