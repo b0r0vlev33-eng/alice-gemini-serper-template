@@ -745,16 +745,29 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName
   const trustedDomains = [
     "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
     "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
-    "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org"
+    "discogs.com", "last.fm", "4words.ru", "nashe.ru", "ru.wikipedia.org",
+    "slot.ru", "louna.ru", "metal-archives.com", "mastersland.org",
+    "play.coreradio.ru", "sub-cult.ru", "rockcult.ru", "disco.market",
+    "spirit-of-metal.com", "prostars.org", "1tv.ru"
   ];
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
   const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
   const searchFor = async (target, kind) => {
     const targetAliases = kind === "track" && normalize(target) === "сентябрь"
       ? ["сентябрь", "september"]
       : [normalize(target)];
-    const targetTerms = targetAliases.map(alias => alias.split(" ").filter(term => term.length > 1));
+    const targetTerms = targetAliases.flatMap(alias => {
+      const normalized = normalize(alias);
+      const latin = latinize(alias);
+      return [normalized, latin].map(value => value.split(" ").filter(term => term.length > 1));
+    });
     const query = kind === "track"
       ? '"' + artist + '" "' + target + '" song release date year'
       : '"' + artist + '" "' + target + '" album release date year';
@@ -762,12 +775,18 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName
       const candidates = (response?.organic || []).map(item => {
         let host = "";
         try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
-        const text = normalize(String(item.title || "") + " " + String(item.snippet || ""));
+        const rawText = String(item.title || "") + " " + String(item.snippet || "");
+        const text = normalize(rawText);
+        const latinText = latinize(rawText);
         const trusted = trustedDomains.some(domain => host === domain || host.endsWith("." + domain));
-        const artistMatch = artistAliases.some(alias => alias && text.includes(alias));
-        const targetMatch = targetTerms.some(terms => terms.length > 0 && terms.every(term => text.includes(term)));
-        const years = [...new Set((String(item.title || "") + " " + String(item.snippet || ""))
-          .match(/\b(?:19|20)\d{2}\b/g) || [])];
+        const artistMatch = artistAliases.some(alias => alias &&
+          (text.includes(alias) || latinText.includes(latinize(alias))));
+        const targetMatch = targetTerms.some(terms => terms.length > 0 &&
+          terms.every(term => text.includes(term) || latinText.includes(latinize(term))));
+        const allYears = [...new Set(rawText.match(/\b(?:19|20)\d{2}\b/g) || [])];
+        const contextual = [...rawText.matchAll(/(?:album|single|release(?:d| date)?|released on|вышел|вышла|вышедший|релиз|альбом|сингл|дата выпуска|дата релиза)[^0-9]{0,60}((?:19|20)\d{2})/gi)]
+          .map(match => match[1]);
+        const years = contextual.length ? contextual : allYears.length ? [allYears.sort((a, b) => Number(a) - Number(b))[0]] : [];
         return { trusted, artistMatch, targetMatch, years };
       }).filter(item => item.trusted && item.artistMatch && item.targetMatch && item.years.length);
       if (!candidates.length) return "";
@@ -815,16 +834,23 @@ async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500
   const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
+  const equivalent = (left, right) => normalize(left) === normalize(right) || latinize(left) === latinize(right);
   const targetArtist = normalize(artist);
   const targetTrack = normalize(track);
   const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
   const matches = (data?.results || []).filter(item => {
     const itemArtist = normalize(item?.artistName);
     const itemTrack = normalize(item?.trackName);
-    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
-      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
-    const trackMatch = itemTrack === targetTrack || itemTrack.startsWith(targetTrack + " ") ||
-      targetTrack.startsWith(itemTrack + " ");
+    const artistMatch = artistAliases.some(alias => equivalent(itemArtist, alias) ||
+      latinize(itemArtist).startsWith(latinize(alias) + " ") || latinize(alias).startsWith(latinize(itemArtist) + " "));
+    const trackMatch = equivalent(itemTrack, targetTrack) || latinize(itemTrack).startsWith(latinize(targetTrack) + " ") ||
+      latinize(targetTrack).startsWith(latinize(itemTrack) + " ");
     return artistMatch && trackMatch && /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
   });
   if (!matches.length) return "";
@@ -846,15 +872,22 @@ async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500
   const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
+  const equivalent = (left, right) => normalize(left) === normalize(right) || latinize(left) === latinize(right);
   const targetArtist = normalize(artist);
   const targetAlbum = normalize(album);
   const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
   const matches = (data?.results || []).filter(item => {
     const itemArtist = normalize(item?.artistName);
     const itemAlbum = normalize(item?.collectionName);
-    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
-      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
-    return artistMatch && itemAlbum === targetAlbum &&
+    const artistMatch = artistAliases.some(alias => equivalent(itemArtist, alias) ||
+      latinize(itemArtist).startsWith(latinize(alias) + " ") || latinize(alias).startsWith(latinize(itemArtist) + " "));
+    return artistMatch && equivalent(itemAlbum, targetAlbum) &&
       /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
   });
   if (!matches.length) return "";
@@ -1121,6 +1154,11 @@ async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
     };
   });
 }
+function validMusicReleaseDate(value) {
+  const date = String(value || "").trim();
+  return /^(?:19|20)\d{2}(?:-\d{2}(?:-\d{2})?(?:T.*)?)?$/.test(date) ? date : "";
+}
+
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
@@ -1165,7 +1203,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   for (const track of deezerTracks) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
-    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
@@ -1183,9 +1221,9 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   for (const track of deezerTracks) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
-    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
     const trackMetadata = trackJobs.get(trackId)?.value || null;
-    const trackDate = String(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
+    const trackDate = validMusicReleaseDate(trackMetadata?.releaseDate || (typeof trackMetadata === "string" ? trackMetadata : ""));
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
     const trackName = String(track.name || "").trim();
@@ -1196,7 +1234,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v7/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v10/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
@@ -1271,8 +1309,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumNameKey = String(track.album?.name || "").trim().toLocaleLowerCase("ru");
     const trackNameKey = String(track.name || "").trim().toLocaleLowerCase("ru");
     const releaseKey = artistNameKey + "|" + trackNameKey + "|" + albumNameKey;
-    const releaseDate = String(track.album?.release_date || albumValues.get(albumId) ||
-      trackValues.get(trackId) || releaseValues.get(releaseKey) || "");
+    const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumValues.get(albumId)) ||
+      validMusicReleaseDate(trackValues.get(trackId)) || validMusicReleaseDate(releaseValues.get(releaseKey));
     return {
       ...track,
       album: { ...track.album, release_date: releaseDate },
