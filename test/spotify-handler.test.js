@@ -535,7 +535,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
   }, {
     id: "deezer-313", name: "Kholodney",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
-    album: { name: "Cherta" }, _catalogSource: "deezer", _deezerArtistId: "101", _deezerTrackId: "313"
+    album: { name: "Cherta", release_date: "0000-00-00" }, _catalogSource: "deezer", _deezerArtistId: "101", _deezerTrackId: "313"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -562,18 +562,19 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-track/v3/304"));
     assert.ok(store.has("music-metadata/deezer-track/v3/310"));
     assert.ok(store.has("music-metadata/deezer-track/v3/313"));
-    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
-    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
-    assert.ok(store.has("music-metadata/release-year-v9/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v9/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
-    assert.ok(store.has("music-metadata/release-year-v9/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7Ckholodney%7Ccherta"));
-    const isrcCacheKey = "music-metadata/release-year-v9/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
+    assert.ok(store.has("music-metadata/release-year-v10/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
+    assert.ok(store.has("music-metadata/release-year-v10/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
+    assert.ok(store.has("music-metadata/release-year-v10/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v10/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
+    assert.ok(store.has("music-metadata/release-year-v10/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v10/tracktor%20bowling%7Ckholodney%7Ccherta"));
+    const isrcCacheKey = "music-metadata/release-year-v10/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
+    assert.equal(calls.filter(url => url.includes("/track/313")).length, 1);
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311|track\/312)/.test(url)).length;
     const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     const webSearchCalls = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
