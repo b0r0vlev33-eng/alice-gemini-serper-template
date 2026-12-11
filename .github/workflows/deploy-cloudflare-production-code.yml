@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: cloudflare-production-code-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy-production-code:
