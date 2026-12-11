@@ -942,7 +942,13 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
     if (recordingDate) return recordingDate;
   }
 
-  if (!album || album === "Альбом не указан") return "";
+  if (!album || album === "Альбом не указан") {
+    // Even when a provider omits the album title, a track/artist pair can
+    // still be resolved against trusted label/catalog pages and Apple search.
+    const appleTrackDate = track ? await getITunesTrackReleaseYear(artist, track) : "";
+    if (appleTrackDate) return appleTrackDate;
+    return track ? getWebAlbumReleaseYear(artist, "", env, track) : "";
+  }
   const releaseQuery = 'releasegroup:"' + escapeLucene(album) + '" AND artist:"' + escapeLucene(artist) + '"';
   const releaseParams = new URLSearchParams({ query: releaseQuery, limit: "5", fmt: "json" });
   const releases = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + releaseParams, timeoutMs);
@@ -1229,8 +1235,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackName = String(track.name || "").trim();
     const isrc = String(track._deezerIsrc || track.external_ids?.isrc || trackMetadata?.isrc || "").trim().toUpperCase();
     const hasValidIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc);
-    if (!albumDate && !trackDate && artistName && trackName &&
-        (hasValidIsrc || (albumName && albumName !== "Альбом не указан"))) {
+    if (!albumDate && !trackDate && artistName && trackName) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
