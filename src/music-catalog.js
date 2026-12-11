@@ -425,7 +425,7 @@ function mergeArtists(...collections) {
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const current = map.get(key) || { name, genres: [], sources: [], urls: [], status: artist.status || "", country: artist.country || countryFromName, city: artist.city || "", formedYear: artist.formedYear || null, artistType: artist.artistType || "" };
     for (const genre of artist.genres || []) if (genre && !current.genres.includes(genre)) current.genres.push(genre);
-    for (const source of artist.sources || []) if (source && !current.sources.includes(source)) current.sources.push(source);
+    for (const source of artist.sources || []) if (source && source !== "MusicBrainz" && !current.sources.includes(source)) current.sources.push(source);
     for (const url of artist.urls || []) if (url && !current.urls.includes(url)) current.urls.push(url);
     if (artist.status && !current.status) current.status = artist.status;
     if ((artist.country || countryFromName) && !current.country) current.country = artist.country || countryFromName;
