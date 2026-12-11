@@ -777,14 +777,36 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
     return "";
   }
 }
-async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, timeoutMs = 7000) {
+async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName = "", env = {}, isrc = "", timeoutMs = 7000) {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
   const track = String(trackName || "").trim();
+  const recordingIsrc = String(isrc || "").trim().toUpperCase();
   if (!artist) return "";
-  const escapeLucene = value => String(value || "").replace(/["\\\\]/g, " ");
+  const escapeLucene = value => String(value || "").replace(/["\\]/g, " ");
   const normalizeTitle = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const targetTrack = normalizeTitle(track);
+  const targetArtist = normalizeTitle(artist);
+  const findRecordingDate = recordings => {
+    const match = (recordings || []).find(item => {
+      if (targetTrack && normalizeTitle(item?.title) !== targetTrack) return false;
+      const credits = (item?.["artist-credit"] || []).map(credit =>
+        normalizeTitle(credit?.artist?.name || credit?.name || "")
+      ).filter(Boolean);
+      return !credits.length || credits.some(name => name === targetArtist);
+    });
+    return String(match?.["first-release-date"] || "");
+  };
+
+  // ISRC is the strongest identifier: it avoids ambiguous title matches and
+  // compilation dates being mistaken for the original recording year.
+  if (/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(recordingIsrc)) {
+    const isrcParams = new URLSearchParams({ query: "isrc:" + recordingIsrc, limit: "5", fmt: "json" });
+    const isrcResults = await fetchGenreJson("https://musicbrainz.org/ws/2/recording/?" + isrcParams, timeoutMs);
+    const isrcDate = findRecordingDate(isrcResults?.recordings);
+    if (isrcDate) return isrcDate;
+  }
 
   // Recording first-release dates are often indexed even when Deezer has no
   // album date and the album title is a single/compilation.
@@ -792,9 +814,7 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
     const recordingQuery = 'recording:"' + escapeLucene(track) + '" AND artist:"' + escapeLucene(artist) + '"';
     const recordingParams = new URLSearchParams({ query: recordingQuery, limit: "5", fmt: "json" });
     const recordings = await fetchGenreJson("https://musicbrainz.org/ws/2/recording/?" + recordingParams, timeoutMs);
-    const targetTrack = normalizeTitle(track);
-    const recordingMatch = (recordings?.recordings || []).find(item => normalizeTitle(item?.title) === targetTrack);
-    const recordingDate = String(recordingMatch?.["first-release-date"] || "");
+    const recordingDate = findRecordingDate(recordings?.recordings);
     if (recordingDate) return recordingDate;
   }
 
@@ -859,6 +879,7 @@ export function normalizeDeezerTrack(item) {
   const artistId = String(item.artist.id || "");
   const albumId = String(item.album?.id || "");
   const rank = Number(item.rank || 0);
+  const isrc = String(item.isrc || "").trim().toUpperCase();
   return {
     id: "deezer-" + String(item.id),
     name: title,
@@ -881,7 +902,8 @@ export function normalizeDeezerTrack(item) {
     _catalogSource: "deezer",
     _deezerArtistId: artistId,
     _deezerAlbumId: albumId,
-    _deezerTrackId: String(item.id)
+    _deezerTrackId: String(item.id),
+    _deezerIsrc: isrc
   };
 }
 export async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
@@ -1061,7 +1083,10 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
     const trackName = String(track.name || "").trim();
-    if (!albumDate && !trackDate && artistName && albumName && albumName !== "Альбом не указан" && trackName) {
+    const isrc = String(track._deezerIsrc || track.external_ids?.isrc || "").trim().toUpperCase();
+    const hasValidIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc);
+    if (!albumDate && !trackDate && artistName && trackName &&
+        (hasValidIsrc || (albumName && albumName !== "Альбом не указан"))) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
@@ -1069,7 +1094,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
-            getMusicBrainzAlbumReleaseDate(artistName, albumName, String(track.name || ""), env), 30 * 86400000)
+            getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName, env, isrc), 30 * 86400000)
         });
       }
     }
