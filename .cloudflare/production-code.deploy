@@ -284,3 +284,10 @@ Validated isolated promotion candidate 8f092a1cf060d36eb9cddcc6b8d9a51e198f0667 
 - Telegram like/dislike feedback test passed: a like for Motionless In White influenced the next batch; dislike of Stigmata excluded that track. Alice voice route suite passed.
 - Ozon live product-card assertion was skipped because Serper reported quota_exhausted; Spotify generation was skipped due API rate limiting. Keep those limitations explicit and preserve search-link fallback.
 - Promote the exact tested commit to production. Preserve the existing two Cron schedules (0 4 * * * and 0 16 * * 5), Telegram webhook, @MyMetalAssistantBot, secrets, and production D1 data. Do not send another owner-only diagnostic message in this promotion.
+
+DARKSIDE production fetch-header correction — isolated validation on 2026-12-11:
+- Exact tested commit db4cf44818593e2e6f0618f40b3204b678db7c2e; Tests run 48729701968 passed and Cloudflare access-check run 48729702065 passed.
+- Production refresh after the previous deploy showed DARKSIDE full/W/X requests aborting, while the isolated diagnostic endpoint successfully fetched the same W/X pages. The diagnostic uses a browser-like User-Agent, Accept, Accept-Language, and Referer; the main catalog fetch used a custom catalog User-Agent.
+- Add optional request headers to the shared timeout fetch helper and apply the verified browser headers to both DARKSIDE full and letter-page requests. Increase primary and fallback request timeouts to 30 seconds.
+- Isolated catalog refresh completed with 6,000 artists / 233 genres and DARKSIDE full directory 2,548 parsed entries, 17 Russian entries, zero source errors. W/X direct source probes remain HTTP 200 with 399/46 parsed entries respectively.
+- Preserve the existing two production Cron schedules, @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration. Do not send another owner-only diagnostic message in this promotion.
