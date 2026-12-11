@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -115,4 +115,31 @@ test("IMUDB parser imports Russian artists with genre, profile and genre-page pr
   assert.equal(entries[1].name, "Absenth");
   assert.equal(entries[1].artistType, "group");
   assert.equal(entries[1].formedYear, 2001);
+});
+
+
+test("Altwall expanded genre catalog rotates in bounded batches without losing coverage", () => {
+  const genres = Array.from({ length: 60 }, (_, index) => ({ id: String(index), name: "Genre " + index }));
+  const selectedGenres = genres.map((item, index) => ({ ...item, name: [
+    "Alternative Metal", "Nu Metal", "Metalcore", "Post-Hardcore", "Deathcore",
+    "Melodic Metalcore", "Black Metal", "Death Metal", "Progressive Metal",
+    "Hard Rock", "Punk Rock", "Grunge", "Screamo", "Mathcore",
+    "Gothic Rock", "Industrial Rock", "Stoner Rock", "Rapcore", "Shoegaze",
+    "Darkwave", "Folk Rock", "Post-Rock", "Grindcore", "Technical Deathcore",
+    "Powerviolence", "Beatdown Hardcore", "Noisecore", "Horror Punk",
+    "Ska Punk", "Pop Punk", "Crust", "Goregrind", "Deathgrind", "Post-Punk",
+    "Noise Rock", "Deathrock", "New Wave", "Progressive Rock", "Art Rock",
+    "Visual Kei", "Psychedelic Rock", "EBM", "Neofolk", "Dark Ambient",
+    "Melodic Hardcore", "Crossover", "Moshcore", "Trancecore", "Rap Rock",
+    "Britpop", "Indie Rock", "Emocore", "Emo Violence", "Nintendocore",
+    "Chaotic Hardcore", "Moshable Metalcore", "Thrashcore (Fastcore)",
+    "Math Rock", "Post-Grunge", "Grunge"
+  ][index] || "Not Selected " + index }));
+  const day0 = selectAltwallGenreBatch(selectedGenres, 0, 24);
+  const day1 = selectAltwallGenreBatch(selectedGenres, 1, 24);
+  const day2 = selectAltwallGenreBatch(selectedGenres, 2, 24);
+  assert.equal(day0.length, 24);
+  assert.equal(day1.length, 24);
+  assert.equal(day2.length, 12);
+  assert.equal(new Set([...day0, ...day1, ...day2].map(item => item.id)).size, 60);
 });
