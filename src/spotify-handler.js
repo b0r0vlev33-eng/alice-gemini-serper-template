@@ -1393,6 +1393,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   })() : Promise.resolve([]);
   // Keep the merged catalog mutable for the existing reserve-expansion path.
   let [yandexCatalog, deezerFallback] = await Promise.all([yandexCatalogPromise, deezerFallbackPromise]);
+  // Genre-search results from public catalogs can drift into unrelated popular
+  // acts. Keep only artists already supported by the profile or heavy-music catalog.
+  yandexCatalog = filterMusicTracksToCandidateArtists(yandexCatalog, candidates);
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
