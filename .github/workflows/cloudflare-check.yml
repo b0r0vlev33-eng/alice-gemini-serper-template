@@ -457,7 +457,7 @@ jobs:
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=russian&profile=$live_profile&live=true")"
           echo "$live_response" | jq '{ok, readOnly, mode, candidateSource, status, trackCount, recommendationText}'
-          echo "$live_response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
+          echo "$live_response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Isolated test catalogue") | not) and (contains("deezer-test-") | not) and (contains("test-album-") | not) and (contains("test-artist-") | not) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))'
 
       - name: Validate YouTube song of the day in isolated Worker
         # A transient third-party YouTube failure must not skip the independent
