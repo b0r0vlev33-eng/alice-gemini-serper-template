@@ -1156,7 +1156,7 @@ async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
 }
 function validMusicReleaseDate(value) {
   const date = String(value || "").trim();
-  return /^(?:19|20)\\d{2}(?:-\\d{2}(?:-\\d{2})?(?:T.*)?)?$/.test(date) ? date : "";
+  return /^(?:19|20)\d{2}(?:-\d{2}(?:-\d{2})?(?:T.*)?)?$/.test(date) ? date : "";
 }
 
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
