@@ -834,16 +834,23 @@ async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500
   const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
+  const equivalent = (left, right) => normalize(left) === normalize(right) || latinize(left) === latinize(right);
   const targetArtist = normalize(artist);
   const targetTrack = normalize(track);
   const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
   const matches = (data?.results || []).filter(item => {
     const itemArtist = normalize(item?.artistName);
     const itemTrack = normalize(item?.trackName);
-    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
-      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
-    const trackMatch = itemTrack === targetTrack || itemTrack.startsWith(targetTrack + " ") ||
-      targetTrack.startsWith(itemTrack + " ");
+    const artistMatch = artistAliases.some(alias => equivalent(itemArtist, alias) ||
+      latinize(itemArtist).startsWith(latinize(alias) + " ") || latinize(alias).startsWith(latinize(itemArtist) + " "));
+    const trackMatch = equivalent(itemTrack, targetTrack) || latinize(itemTrack).startsWith(latinize(targetTrack) + " ") ||
+      latinize(targetTrack).startsWith(latinize(itemTrack) + " ");
     return artistMatch && trackMatch && /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
   });
   if (!matches.length) return "";
@@ -865,15 +872,22 @@ async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500
   const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const transliteration = {
+    а:"a", б:"b", в:"v", г:"g", д:"d", е:"e", ё:"yo", ж:"zh", з:"z", и:"i", й:"y",
+    к:"k", л:"l", м:"m", н:"n", о:"o", п:"p", р:"r", с:"s", т:"t", у:"u", ф:"f",
+    х:"kh", ц:"ts", ч:"ch", ш:"sh", щ:"shch", ъ:"", ы:"y", ь:"", э:"e", ю:"yu", я:"ya"
+  };
+  const latinize = value => normalize(value).replace(/[а-яё]/g, letter => transliteration[letter] ?? letter);
+  const equivalent = (left, right) => normalize(left) === normalize(right) || latinize(left) === latinize(right);
   const targetArtist = normalize(artist);
   const targetAlbum = normalize(album);
   const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
   const matches = (data?.results || []).filter(item => {
     const itemArtist = normalize(item?.artistName);
     const itemAlbum = normalize(item?.collectionName);
-    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
-      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
-    return artistMatch && itemAlbum === targetAlbum &&
+    const artistMatch = artistAliases.some(alias => equivalent(itemArtist, alias) ||
+      latinize(itemArtist).startsWith(latinize(alias) + " ") || latinize(alias).startsWith(latinize(itemArtist) + " "));
+    return artistMatch && equivalent(itemAlbum, targetAlbum) &&
       /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
   });
   if (!matches.length) return "";
@@ -1215,7 +1229,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v8/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v9/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
