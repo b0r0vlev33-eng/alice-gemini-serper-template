@@ -608,14 +608,14 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    // DARKSIDE can stall on concurrent directory requests. Fetch only two
-    // deterministic letters per day with a longer source-specific timeout;
+    // DARKSIDE can stall or throttle concurrent directory requests. Fetch two
+    // deterministic letters sequentially per day with a longer source-specific timeout;
     // cumulative D1 merge preserves previous groups while A-Z rotates safely.
     const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 2);
-    const pages = await mapInBatches(letters, 3, async letter => {
+    const pages = await mapInBatches(letters, 1, async letter => {
       try {
         const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
-        const response = await fetchWithTimeout(url, Math.max(timeoutMs, 10000));
+        const response = await fetchWithTimeout(url, Math.max(timeoutMs, 15000));
         if (!response.ok) throw new Error("HTTP " + response.status);
         const bytes = await response.arrayBuffer();
         let html;
