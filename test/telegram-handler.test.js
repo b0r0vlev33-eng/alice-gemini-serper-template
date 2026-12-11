@@ -1539,7 +1539,7 @@ test("Production Telegram self-test endpoint rejects requests without the existi
 });
 
 
-test("Every one of the 25 inline menu actions reaches its command handler and sends a response in isolation", async () => {
+test("Every one of the 26 inline menu actions reaches its command handler and sends a response in isolation", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   let messageId = 0;
@@ -1557,7 +1557,7 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
 
   const actions = [
     "news", "top", "rostov", "rock", "music_today", "cinema_today",
-    "music_recommend", "music_profile", "music_ru", "music_foreign",
+    "music_recommend", "music_profile", "music_catalog", "music_ru", "music_foreign",
     "similar", "familiar", "expand", "yandex_sync", "spotify_connect",
     "film", "series", "recommend", "products", "compare", "coupons",
     "digest", "profile", "link_alice", "forget"
@@ -1571,6 +1571,7 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
     cinema_today: /Кино/i,
     music_recommend: /Spotify|музык|подбор|трек/i,
     music_profile: /Spotify|музык|профил/i,
+    music_catalog: /Музыкальный каталог|Исполнителей|жанр/i,
     music_ru: /Spotify|музык|подбор|трек/i,
     music_foreign: /Spotify|музык|подбор|трек/i,
     similar: /исполнител|трек|Spotify/i,
