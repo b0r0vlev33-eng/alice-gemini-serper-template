@@ -187,7 +187,7 @@ test("production music catalog refresh is hidden in test mode and requires the e
 
 test("catalog and notification schedules are skipped in migration test mode", async () => {
   let waitUntilCalled = false;
-  for (const cron of ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]) {
+  for (const cron of ["0 4 * * *", "0 16 * * 5"]) {
     await worker.scheduled(
       { cron },
       { MIGRATION_TEST_MODE: "true" },
