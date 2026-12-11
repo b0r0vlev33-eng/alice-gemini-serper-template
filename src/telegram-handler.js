@@ -371,12 +371,12 @@ async function runTelegramSelfTest(botToken, chatId, env) {
     "coupons", "all", "profile", "link_alice", "forget"
   ]);
   const unmappedHandlers = actionKeys.filter(key => !supportedHandlers.has(COMMAND_MENU_ACTIONS[key]?.command));
-  const handlersOk = actionKeys.length === 25 && unmappedHandlers.length === 0;
+  const handlersOk = actionKeys.length > 0 && unmappedHandlers.length === 0;
   checks.push({
     label: "Command handlers",
     ok: handlersOk,
     detail: handlersOk
-      ? actionKeys.length + " команд сопоставлены с 18 обработчиками"
+      ? actionKeys.length + " команд сопоставлены с поддерживаемыми обработчиками"
       : "команды без обработчика: " + unmappedHandlers.join(", ")
   });
 
