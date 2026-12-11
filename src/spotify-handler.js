@@ -1576,10 +1576,33 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
     " Не более половины подборки — уже прослушанные треки; ранее рекомендованные и дизлайкнутые исключаются." +
     (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
+  const catalogGenreMap = new Map(
+    [...russianCatalogItems, ...catalogCandidateItems]
+      .map(item => [normalizeMusicArtistKey(item.name), item])
+      .filter(([key, item]) => key && item?.genres?.length)
+  );
+  const profileGenreMap = new Map(
+    candidateProfileArtists
+      .filter(item => Array.isArray(item?.genres) && item.genres.length)
+      .map(item => [normalizeMusicArtistKey(item.name), item])
+  );
+  for (const track of picks) {
+    const artistKey = normalizeMusicArtistKey(track?.artists?.[0]?.name);
+    const catalogArtist = catalogGenreMap.get(artistKey);
+    const profileArtist = profileGenreMap.get(artistKey);
+    const genreNames = catalogArtist?.genres?.length ? catalogArtist.genres : (profileArtist?.genres || []);
+    if (!genreNames.length) continue;
+    const sources = catalogArtist?.sources?.length ? catalogArtist.sources : ["Spotify"];
+    track._catalogGenreInfo = {
+      genres: genreNames.map(name => ({ name: String(name), count: 1, sources })),
+      sources,
+      sourceCount: sources.length,
+      sourceLinks: catalogArtist?.urls || []
+    };
+  }
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState, {
-    // Alice speaks artist, track and year. Genre/source lookups enrich only
-    // detailed cards and do not affect selection, ranking or exclusions.
-    // Telegram retains the complete enrichment path.
+    // Alice can use cached catalog/profile genres without network enrichment;
+    // Telegram cards additionally query independent genre sources.
     skipMetadataEnrichment: Boolean(options.fast)
   });
 }
