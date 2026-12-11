@@ -592,7 +592,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/release-year-v12/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
     assert.ok(store.has("music-metadata/release-year-v12/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
     assert.ok(store.has("music-metadata/release-year-v12/tracktor%20bowling%7Ckholodney%7Ccherta"));
-    assert.ok(store.has("music-metadata/release-year-v12/no%20album%20artist%7Csingle%20without%20album%7C%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC%20%D0%BD%D0%B5%20%D1%83%D0%BA%D0%B0%D0%B7%D0%B0"));
+    assert.ok(store.has("music-metadata/release-year-v12/no%20album%20artist%7Csingle%20without%20album%7C%D0%B0%D0%BB%D1%8C%D0%B1%D0%BE%D0%BC%20%D0%BD%D0%B5%20%D1%83%D0%BA%D0%B0%D0%B7%D0%B0%D0%BD"));
     const isrcCacheKey = "music-metadata/release-year-v12/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.equal([...recordingAttempts.values()][0], 2);
