@@ -220,7 +220,7 @@ jobs:
           esac
 
       - name: Smoke-test the production Alice webhook with a real Gemini answer
-        if: ${{ !contains(github.event.head_commit.message, 'Music-only production deployment') }}
+        if: ${{ !contains(github.event.head_commit.message, 'Enable production Telegram self-test') }}
         run: |
           set -euo pipefail
           greeting="$(curl --fail --silent --show-error --max-time 12 \
