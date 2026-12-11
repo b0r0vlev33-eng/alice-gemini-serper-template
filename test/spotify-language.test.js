@@ -348,8 +348,8 @@ test("music recommendations show visible details and feedback buttons under each
   assert.match(messages[0].text, /Открыть в Spotify/);
   assert.match(messages[0].text, /Поиск на YouTube/);
   assert.match(messages[0].text, /youtube\.com\/results\?search_query=/);
-  assert.doesNotMatch(messages[0].text, /tg-spoiler/);
-  assert.doesNotMatch(messages[1].text, /tg-spoiler/);
+  assert.match(messages[0].text, /<tg-spoiler>/);
+  assert.match(messages[1].text, /<tg-spoiler>/);
   assert.equal(messages[0].reply_markup.inline_keyboard.length, 1);
   assert.equal(messages[1].reply_markup.inline_keyboard.length, 1);
   assert.equal(messages[0].reply_markup.inline_keyboard[0][0].callback_data, "mf:l:track-1");
