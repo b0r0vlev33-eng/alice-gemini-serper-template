@@ -560,16 +560,19 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.failed.push("Strah:" + describeFetchError(error));
   }
 
-  try {
-    diagnostics.attempted.push("IMUDB-Rostov");
-    const response = await fetchWithTimeout("https://imudb.co/place/rostov-on-don/", timeoutMs);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const bands = parseImudbRostovBands(await response.text());
-    artists = mergeArtists(artists, bands);
-    if (bands.length) diagnostics.succeeded.push("IMUDB-Rostov:" + bands.length);
-    else diagnostics.failed.push("IMUDB-Rostov:NoBandRecordsParsed");
-  } catch (error) {
-    diagnostics.failed.push("IMUDB-Rostov:" + describeFetchError(error));
+  if (!options.skipImudb) {
+    try {
+      diagnostics.attempted.push("IMUDB-Rostov");
+      const response = await fetchWithTimeout("https://imudb.co/place/rostov-on-don/", timeoutMs);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const bands = parseImudbRostovBands(await response.text());
+      artists = mergeArtists(artists, bands);
+      if (bands.length) diagnostics.succeeded.push("IMUDB-Rostov:" + bands.length);
+      else diagnostics.failed.push("IMUDB-Rostov:NoBandRecordsParsed");
+    } catch (error) {
+      diagnostics.failed.push("IMUDB-Rostov:" + describeFetchError(error));
+    }
+  
   }
 
   try {
@@ -618,25 +621,28 @@ export async function refreshMusicCatalog(db, options = {}) {
     ["folk-metal", "Folk Metal"],
     ["thrash-metal", "Thrash Metal"]
   ];
-  try {
-    diagnostics.attempted.push("IMUDB");
-    const selectedImudbGenres = selectImudbGenreBatch(imudbGenres, Math.floor(Date.now() / 86400000), 3);
-    const pages = await mapInBatches(selectedImudbGenres, 1, async ([slug, genreName]) => {
-      try {
-        const url = "https://imudb.co/genre/" + slug + "/russia/";
-        const response = await fetchWithTimeout(url, timeoutMs);
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        return parseImudbRussianGenreBands(await response.text(), genreName, url);
-      } catch (error) {
-        diagnostics.failed.push("IMUDB:" + slug + ":" + describeFetchError(error));
-        return [];
-      }
-    });
-    const bands = pages.flat();
-    artists = mergeArtists(artists, bands);
-    if (bands.length) diagnostics.succeeded.push("IMUDB:" + bands.length);
-  } catch (error) {
-    diagnostics.failed.push("IMUDB:" + describeFetchError(error));
+  if (!options.skipImudb) {
+    try {
+      diagnostics.attempted.push("IMUDB");
+      const selectedImudbGenres = selectImudbGenreBatch(imudbGenres, Math.floor(Date.now() / 86400000), 1);
+      const pages = await mapInBatches(selectedImudbGenres, 1, async ([slug, genreName]) => {
+        try {
+          const url = "https://imudb.co/genre/" + slug + "/russia/";
+          const response = await fetchWithTimeout(url, timeoutMs);
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return parseImudbRussianGenreBands(await response.text(), genreName, url);
+        } catch (error) {
+          diagnostics.failed.push("IMUDB:" + slug + ":" + describeFetchError(error));
+          return [];
+        }
+      });
+      const bands = pages.flat();
+      artists = mergeArtists(artists, bands);
+      if (bands.length) diagnostics.succeeded.push("IMUDB:" + bands.length);
+    } catch (error) {
+      diagnostics.failed.push("IMUDB:" + describeFetchError(error));
+    }
+  
   }
 
   try {
