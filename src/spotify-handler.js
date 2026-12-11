@@ -1783,14 +1783,13 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
         "\nОбновление: " + refreshedAt;
     }
 
-    const accessToken = await getAccessToken(env);
-
     if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль)$/i.test(value) || value.toLowerCase() === "/music_profile") {
+      const accessToken = await getAccessToken(env).catch(() => null);
       const [liveProfile, cachedProfile, yandexProfile] = await Promise.all([
-        getMusicProfile(accessToken, env).catch(error => {
+        accessToken ? getMusicProfile(accessToken, env).catch(error => {
           console.warn("Spotify profile display refresh failed:", error?.name || "Error");
           return null;
-        }),
+        }) : Promise.resolve(null),
         getJson(env.DB, "music-profile/chat-" + String(chatId) + ".json", null).catch(() => null),
         maybeSyncYandexMusicProfile(env, undefined, options.executionCtx)
       ]);
@@ -1802,6 +1801,8 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
         spotifyDataAvailable: hasUsableMusicProfile(liveProfile || {}) || hasUsableMusicProfile(cachedProfile || {})
       });
     }
+
+    const accessToken = await getAccessToken(env);
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken, chatId, env.DB, env, "new", options);
     }
