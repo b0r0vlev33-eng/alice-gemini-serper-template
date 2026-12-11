@@ -172,6 +172,13 @@ test("production music catalog refresh is hidden in test mode and requires the e
   });
   assert.equal(unauthorized.status, 401);
 
+  const missingQuery = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
+    method: "POST",
+    headers: { authorization: "Bearer test-secret", "content-type": "application/json" },
+    body: JSON.stringify({ query: "   " })
+  }), env);
+  assert.equal(missingQuery.status, 400);
+
   const wrongToken = await worker.fetch(new Request(url, {
     method: "POST",
     headers: { authorization: "Bearer wrong-token" }
