@@ -584,7 +584,6 @@ export async function refreshMusicCatalog(db, options = {}) {
     ["atmospheric-black-metal", "Atmospheric Black Metal"],
     ["gothic-metal", "Gothic Metal"],
     ["folk-metal", "Folk Metal"],
-    ["thrash-metal", "Thrash Metal"],
     ["thrash-metal", "Thrash Metal"]
   ];
   try {
