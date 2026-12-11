@@ -103,10 +103,10 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const source = fs.readFileSync("wrangler.toml", "utf8");
-          const triggerHeader = /^\\[triggers\\][ \\t]*$/m;
+          const triggerHeader = /^\[triggers\][ \t]*$/m;
           const match = triggerHeader.exec(source);
           if (!match) throw new Error("Expected [triggers] section in production Wrangler config.");
-          fs.writeFileSync("wrangler.production-code.toml", source.slice(0, match.index).trimEnd() + "\\n");
+          fs.writeFileSync("wrangler.production-code.toml", source.slice(0, match.index).trimEnd() + "\n");
           NODE
           npx --yes wrangler@4 deploy --config wrangler.production-code.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-production-deploy.log"
           rm -f wrangler.production-code.toml
