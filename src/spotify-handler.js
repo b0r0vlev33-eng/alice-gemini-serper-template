@@ -1127,12 +1127,12 @@ async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
     // Do not call slow external genre APIs when an attributed catalog or
     // curated Altwall entry already provides a usable answer.
     const needsExternalLookup = !catalogEntry?.genres?.length && !curated.some(item => item.genres?.length);
-    const [musicbrainz, lastfm] = needsExternalLookup
-      ? await Promise.all([getMusicBrainzGenres(artistName), getLastFmGenres(artistName, env)])
-      : [[], []];
+    const [musicbrainz, deezer, lastfm] = needsExternalLookup
+      ? await Promise.all([getMusicBrainzGenres(artistName), getDeezerGenres(artistName), getLastFmGenres(artistName, env)])
+      : [[], [], []];
     const votes = new Map();
     const sources = [];
-    for (const [source, values] of [["MusicBrainz", musicbrainz], ["Last.fm", lastfm]]) {
+    for (const [source, values] of [["MusicBrainz", musicbrainz], ["Deezer", deezer], ["Last.fm", lastfm]]) {
       if (values.length) { sources.push(source); addGenreVotes(votes, values, source); }
     }
     for (const item of curated) {
@@ -1214,11 +1214,11 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   }
   await runMetadataJobs([...trackJobs.values()], 2);
 
-  // Deezer may omit dates for older Russian releases. Resolve only remaining
-  // gaps through MusicBrainz release-group search and respect its public API
-  // request cadence; results are cached in D1 for subsequent recommendations.
+  // Any catalog can omit release dates (not only Deezer). Resolve remaining
+  // gaps for Spotify, Yandex and Deezer tracks through independent metadata
+  // sources; cache both positive and short-lived negative lookups in D1.
   const releaseJobs = new Map();
-  for (const track of deezerTracks) {
+  for (const track of normalizedTracks) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
@@ -1234,7 +1234,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v10/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v11/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
@@ -1282,9 +1282,17 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   return normalizedTracks.map(track => {
     if (track?._catalogSource !== "deezer") {
       const artist = track?.artists?.[0];
-      if (!artist?.name) return { ...track, genreInfo: empty };
-      const key = String(artist.id || artist.name.toLocaleLowerCase("ru"));
-      return { ...track, genreInfo: nonDeezerArtists.get(key)?.value || empty };
+      const artistName = String(artist?.name || "").trim();
+      const albumName = String(track.album?.name || "").trim();
+      const trackName = String(track.name || "").trim();
+      const releaseKey = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
+      const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(releaseValues.get(releaseKey));
+      const key = String(artist?.id || artistName.toLocaleLowerCase("ru"));
+      return {
+        ...track,
+        album: { ...track.album, release_date: releaseDate },
+        genreInfo: nonDeezerArtists.get(key)?.value || empty
+      };
     }
     const artistId = String(track._deezerArtistId || track.artists?.[0]?.id || "").replace(/^deezer-artist-/, "");
     const artistName = String(track.artists?.[0]?.name || "").toLocaleLowerCase("ru");
