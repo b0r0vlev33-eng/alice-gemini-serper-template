@@ -65,8 +65,10 @@ jobs:
             ".cloudflare/production-code.deploy" \
             ".github/workflows/deploy-cloudflare-production-code.yml" \
             "src/spotify-handler.js" \
+            "src/telegram-handler.js" \
             "test/spotify-handler.test.js" \
-            "test/telegram-handler.test.js" | sort)"
+            "test/telegram-handler.test.js" \
+            "test/alice-handler.test.js" | sort)"
           if [[ "$actual" != "$expected_prepared" && "$actual" != "$expected_deploy" ]]; then
             echo "::error::Refusing production deployment: candidate includes files outside the explicit music-only allowlist."
             echo "Actual changed paths:"
