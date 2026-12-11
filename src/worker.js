@@ -498,6 +498,8 @@ export default {
       }
       const targets = [
         { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 15000 },
+        { name: "DARKSIDE W page 25s", url: "https://darkside.ru/bands/index.phtml?letter=W", timeoutMs: 25000 },
+        { name: "DARKSIDE X page 25s", url: "https://darkside.ru/bands/index.phtml?letter=X", timeoutMs: 25000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "MelodicMetal www", url: "https://www.melodicmetal.ru/" },
         { name: "MelodicMetal HTTP", url: "http://melodicmetal.ru/" },
