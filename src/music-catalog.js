@@ -420,7 +420,7 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 18000));
+    const response = await fetchWithTimeout("https://www.darkside.ru/bands/", Math.max(timeoutMs, 30000));
     if (!response.ok) throw new Error("HTTP " + response.status);
     const darksideBytes = await response.arrayBuffer();
     let darksideHtml;
@@ -439,9 +439,21 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.failed.push("DARKSIDE:" + (error?.name || "Error"));
   }
 
+  const previousArtistKeys = new Set((previous.artists || []).map(item =>
+    normalize(item?.name).toLocaleLowerCase("ru").replace(/ё/g, "е")
+  ).filter(Boolean));
+  const previousGenreKeys = new Set((previous.genres || []).map(item =>
+    String(item?.id || item?.name || "").toLocaleLowerCase("ru")
+  ).filter(Boolean));
   const mergedArtists = mergeArtists(previous.artists || [], artists);
   const mergedGenres = [...new Map([...(previous.genres || []), ...genres]
     .map(item => [String(item.id || item.name), item])).values()];
+  const newlyFoundArtistNames = artists
+    .filter(item => !previousArtistKeys.has(normalize(item?.name).toLocaleLowerCase("ru").replace(/ё/g, "е")))
+    .map(item => item.name);
+  const newlyFoundGenreNames = genres.filter(item =>
+    !previousGenreKeys.has(String(item.id || item.name).toLocaleLowerCase("ru"))
+  ).map(item => item.name);
   const snapshot = {
     version: 1,
     updatedAt: new Date().toISOString(),
@@ -465,7 +477,15 @@ export async function refreshMusicCatalog(db, options = {}) {
     attributedArtistCount: snapshot.artists.filter(item => (item.genres || []).length).length,
     russianArtistCount: snapshot.artists.filter(item => item.country === "Россия").length,
     historicalRostovArtistCount: snapshot.artists.filter(item => item.status === "historical").length,
-    newlyFoundArtists: Math.max(0, snapshot.artists.length - (previous.artists || []).length),
+    newlyFoundArtists: newlyFoundArtistNames.length,
+    newlyFoundArtistSamples: [...new Set(newlyFoundArtistNames)].slice(0, 30),
+    newlyFoundGenres: newlyFoundGenreNames.length,
+    sourceHealth: diagnostics.attempted.map(source => ({
+      source,
+      refreshed: diagnostics.succeeded.some(item => item === source || item.startsWith(source + ":")),
+      detail: diagnostics.succeeded.filter(item => item === source || item.startsWith(source + ":")),
+      errors: diagnostics.failed.filter(item => item.startsWith(source + ":"))
+    })),
     topGenres: [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, count]) => ({ name, count })),
     sourceCounts: [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).map(([source, count]) => ({ source, count })),
     topCities: [...cityCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([city, count]) => ({ city, count })),
