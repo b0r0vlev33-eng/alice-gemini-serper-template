@@ -862,7 +862,7 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
 }
 
 async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null, options = {}) {
-  if (!tracks.length) return "Не удалось найти подходящие треки в Spotify.";
+  if (!tracks.length) return "Не удалось найти подходящие треки в доступных музыкальных каталогах.";
   const enriched = accessToken && !options.skipMetadataEnrichment
     ? await enrichTrackMetadata(accessToken, tracks, env)
     : tracks.map(track => {
@@ -1529,8 +1529,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     nextState = { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() };
   }
   if (!picks.length) {
-    if (mode === "familiar") return "Не нашёл новых треков от знакомых исполнителей, которые ещё не встречались в истории прослушивания.";
-    if (mode === "russian") return "Пока не нашёл новых подходящих треков российских и русскоязычных исполнителей без повторов. Попробуй позже или расширь жанры.";
+    if (mode === "familiar") return "Не нашёл подходящих треков знакомых исполнителей в доступных музыкальных каталогах.";
+    if (mode === "russian") return "Пока не нашёл подходящих треков российских и русскоязычных исполнителей в доступных каталогах. Попробуй позже или расширь жанры.";
     if (mode === "foreign") return "Пока не нашёл новых зарубежных треков без повторов. Попробуй расширить жанры.";
     if (mode === "adjacent") return "Даже в смежных направлениях пока не нашлось новых подходящих треков без повторов.";
     return "Подходящие новые треки в текущем круге жанров закончились. Могу расширить поиск на смежные направления или включить уже знакомых исполнителей, но с новыми песнями.";
