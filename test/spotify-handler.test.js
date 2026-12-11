@@ -452,6 +452,11 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
           { artistName: "Louna", collectionName: "The Best Of", releaseDate: "2015-01-01T00:00:00Z" }
         ] }), { status: 200 });
       }
+      if (params.get("entity") === "album" && term.includes("Tracktor Bowling") && term.includes("Cherta")) {
+        return new Response(JSON.stringify({ results: [
+          { artistName: "Tracktor Bowling", collectionName: "Черта", releaseDate: "2005-06-01T00:00:00Z" }
+        ] }), { status: 200 });
+      }
       return new Response(JSON.stringify({ results: [] }), { status: 200 });
     }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
@@ -541,7 +546,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[7].album.release_date, "2020-03-10");
     assert.equal(first[8].album.release_date, "2003");
     assert.equal(first[9].album.release_date, "2015-01-01T00:00:00Z");
-    assert.equal(first[10].album.release_date, "2005");
+    assert.equal(first[10].album.release_date, "2005-06-01T00:00:00Z");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
@@ -557,13 +562,13 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-track/v3/304"));
     assert.ok(store.has("music-metadata/deezer-track/v3/310"));
     assert.ok(store.has("music-metadata/deezer-track/v3/313"));
-    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
-    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
-    assert.ok(store.has("music-metadata/release-year-v8/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v8/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
-    assert.ok(store.has("music-metadata/release-year-v8/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7Ckholodney%7Ccherta"));
-    const isrcCacheKey = "music-metadata/release-year-v8/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
+    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
+    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
+    assert.ok(store.has("music-metadata/release-year-v9/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v9/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
+    assert.ok(store.has("music-metadata/release-year-v9/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v9/tracktor%20bowling%7Ckholodney%7Ccherta"));
+    const isrcCacheKey = "music-metadata/release-year-v9/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
