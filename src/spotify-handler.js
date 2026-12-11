@@ -1253,7 +1253,6 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumName = String(track.album?.name || "").trim();
     const trackName = String(track.name || "").trim();
     const isrc = String(track._deezerIsrc || track.external_ids?.isrc || trackMetadata?.isrc || "").trim().toUpperCase();
-    const hasValidIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc);
     const curatedRelease = getCuratedAlbumReleaseDate(artistName, albumName);
     if (!albumDate && !trackDate && !curatedRelease && artistName && trackName) {
       // A recording's first-release year can differ across tracks on compilations.
@@ -1422,10 +1421,13 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
     const sourceLinksLine = sourceLinks.length
       ? "\nКаталог: " + sourceLinks.map(url => '<a href="' + escapeTelegram(url) + '">Открыть источник</a>').join(" · ")
       : "";
+    const releaseSourceLine = track.album?.release_source && /^https:\/\//i.test(String(track.album?.release_source_url || ""))
+      ? '\nИсточник года: <a href="' + escapeTelegram(track.album.release_source_url) + '">' + escapeTelegram(track.album.release_source) + '</a>'
+      : "";
     const details = "Альбом: " + escapeTelegram(album) +
       "\nЖанры: " + escapeTelegram(genres) +
       "\nИсточники жанров: " + escapeTelegram(sourceLine) + sourceLinksLine +
-      "\nГод: " + escapeTelegram(year) +
+      "\nГод: " + escapeTelegram(year) + releaseSourceLine +
       '\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
       (albumUrl ? '\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
       ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>';
