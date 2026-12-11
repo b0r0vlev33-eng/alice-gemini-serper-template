@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -299,4 +299,16 @@ test("Russian recommendations allow known Russian artists without requiring a se
     limit: 10
   });
   assert.deepEqual(picks.map(item => item.id), ["ru-familiar-new"]);
+});
+
+test("fast Deezer genre fallback rejects unrelated artists outside the trusted metal candidate pool", () => {
+  const candidates = [
+    { id: "metal-1", name: "Attila", artists: [{ name: "Attila" }] },
+    { id: "metal-2", name: "Ex Libris", artists: [{ name: "Ex Libris" }] },
+    { id: "rap-1", name: "zabiłem motyla", artists: [{ name: "Chivas" }] },
+    { id: "other-1", name: "Metalcore Christmas", artists: [{ name: "SteSy" }] }
+  ];
+  const filtered = filterMusicTracksToCandidateArtists(candidates, ["ATtIla", "Ex Libris"]);
+  assert.deepEqual(filtered.map(track => track.id), ["metal-1", "metal-2"]);
+  assert.deepEqual(filterMusicTracksToCandidateArtists(candidates, []), []);
 });
