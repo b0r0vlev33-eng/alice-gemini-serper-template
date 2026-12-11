@@ -1,4 +1,5 @@
 import { searchWebResults } from "./search-provider.js";
+import { searchDirectMarketplace } from "./marketplace-direct.js";
 const MAX_RESULTS = 5;
 
 function escapeHtml(value) {
@@ -125,6 +126,29 @@ export function extractOzonQuery(value) {
     .trim().slice(0, 180);
 }
 
+function formatWildberriesAlternative(query, items, ozonSearchUrl) {
+  const cards = items.slice(0, MAX_RESULTS).map((item, index) => {
+    const details = [];
+    if (Number.isFinite(Number(item.price)) && Number(item.price) > 0) {
+      details.push("Цена WB: " + Number(item.price).toLocaleString("ru-RU") + " ₽");
+    }
+    if (Number.isFinite(Number(item.rating)) && Number(item.rating) > 0) {
+      details.push("Рейтинг WB: " + Number(item.rating).toFixed(1) + "/5");
+    }
+    if (Number.isFinite(Number(item.reviewCount)) && Number(item.reviewCount) > 0) {
+      details.push("Оценок: " + Number(item.reviewCount).toLocaleString("ru-RU"));
+    }
+    if (!details.length) details.push("Цена и рейтинг не подтверждены");
+    return (index + 1) + ". <b>" + escapeHtml(item.title) + "</b>\n" +
+      details.join(" · ") +
+      '\n<a href="' + escapeHtml(item.link) + '">Открыть карточку Wildberries</a>';
+  });
+  return "<b>Подтверждённых карточек Ozon сейчас нет.</b> Поиск Ozon временно ограничен; ниже — отдельная альтернатива с Wildberries, это другой маркетплейс.\n\n" +
+    "<b>Похожие товары на Wildberries по запросу:</b> " + escapeHtml(query) + "\n\n" +
+    cards.join("\n\n") +
+    '\n\n<a href="' + escapeHtml(ozonSearchUrl) + '">Открыть поиск Ozon</a>';
+}
+
 export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
   const cleanQuery = String(query || "").trim().slice(0, 180);
   if (!cleanQuery) return "Опиши товар, бюджет и важные характеристики. Например: «робот-пылесос для квартиры до 15000 рублей».";
@@ -140,12 +164,8 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
     ]);
   } catch (error) {
     console.warn("Ozon search unavailable:", error?.name || "Error");
-    if (!env.SERPER_API_KEY) {
-      return "Поиск по карточкам Ozon пока не подключён: SERPER_API_KEY отсутствует, а бесплатный резервный поиск временно недоступен. Прямая выдача Ozon:\n" +
-        '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
-    }
-    return "Не удалось получить выдачу Ozon через поисковые сервисы. Прямая ссылка на поиск:\n" + '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
+
   let products = parseOzonProductResults(cleanQuery, primary?.organic, reviewSearch?.organic);
   // Strict product-path searches can miss indexed Ozon cards. Retry with a broader
   // domain query only when the first pass produced no verified product URLs.
@@ -164,14 +184,20 @@ export async function searchOzonProducts(query, env = {}, timeoutMs = 7000) {
       }
     }
   }
+
   if (!products.length) {
-    if (!env.SERPER_API_KEY) {
-      return "В бесплатной резервной выдаче не нашёл подтверждённых карточек Ozon. SERPER_API_KEY не настроен; можно открыть поиск напрямую:\\n" +
-        '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
+    try {
+      const alternative = await searchDirectMarketplace("wildberries", cleanQuery);
+      if (alternative?.ok && Array.isArray(alternative.items) && alternative.items.length) {
+        return formatWildberriesAlternative(cleanQuery, alternative.items, searchUrl);
+      }
+    } catch (error) {
+      console.warn("Wildberries alternative search unavailable:", error?.name || "Error");
     }
-    return "В открытой поисковой выдаче не нашёл подтверждённых карточек Ozon по этому запросу. Попробуй уточнить модель или открыть поиск напрямую:\\n" +
+    return "Не удалось получить подтверждённые карточки Ozon или альтернативные карточки Wildberries по этому запросу. Можно открыть поиск Ozon напрямую:\n" +
       '<a href="' + escapeHtml(searchUrl) + '">Открыть Ozon</a>';
   }
+
   const items = products.map((product, index) => {
     const details = [];
     if (product.price) details.push("Цена: " + escapeHtml(product.price));
