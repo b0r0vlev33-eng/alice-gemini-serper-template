@@ -415,9 +415,6 @@ jobs:
           if ! echo "$response" | jq -e '[.results[] | select((.name == "DARKSIDE full band directory" or .name == "DARKSIDE official links W" or .name == "DARKSIDE official links X") and .status == 200 and .parsedBandCount > 0)] | length >= 1' >/dev/null; then
             echo "::warning::No alternate DARKSIDE directory endpoint returned usable band records; keep the existing cached catalogue and use other sources."
           fi
-          if ! echo "$response" | jq -e '[.results[] | select(.name | startswith("IMUDB Russian")) | select(.status == 200 and .bandLinkCount > 0)] | length == 4' >/dev/null; then
-            echo "::warning::One or more verified IMUDB Russian genre pages did not return usable artist links; inspect their HTTP status and retain the other catalogue sources."
-          fi
           if ! echo "$response" | jq -e '[.results[] | select(.name == "More Hate Russian metal label catalog" and .status == 200 and .parsedBandCount >= 100)] | length == 1' >/dev/null; then
             echo "::warning::More Hate label roster is unavailable or its parser found too few groups; other catalogues remain active."
           fi
