@@ -876,7 +876,10 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
 async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null, options = {}) {
   if (!tracks.length) return "Не удалось найти подходящие треки в доступных музыкальных каталогах.";
   const enriched = !options.skipMetadataEnrichment
-    ? await enrichTrackMetadata(accessToken || "", tracks, env)
+    ? (await enrichTrackMetadata(accessToken || "", tracks, env)).map(track =>
+        track.genreInfo?.genres?.length || !track._catalogGenreInfo?.genres?.length
+          ? track
+          : { ...track, genreInfo: track._catalogGenreInfo })
     : tracks.map(track => {
         const artistName = String((track.artists || [])[0]?.name || "");
         const curated = getCuratedArtistGenreSources(artistName);
@@ -884,7 +887,7 @@ async function renderTrackList(accessToken, title, tracks, note = "", chatId, db
           .map(name => [normalizeGenre(name), { name, count: 1, sources: ["Altwall"] }])).values()];
         return {
           ...track,
-          genreInfo: track.genreInfo || {
+          genreInfo: track.genreInfo || track._catalogGenreInfo || {
             genres,
             sources: curated.length ? [...new Set(curated.map(item => item.source))] : [],
             sourceCount: curated.length
