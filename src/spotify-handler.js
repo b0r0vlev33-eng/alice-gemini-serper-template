@@ -390,7 +390,7 @@ function uniqueTracks(items) {
 }
 function normalizeMusicArtistKey(value) {
   return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 export function filterMusicTracksToCandidateArtists(tracks, candidateArtists = []) {
   const allowed = new Set((candidateArtists || []).map(normalizeMusicArtistKey).filter(Boolean));
