@@ -901,13 +901,6 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
           getDeezerAlbumReleaseDate(albumId))
       });
     }
-    if (trackId && !trackJobs.has(trackId)) {
-      trackJobs.set(trackId, {
-        fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/" + trackId, async () =>
-          getDeezerTrackReleaseDate(trackId), 14 * 86400000)
-      });
-    }
     if (artistName && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
       artistJobs.set("name:" + artistName.toLocaleLowerCase("ru"), {
         fallback: { genres: [], sources: [], sourceCount: 0, sourceLinks: [] },
@@ -916,7 +909,23 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     }
   }
 
-  await runMetadataJobs([...artistJobs.values(), ...albumJobs.values(), ...trackJobs.values()], 2);
+  await runMetadataJobs([...artistJobs.values(), ...albumJobs.values()], 2);
+
+  // The track endpoint is a fallback only: do not spend a second request when
+  // the album endpoint already supplied a valid release date.
+  for (const track of deezerTracks) {
+    const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
+    const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
+    const albumDate = String(track.album?.release_date || albumJobs.get(albumId)?.value || "");
+    if (!albumDate && trackId && !trackJobs.has(trackId)) {
+      trackJobs.set(trackId, {
+        fallback: "",
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/" + trackId, async () =>
+          getDeezerTrackReleaseDate(trackId), 14 * 86400000)
+      });
+    }
+  }
+  await runMetadataJobs([...trackJobs.values()], 2);
 
   const artistValues = new Map();
   for (const [id, job] of artistJobs) {
