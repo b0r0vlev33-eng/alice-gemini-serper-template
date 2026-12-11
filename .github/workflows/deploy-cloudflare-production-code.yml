@@ -81,7 +81,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 deploy --config wrangler.toml
+          npx --yes wrangler@4 deploy --config wrangler.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-production-deploy.log"
+          grep -F "schedule: 0 3 * * *" "$RUNNER_TEMP/cloudflare-production-deploy.log"
+          grep -F "schedule: 0 4 * * *" "$RUNNER_TEMP/cloudflare-production-deploy.log"
+          grep -F "schedule: 0 16 * * 5" "$RUNNER_TEMP/cloudflare-production-deploy.log"
 
       - name: Verify production health, integrations, and schedules readiness
         run: |
