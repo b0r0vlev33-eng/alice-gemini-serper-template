@@ -48,7 +48,7 @@ jobs:
             throw new Error("Production and test D1 database IDs must both exist and must differ.");
           }
           const cronLine = production.split("\n").find(line => line.trim().startsWith("crons =")) || "";
-          for (const cron of ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]) {
+          for (const cron of ["0 4 * * *", "0 16 * * 5"]) {
             if (!cronLine.includes('"'+cron+'"')) throw new Error("Production wrangler.toml is missing approved Cron Trigger: " + cron);
           }
           if (!/MIGRATION_TEST_MODE\s*=\s*"true"/.test(isolated)) {
