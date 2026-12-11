@@ -1259,7 +1259,12 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     }
   }
 
-  await runMetadataJobs([...artistJobs.values(), ...albumJobs.values()], 2);
+  // Album release dates are required for every recommendation card. Run them
+  // before slower artist-genre enrichment so genre lookups cannot starve years.
+  await Promise.all([
+    runMetadataJobs([...albumJobs.values()], 3),
+    runMetadataJobs([...artistJobs.values()], 2)
+  ]);
 
   // The track endpoint is a fallback only: do not spend a second request when
   // the album endpoint already supplied a valid release date.
