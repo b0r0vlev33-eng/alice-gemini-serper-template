@@ -1335,8 +1335,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const artistNames = [...new Set(candidates.slice(0, 8).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
-          const found = await searchDeezerTracks('artist:"' + name + '"', 20, 1600).catch(() => []);
-          return found.filter(track => (track.artists || []).some(artist =>
+          const [quoted, plain] = await Promise.all([
+            searchDeezerTracks('artist:"' + name + '"', 20, 1600).catch(() => []),
+            searchDeezerTracks(name, 20, 1600).catch(() => [])
+          ]);
+          return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
             normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
         }, 8),
         Promise.all(terms.map(term => searchDeezerTracks(term, 40, 1600).catch(() => [])))
