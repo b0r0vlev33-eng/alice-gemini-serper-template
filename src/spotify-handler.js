@@ -399,6 +399,12 @@ export function filterMusicTracksToCandidateArtists(tracks, candidateArtists = [
     (track?.artists || []).some(artist => allowed.has(normalizeMusicArtistKey(artist?.name)))
   );
 }
+export function isHeavyMusicCatalogArtist(artist) {
+  const genres = (artist?.genres || []).join(" ").toLocaleLowerCase("ru");
+  const sources = (artist?.sources || []).join(" ").toLocaleLowerCase("ru");
+  return /metal|hardcore|punk|djent|deathcore|black metal|doom|thrash|groove metal|metalcore/.test(genres) ||
+    /darkside|more hate|metal underground/.test(sources);
+}
 export function recommendationTrackKey(track) {
   const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const title = normalize(track?.name);
@@ -1191,7 +1197,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   let russianCatalogNames = [];
   if (mode === "russian" || mode === "foreign") {
     const russianCatalog = await getMusicCatalogArtists(db, { country: "Россия", limit: 600 }).catch(() => []);
-    russianCatalogNames = [...new Set(russianCatalog.map(item => item.name))];
+    russianCatalogNames = [...new Set(russianCatalog.filter(isHeavyMusicCatalogArtist).map(item => item.name))];
   }
   if (mode === "russian") {
     // Interleave curated Russian acts with freshly catalogued Russian bands,
@@ -1255,7 +1261,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const primarySearchTerms = mode === "familiar"
     ? []
     : mode === "russian"
-      ? ["русский рок", "русский металл", "металкор", "русский альтернативный рок"]
+      ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор"]
         .map(genre => ({ genre, query: genre }))
       : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
         .map(genre => ({ genre, query: genre }));
@@ -1330,7 +1336,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       // profile/catalog artists and broad genre terms concurrently, but never
       // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
-        ? ["русский рок", "русский металл", "metalcore russian"]
+        ? ["русский металл", "русский металкор", "русский дэткор"]
         : ["metalcore", "progressive metal", "deathcore"];
       const artistNames = [...new Set(candidates.slice(0, 8).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
@@ -1367,7 +1373,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     let tracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     if (!tracks.length || mode === "russian") {
       const terms = mode === "russian"
-        ? ["русский рок", "русский металл", "metalcore russian"]
+        ? ["русский металл", "русский металкор", "русский дэткор"]
         : ["metalcore", "deathcore", "progressive metal"];
       tracks = uniqueTracks([...tracks, ...(await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
