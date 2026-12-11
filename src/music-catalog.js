@@ -10,7 +10,18 @@ const ALT_WALL_GENRES = [
   "Heavy Metal", "Power Metal", "Symphonic Metal", "Thrash Metal",
   "Doom Metal", "Speed Metal", "Gothic Metal", "Sludge Metal",
   "Technical Death Metal", "Progressive Death Metal", "Math Metal",
-  "Melodic Hardcore", "Folk Rock", "Post-Metal", "Modern Metal"
+  "Melodic Hardcore", "Folk Rock", "Post-Metal", "Modern Metal",
+  "Hard Rock", "Punk Rock", "Grunge", "Post-Grunge", "Emocore",
+  "Screamo", "Emo Violence", "Nintendocore", "Chaotic Hardcore",
+  "Crossover", "Technical Deathcore", "Progressive Deathcore",
+  "Moshable Metalcore", "Moshcore", "Trancecore", "Thrashcore (Fastcore)",
+  "Powerviolence", "Beatdown Hardcore", "Noisecore", "Horror Punk",
+  "Ska Punk", "Pop Punk", "Crust", "Grindcore", "Mathcore",
+  "Goregrind", "Deathgrind", "Post-Punk", "Gothic Rock", "Noise Rock",
+  "Math Rock", "Deathrock", "New Wave", "Progressive Rock", "Art Rock",
+  "Visual Kei", "Psychedelic Rock", "Post-Rock", "Stoner Rock",
+  "Rap Rock", "Rapcore", "Industrial Rock", "Shoegaze", "Britpop",
+  "Indie Rock", "Darkwave", "Dark Ambient", "Neofolk", "EBM"
 ];
 
 const SEED_ARTISTS = [
@@ -91,6 +102,18 @@ function fetchWithTimeout(url, timeoutMs = 7000) {
     headers: { "user-agent": "PersonalAssistantMusicCatalog/1.0 (+catalog refresh)" },
     signal: controller.signal
   }).finally(() => clearTimeout(timer));
+}
+
+export function selectAltwallGenreBatch(discoveredGenres, dayNumber = Math.floor(Date.now() / 86400000), batchSize = 24) {
+  const available = (discoveredGenres || []).filter(item => ALT_WALL_GENRES.some(name =>
+    name.toLocaleLowerCase("en") === String(item.name || "").toLocaleLowerCase("en")
+  ));
+  if (!available.length) return [];
+  const size = Math.max(1, Math.min(available.length, Number(batchSize) || 24));
+  const start = (Math.max(0, Math.floor(Number(dayNumber) || 0) * size)) % available.length;
+  return Array.from({ length: Math.min(size, available.length) }, (_, index) =>
+    available[(start + index) % available.length]
+  );
 }
 
 export function parseAltwallGenreIndex(html) {
@@ -311,9 +334,10 @@ export async function refreshMusicCatalog(db, options = {}) {
     const discoveredGenres = parseAltwallGenreIndex(html);
     genres = discoveredGenres;
     diagnostics.succeeded.push("Altwall:genres");
-    const selected = discoveredGenres.filter(item => ALT_WALL_GENRES.some(name =>
-      name.toLocaleLowerCase("en") === item.name.toLocaleLowerCase("en")
-    ));
+    // Rotate through the expanded genre tree in bounded daily batches.
+    // The catalog snapshot merges each batch, keeping Cloudflare's subrequest
+    // budget safe while all relevant genres are refreshed over several days.
+    const selected = selectAltwallGenreBatch(discoveredGenres, Math.floor(Date.now() / 86400000), 24);
     const pages = [];
     // Read every configured metal/alternative subgenre, but cap concurrency
     // so the public catalog is not hit with a burst of simultaneous requests.
