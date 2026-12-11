@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "cloudflare/migration-foundation"
+      - "cloudflare/music-only-production-candidate"
     paths:
       - ".cloudflare/production-code.deploy"
 
@@ -18,7 +19,7 @@ jobs:
   deploy-production-code:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the tested migration branch
+      - name: Check out the exact tested production candidate
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -33,6 +34,29 @@ jobs:
           set -euo pipefail
           test -f .cloudflare/production-code.deploy
           test "$(head -n 1 .cloudflare/production-code.deploy)" = "DEPLOY_TESTED_CODE_TO_PRODUCTION_KEEP_CRONS_AND_SECRETS"
+
+      - name: Enforce music-only promotion diff from the last production-tested baseline
+        run: |
+          set -euo pipefail
+          baseline="e0bf27e6fa60540c8e7a14b8a91a7d379e6e64aa"
+          git cat-file -e "$baseline^{commit}"
+          git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
+          actual="$(git diff --name-only "$baseline" "$GITHUB_SHA" | sort)"
+          expected="$(printf '%s\n' \
+            ".cloudflare/production-code.deploy" \
+            ".github/workflows/deploy-cloudflare-production-code.yml" \
+            "src/spotify-handler.js" \
+            "test/spotify-handler.test.js" | sort)"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Refusing production deployment: candidate includes files outside the explicit music-only allowlist."
+            echo "Actual changed paths:"
+            printf '%s\n' "$actual"
+            exit 1
+          fi
+          echo "Verified: only music handler, its tests, and this guarded deployment manifest/workflow differ from the last production-tested baseline."
+
+      - name: Re-run complete automated test suite before production deployment
+        run: npm test
 
       - name: Verify production/test database separation and production schedules
         run: |
