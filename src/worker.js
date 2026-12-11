@@ -532,8 +532,8 @@ export default {
           let body;
           try { body = new TextDecoder(charset).decode(buffer); }
           catch { body = new TextDecoder().decode(buffer); }
-          const title = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]
-            ?.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() || "";
+          const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
+            ?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
           const isDarkside = target.name.startsWith("DARKSIDE");
           const darksideEntries = isDarkside ? parseDarksideBandEntries(body) : [];
           const moreHateEntries = target.name === "More Hate Russian metal label catalog"
@@ -545,8 +545,8 @@ export default {
             contentType,
             bytes: body.length,
             title: title.slice(0, 160),
-            bandLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
-            genreLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
+            bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
+            genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
             ...(isDarkside ? {
               parsedBandCount: darksideEntries.length,
