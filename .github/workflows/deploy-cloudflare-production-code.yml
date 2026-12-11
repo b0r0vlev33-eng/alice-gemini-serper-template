@@ -59,7 +59,8 @@ jobs:
             "src/spotify-handler.js" \
             "src/telegram-handler.js" \
             "test/spotify-handler.test.js" \
-            "test/telegram-handler.test.js" | sort)"
+            "test/telegram-handler.test.js" \
+            "test/alice-handler.test.js" | sort)"
           expected_deploy="$(printf '%s\n' \
             ".cloudflare/production-code.deploy" \
             ".github/workflows/deploy-cloudflare-production-code.yml" \
