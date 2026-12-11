@@ -900,7 +900,9 @@ export default {
     }
 
     const run = async () => {
-      const isCatalog = controller.cron === "0 3 * * *";
+      // The Free account currently has two production Cron slots. Run the
+      // daily catalog refresh at the existing 07:00 MSK radar trigger.
+      const isCatalog = controller.cron === "0 3 * * *" || controller.cron === "0 4 * * *";
       const isDaily = controller.cron === "0 4 * * *";
       const isWeekly = controller.cron === "0 16 * * 5";
       if (!isCatalog && !isDaily && !isWeekly) {
@@ -914,7 +916,7 @@ export default {
         } catch (error) {
           console.warn("Music catalog refresh failed:", error?.name || "Error");
         }
-        return;
+        if (!isDaily) return;
       }
 
       const path = isDaily ? "/api/daily-metal-trends" : "/api/weekly-metal-digest";
