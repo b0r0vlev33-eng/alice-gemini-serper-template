@@ -489,8 +489,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
     assert.ok(store.has("music-metadata/deezer-track/304"));
-    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
-    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7Cseptima"));
+    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
+    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
