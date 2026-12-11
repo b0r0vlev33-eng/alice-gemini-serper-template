@@ -80,7 +80,6 @@ const ROSTOV_CURRENT_ARTISTS = [
   { name: "Морок", genres: ["Dark Folk Rock"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
   { name: "Альгиз", genres: ["Folk"], sources: ["Afisha festival listing"], urls: ["https://festivals.afisha.ru/festival/folk-rok-festival-zhyolud-6051367/"], status: "reported-current-2026" },
   { name: "ROTTING FOLIAGE", genres: ["Black Metal"], sources: ["More Hate Productions"], urls: ["https://www.morehate.com/bands?id=345"], status: "reported-formed-2022" },
-  { name: "MOURNER", genres: [], sources: ["More Hate Productions"], urls: ["https://www.morehate.com/bands?id=345"], status: "historical-reference" },
   { name: "Чёрная Жемчужина", genres: ["Rock"], sources: ["DON24"], urls: ["https://don24.ru/rubric/afisha/chto-poslushat-v-rostove-kolumbiyskiy-death-metal-elektronnyy-hip-hop-i-old-skul.html"], status: "historical-report" },
   ...["Поляриs", "Йошкин КотЪ", "Джон Нэш", "Нет Неба", "8БИТ"].map(name => ({
     name, genres: [], sources: ["Rock-on-Don community report"], urls: ["https://m.fishki.net/5025504-rok-nad-donom.html"], status: "reported-current"
