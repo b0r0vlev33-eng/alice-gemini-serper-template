@@ -314,3 +314,12 @@ Music-only production deployment 2026-12-11 — exact isolated-tested source com
 - Alice voice routes passed, including music within the 4.2-second response target; Telegram like/dislike feedback changed the next batch and the disliked track remained excluded.
 - Music catalog refresh and Altwall/DARKSIDE/More Hate/MelodicMetal/VK source probes passed in the isolated Worker.
 - Deploy only the tested Worker code. Keep the existing @MyMetalAssistantBot webhook, secrets, production D1 user data, and the two approved Cron schedules unchanged. Production catalog refresh is allowed; do not send an owner-only Telegram diagnostic and do not register or alter the webhook/menu.
+
+
+Music recommendation completion promotion — exact tested source commit e0bf27e6fa60540c8e7a14b8a91a7d379e6e64aa (2026-12-11):
+- Tests run 48739004067 passed; isolated Cloudflare access-check run 48739004073 passed.
+- Five recommendation modes passed deterministic isolated checks. Live Russian heavy-music fallback returned 10 real tracks from live providers, with album/genre/source/link fields and no unrelated mainstream Russian pop exclusions.
+- Alice music voice route returned four tracks in 3,008 ms, below the 4,200 ms target.
+- Telegram like/dislike feedback test passed: explicit like influenced the next batch; disliked track stayed excluded.
+- Music catalog refresh and MelodicMetal/VK source probes passed. Production Spotify live generation was not available in the isolated environment (Spotify provider readiness false); production fallback remains Deezer/Yandex plus cached candidates. Do not claim a live Spotify generation test from this run.
+- Deploy this exact tested code only. Preserve @MyMetalAssistantBot, its existing webhook, production D1 user data, secrets, and exactly the two approved Cron schedules (0 4 * * * and 0 16 * * 5). Do not send an owner-only diagnostic or alter the Telegram menu/webhook.
