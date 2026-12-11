@@ -144,6 +144,28 @@ test("IMUDB genre batch rotates all genres in small sequential-sized groups", ()
   assert.deepEqual(selectImudbGenreBatch(genres, 0, 1), selectImudbGenreBatch(genres, 0, 1));
 });
 
+test("IMUDB genre catalog rotates three genres per day without repeating within a batch", () => {
+  const genres = [
+    ["melodic-death-metal", "Melodic Death Metal"],
+    ["death-metal", "Death Metal"],
+    ["black-metal", "Black Metal"],
+    ["doom-metal", "Doom Metal"],
+    ["heavy-metal", "Heavy Metal"],
+    ["metalcore", "Metalcore"],
+    ["atmospheric-black-metal", "Atmospheric Black Metal"],
+    ["gothic-metal", "Gothic Metal"],
+    ["folk-metal", "Folk Metal"],
+    ["thrash-metal", "Thrash Metal"]
+  ];
+  const days = Array.from({ length: 4 }, (_, day) => selectImudbGenreBatch(genres, day, 3));
+  assert.deepEqual(days[0], genres.slice(0, 3));
+  assert.deepEqual(days[1], genres.slice(3, 6));
+  assert.deepEqual(days[2], genres.slice(6, 9));
+  assert.deepEqual(days[3], [genres[9], genres[0], genres[1]]);
+  assert.ok(days.every(batch => new Set(batch.map(item => item[0])).size === batch.length));
+  assert.equal(new Set(days.slice(0, 3).flat().map(item => item[0])).size, 9);
+});
+
 test("Altwall expanded genre catalog rotates in bounded batches without losing coverage", () => {
   const genres = Array.from({ length: 60 }, (_, index) => ({ id: String(index), name: "Genre " + index }));
   const selectedGenres = genres.map((item, index) => ({ ...item, name: [
