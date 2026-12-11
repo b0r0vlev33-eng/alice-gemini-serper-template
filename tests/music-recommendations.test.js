@@ -55,3 +55,34 @@ test("Russian mode admits Cyrillic-language tracks", () => {
   });
   assert.deepEqual(picks.map(item => item.id), ["ru1"]);
 });
+
+test("Russian mode keeps familiar Russian artists eligible for new tracks", () => {
+  const index = createMusicExclusionIndex({
+    spotifyProfile: { artists: [{ id: "artist-1", name: "Amatory" }] }
+  });
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [
+      { id: "ru-familiar", name: "Новый трек", artists: [{ name: "Amatory" }] },
+      { id: "foreign-familiar", name: "New Track", artists: [{ name: "Gojira" }] }
+    ],
+    picks, exclusionIndex: index, mode: "russian", familiarArtists: new Set(["amatory"]), limit: 10
+  });
+  assert.deepEqual(picks.map(item => item.id), ["ru-familiar"]);
+});
+
+test("Russian mode applies the same 50% listened-track ceiling", () => {
+  const listened = Array.from({ length: 8 }, (_, i) => ({
+    id: "ru-old-" + i, name: "Старая песня " + i, artists: [{ name: "Amatory" }]
+  }));
+  const fresh = Array.from({ length: 8 }, (_, i) => ({
+    id: "ru-new-" + i, name: "Новая песня " + i, artists: [{ name: "Слот" }]
+  }));
+  const index = createMusicExclusionIndex({ yandexProfile: { recent: listened } });
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [...listened, ...fresh], picks, exclusionIndex: index, mode: "russian", limit: 10
+  });
+  assert.equal(picks.length, 10);
+  assert.equal(picks.filter(item => index.hasListened(item)).length, 5);
+});
