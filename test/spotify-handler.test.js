@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata, shouldSkipMusicMetadataEnrichment } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -234,6 +234,12 @@ test("dynamic Russian catalog artists pass Russian recommendation filtering", ()
   assert.equal(picks.length, 1);
 });
 
+
+test("Spotify rate limits do not disable Russian Telegram card metadata enrichment", () => {
+  assert.equal(shouldSkipMusicMetadataEnrichment({ mode: "russian", spotifyRateLimited: true }), false);
+  assert.equal(shouldSkipMusicMetadataEnrichment({ mode: "russian" }), false);
+  assert.equal(shouldSkipMusicMetadataEnrichment({ fast: true, mode: "russian", spotifyRateLimited: true }), true);
+});
 
 test("music catalog analytics command works without a Spotify token", async () => {
   const snapshot = {
