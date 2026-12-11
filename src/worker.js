@@ -478,8 +478,15 @@ export default {
         { name: "VK public alias", url: "https://vk.com/rocknrostov" },
         { name: "VK public id page", url: "https://m.vk.com/public242527" },
         { name: "VK FOAF profile", url: "https://vk.com/foaf.php?id=242527" },
+        { name: "VK group wall direct", url: "https://m.vk.com/wall-242527" },
+        { name: "VK group wall offset", url: "https://m.vk.com/wall-242527?offset=0" },
+        { name: "VK wall section", url: "https://m.vk.com/rocknrostov?act=wall" },
+        { name: "VK wall section parameter", url: "https://m.vk.com/rocknrostov?section=wall" },
+        { name: "VK RSSHub group feed", url: "https://rsshub.app/vk/group/242527" },
+        { name: "VK RSSHub alternate feed", url: "https://rsshub.rssforever.com/vk/group/242527" },
         { name: "VK public group API", url: "https://api.vk.com/method/groups.getById?group_ids=rocknrostov&v=5.199" },
         { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
+        { name: "MelodicMetal Wayback CDX", url: "https://web.archive.org/cdx/search/cdx?url=melodicmetal.ru/*&output=json&filter=statuscode:200&filter=mimetype:text/html&collapse=urlkey&limit=20" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
         { name: "IMUDB Russian deathcore", url: "https://imudb.co/genre/deathcore/russia/", timeoutMs: 12000 },
@@ -508,7 +515,7 @@ export default {
           catch { body = new TextDecoder().decode(buffer); }
           const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
           let vkPrefetch = [];
-          if (target.name === "VK mobile supplied URL") {
+          if (target.name.startsWith("VK") && !target.name.includes("public group API")) {
             const prefetchMatch = body.match(/window\.cur\.apiPrefetchCache\s*=\s*(\[[\s\S]*?\]);/);
             if (prefetchMatch) {
               try { vkPrefetch = JSON.parse(prefetchMatch[1]); }
@@ -558,6 +565,17 @@ export default {
                 })) : []
               })).slice(0, 16),
               rawHead: body.slice(0, 900)
+            } : {}),
+            ...(target.name.includes("RSSHub") ? {
+              feedItems: [...body.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].slice(0, 8).map(match => ({
+                title: (match[1].match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180),
+                description: (match[1].match(/<description[^>]*>([\\s\\S]*?)<\\/description>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 400)
+              })),
+              feedItemCount: (body.match(/<item>/gi) || []).length
+            } : {}),
+            ...(target.name.includes("Wayback CDX") ? {
+              archiveSample: body.split(/\\r?\\n/).slice(0, 12).map(line => line.slice(0, 240)),
+              archiveRecordCount: Math.max(0, body.trim().split(/\\r?\\n/).length - 1)
             } : {}),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
             loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
