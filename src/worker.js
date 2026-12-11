@@ -500,6 +500,18 @@ export default {
         { name: "DARKSIDE full band directory", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
         { name: "DARKSIDE official links W", url: "https://www.darkside.ru/links/bands/W/", timeoutMs: 30000 },
         { name: "DARKSIDE official links X", url: "https://www.darkside.ru/links/bands/X/", timeoutMs: 30000 },
+        { name: "Ozon composer search API", url: "https://www.ozon.ru/api/composer-api.bx/page/json/v2?url=%2Fsearch%2F%3Ftext%3DSony%2520WH-1000XM5", timeoutMs: 9000, headers: {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "ru-RU,ru;q=0.9",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+          "referer": "https://www.ozon.ru/"
+        } },
+        { name: "Ozon composer API host", url: "https://api.ozon.ru/composer-api.bx/page/json/v2?url=%2Fsearch%2F%3Ftext%3DSony%2520WH-1000XM5", timeoutMs: 9000, headers: {
+          "accept": "application/json, text/plain, */*",
+          "accept-language": "ru-RU,ru;q=0.9",
+          "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+          "referer": "https://www.ozon.ru/"
+        } },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
@@ -528,6 +540,9 @@ export default {
           const darksideEntries = isDarkside ? parseDarksideBandEntries(body) : [];
           const moreHateEntries = target.name === "More Hate Russian metal label catalog"
             ? parseMoreHateBands(body) : [];
+          const ozonProductLinks = target.name.startsWith("Ozon")
+            ? (body.match(/\/product\/[^"']+/gi) || []).slice(0, 5)
+            : [];
           return {
             name: target.name,
             status: response.status,
@@ -546,6 +561,10 @@ export default {
             ...(target.name === "More Hate Russian metal label catalog" ? {
               parsedBandCount: moreHateEntries.length,
               parsedBandSamples: moreHateEntries.slice(0, 8)
+            } : {}),
+            ...(target.name.startsWith("Ozon") ? {
+              productLinkCount: ozonProductLinks.length,
+              sampleProductLinks: ozonProductLinks
             } : {})
           };
         } catch (error) {
