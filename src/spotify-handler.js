@@ -463,7 +463,8 @@ export function addEligibleRecommendationTracks({
     if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
     if (mode === "familiar") {
       if (!artistKeys.some(name => familiarArtists.has(name))) continue;
-    } else if (artistKeys.some(name => familiarArtists.has(name))) continue;
+    } else if (mode !== "russian" && mode !== "foreign" &&
+      artistKeys.some(name => familiarArtists.has(name))) continue;
     if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
     for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
@@ -1271,7 +1272,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
               ? "Spotify сейчас недоступен или ограничен. Использую Deezer; Яндекс Музыка не вернула подходящие результаты."
               : "Spotify сейчас недоступен или ограничен. Резервные каталоги не вернули подходящие результаты.")
       : mode === "familiar" ? "Знакомые исполнители · новые для тебя треки." : mode === "adjacent" ? "Поиск расширен на смежные направления." : mode === "russian" ? "Российские и русскоязычные исполнители; учитываю кириллицу и проверенный список групп." : mode === "foreign" ? "Зарубежные исполнители; кириллические названия и русскоязычные группы исключены." : "По твоему профилю.") +
-    " Без прослушанных и повторов." +
+    " Не более половины подборки — уже прослушанные треки; ранее рекомендованные и дизлайкнутые исключаются." +
     (picks.length < recommendationTarget ? "\nНашлось только " + picks.length + " подходящих треков." : "");
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState);
 }
