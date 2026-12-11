@@ -494,6 +494,13 @@ export async function refreshMusicCatalog(db, options = {}) {
   };
 }
 
+export function normalizeMusicCatalogCity(value) {
+  return String(value || "").trim().toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/ростов(?:-на-дону)?|rostov-on-don/g, "ростов")
+    .replace(/\s+/g, " ");
+}
+
 export async function getMusicCatalogArtists(db, options = {}) {
   const snapshot = await getJson(db, CATALOG_KEY, null).catch(() => null);
   const all = mergeArtists(getSeedMusicCatalog(), snapshot?.artists || []);
@@ -502,13 +509,9 @@ export async function getMusicCatalogArtists(db, options = {}) {
   const countryFiltered = country
     ? all.filter(artist => String(artist.country || "").toLocaleLowerCase("ru") === country)
     : all;
-  const normalizeCity = value => String(value || "").trim().toLocaleLowerCase("ru")
-    .replace(/ё/g, "е")
-    .replace(/ростов(?:-на-дону)?|rostov-on-don/g, "ростов")
-    .replace(/\\s+/g, " ");
-  const requestedCity = normalizeCity(options.city);
+  const requestedCity = normalizeMusicCatalogCity(options.city);
   const cityFiltered = requestedCity
-    ? countryFiltered.filter(artist => normalizeCity(artist.city).includes(requestedCity))
+    ? countryFiltered.filter(artist => normalizeMusicCatalogCity(artist.city).includes(requestedCity))
     : countryFiltered;
   const filtered = wanted.size
     ? cityFiltered.filter(artist => artist.genres.some(genre => {
