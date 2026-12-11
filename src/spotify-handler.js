@@ -1601,7 +1601,8 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
       const topGenres = stats.topGenres.map(item => "• " + item.name + " — " + item.count).join("\n");
       const sourceNames = {
         Altwall: "Altwall", DARKSIDE: "DARKSIDE", RostovRock: "RostovRock",
-        MetalUnderground: "Metal Underground", TheMetalNet: "TheMetalNet", IMUDB: "IMUDB"
+        MetalUnderground: "Metal Underground", TheMetalNet: "TheMetalNet", IMUDB: "IMUDB",
+        Strah: "Strah", "IMUDB-Rostov": "IMUDB Ростов"
       };
       const health = stats.sourceHealth.map(item =>
         (sourceNames[item.source] || item.source) + ": " +
