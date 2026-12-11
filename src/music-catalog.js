@@ -121,6 +121,17 @@ export async function mapInBatches(items, batchSize, mapper) {
   return results;
 }
 
+export function selectImudbGenreBatch(genres, dayNumber = Math.floor(Date.now() / 86400000), batchSize = 3) {
+  const available = Array.isArray(genres) ? genres : [];
+  if (!available.length) return [];
+  const size = Math.max(1, Math.min(available.length, Number(batchSize) || 3));
+  const day = Math.max(0, Math.floor(Number(dayNumber) || 0));
+  const start = (day * size) % available.length;
+  return Array.from({ length: Math.min(size, available.length) }, (_, index) =>
+    available[(start + index) % available.length]
+  );
+}
+
 export function selectAltwallGenreBatch(discoveredGenres, dayNumber = Math.floor(Date.now() / 86400000), batchSize = 24) {
   const available = (discoveredGenres || []).filter(item => ALT_WALL_GENRES.some(name =>
     name.toLocaleLowerCase("en") === String(item.name || "").toLocaleLowerCase("en")
@@ -609,7 +620,8 @@ export async function refreshMusicCatalog(db, options = {}) {
   ];
   try {
     diagnostics.attempted.push("IMUDB");
-    const pages = await mapInBatches(imudbGenres, 3, async ([slug, genreName]) => {
+    const selectedImudbGenres = selectImudbGenreBatch(imudbGenres, Math.floor(Date.now() / 86400000), 3);
+    const pages = await mapInBatches(selectedImudbGenres, 1, async ([slug, genreName]) => {
       try {
         const url = "https://imudb.co/genre/" + slug + "/russia/";
         const response = await fetchWithTimeout(url, timeoutMs);
