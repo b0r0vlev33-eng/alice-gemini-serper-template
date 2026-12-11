@@ -212,3 +212,8 @@ Production code deployment retry 2026-12-11:
 - Production code was uploaded in the prior attempt, but Wrangler's attempt to update Cron Triggers failed with account Free-plan limit 5 (Cloudflare error 10072).
 
 Retry after fixing the Cloudflare schedules response parser; read and preserve existing Cron Triggers.
+
+Production code deployment retry 2:
+- Preserve the existing Cron Triggers by omitting the triggers section from the temporary Wrangler config.
+- Verify the schedule API response is successful, all three approved cron expressions are present, and the complete schedule result is identical before and after deployment.
+- No schedule changes are permitted.
