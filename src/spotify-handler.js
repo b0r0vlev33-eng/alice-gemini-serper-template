@@ -869,8 +869,8 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
 
 async function renderTrackList(accessToken, title, tracks, note = "", chatId, db, env, stateOverride = null, options = {}) {
   if (!tracks.length) return "Не удалось найти подходящие треки в доступных музыкальных каталогах.";
-  const enriched = accessToken && !options.skipMetadataEnrichment
-    ? await enrichTrackMetadata(accessToken, tracks, env)
+  const enriched = !options.skipMetadataEnrichment
+    ? await enrichTrackMetadata(accessToken || "", tracks, env)
     : tracks.map(track => {
         const artistName = String((track.artists || [])[0]?.name || "");
         const curated = getCuratedArtistGenreSources(artistName);
