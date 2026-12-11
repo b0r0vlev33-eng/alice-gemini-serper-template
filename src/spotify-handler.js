@@ -1376,14 +1376,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return found.filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     }, 4);
-    let tracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
-    if (!tracks.length || mode === "russian") {
+    const exactTracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
+    let tracks = exactTracks;
+    if (!exactTracks.length || mode === "russian") {
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор"]
         : ["metalcore", "deathcore", "progressive metal"];
-      tracks = uniqueTracks([...tracks, ...(await Promise.all(terms.map(term =>
+      const broadTracks = (await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
-      ))).flat()]);
+      ))).flat();
+      tracks = uniqueTracks([...exactTracks, ...filterMusicTracksToCandidateArtists(broadTracks, candidates)]);
     }
     return tracks;
   })() : Promise.resolve([]);
@@ -1498,7 +1500,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const reserveDeezerBatches = await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
         searchDeezerTracks(term, 50, options.fast ? 3200 : 7000).catch(() => [])
       ));
-      const reserveDeezer = uniqueTracks([...reserveDeezerArtistBatches.flat(), ...reserveDeezerBatches.flat()]);
+      const reserveDeezer = uniqueTracks([
+        ...reserveDeezerArtistBatches.flat(),
+        ...filterMusicTracksToCandidateArtists(reserveDeezerBatches.flat(), candidates)
+      ]);
       deezerFallback = uniqueTracks([...deezerFallback, ...reserveDeezer]);
       reserveDeezer.sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, reserveTerms) -
           scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, reserveTerms));
