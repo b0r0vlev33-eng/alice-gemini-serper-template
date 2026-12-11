@@ -158,13 +158,15 @@ test("unknown routes do not pretend the migration is complete", async () => {
   assert.equal((await response.json()).error, "Migration is not complete");
 });
 
-test("scheduled notifications are skipped in migration test mode", async () => {
+test("catalog and notification schedules are skipped in migration test mode", async () => {
   let waitUntilCalled = false;
-  await worker.scheduled(
-    { cron: "0 4 * * *" },
-    { MIGRATION_TEST_MODE: "true" },
-    { waitUntil() { waitUntilCalled = true; } }
-  );
+  for (const cron of ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]) {
+    await worker.scheduled(
+      { cron },
+      { MIGRATION_TEST_MODE: "true" },
+      { waitUntil() { waitUntilCalled = true; } }
+    );
+  }
   assert.equal(waitUntilCalled, false);
 });
 
