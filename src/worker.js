@@ -827,6 +827,57 @@ export default {
       }, { status: verified ? 200 : 502 });
     }
 
+    if (url.pathname === "/api/music/release-date-probe-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const appleTrack = new URLSearchParams({ term: "Motionless In White Reincarnate", entity: "song", limit: "5", country: "US" });
+      const appleAlbum = new URLSearchParams({ term: "Motionless In White Reincarnate", entity: "album", limit: "5", country: "US" });
+      const probes = [
+        ["deezerAlbum", "https://api.deezer.com/album/14167450"],
+        ["deezerTrack", "https://api.deezer.com/track/133098008"],
+        ["appleTrack", "https://itunes.apple.com/search?" + appleTrack],
+        ["appleAlbum", "https://itunes.apple.com/search?" + appleAlbum],
+        ["musicBrainzRecording", "https://musicbrainz.org/ws/2/recording/?query=" + encodeURIComponent('recording:"Reincarnate" AND artist:"Motionless In White"') + "&limit=5&fmt=json"]
+      ];
+      const results = await Promise.all(probes.map(async ([source, endpoint]) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+          const response = await fetch(endpoint, {
+            headers: { "User-Agent": "PersonalMusicBot/1.0 (https://github.com/b0r0vlev33-eng/alice-gemini-serper-template)", "Accept": "application/json" },
+            signal: controller.signal
+          });
+          const payload = await response.json().catch(() => null);
+          const items = Array.isArray(payload?.results) ? payload.results : Array.isArray(payload?.recordings) ? payload.recordings : [];
+          return {
+            source,
+            httpStatus: response.status,
+            releaseDate: String(payload?.release_date || payload?.album?.release_date || ""),
+            itemCount: items.length,
+            sample: items.slice(0, 3).map(item => ({
+              title: item.title || item.trackName || item.collectionName || "",
+              artist: item.artistName || (item["artist-credit"] || []).map(credit => credit.name || credit.artist?.name || "").join(", "),
+              releaseDate: item.releaseDate || item["first-release-date"] || ""
+            })),
+            providerError: payload?.error?.message || ""
+          };
+        } catch (error) {
+          return { source, httpStatus: 0, error: error?.name || "Error" };
+        } finally {
+          clearTimeout(timer);
+        }
+      }));
+      return Response.json({
+        ok: results.some(item => item.releaseDate || item.sample?.some(sample => sample.releaseDate)),
+        testOnly: true,
+        productionDataAccessed: false,
+        results
+      });
+    }
+
     if (url.pathname === "/_internal/coupon-source-check") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
