@@ -291,8 +291,8 @@ function mergeArtists(...collections) {
 export function getSeedMusicCatalog() {
   return mergeArtists(
     SEED_ARTISTS.map(([name, genres]) => ({ name, genres, sources: ["Altwall"], urls: ["https://altwall.net/genres.php"] })),
-    ROSTOV_ARCHIVE_NAMES.map(name => ({ name, genres: [], sources: ["RostovRock Archive"], urls: ["https://www.rostovrock.ru/groups"], status: "historical", country: "Россия", city: "Rostov-on-Don", artistType: "group" })),
-    ROSTOV_CURRENT_ARTISTS.map(artist => ({ ...artist, country: "Россия", city: "Rostov-on-Don", artistType: "group" }))
+    ROSTOV_ARCHIVE_NAMES.map(name => ({ name, genres: [], sources: ["RostovRock Archive"], urls: ["https://www.rostovrock.ru/groups"], status: "historical", country: "Россия", city: "Ростов-на-Дону", artistType: "group" })),
+    ROSTOV_CURRENT_ARTISTS.map(artist => ({ ...artist, country: "Россия", city: "Ростов-на-Дону", artistType: "group" }))
   );
 }
 
@@ -345,7 +345,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     artists = mergeArtists(artists, names.map(name => ({
       name, genres: [], sources: ["RostovRock Archive"],
       urls: ["https://www.rostovrock.ru/groups"], status: "historical",
-      country: "Россия", city: "Rostov-on-Don", artistType: "group"
+      country: "Россия", city: "Ростов-на-Дону", artistType: "group"
     })));
     diagnostics.succeeded.push("RostovRock:" + names.length);
   } catch (error) {
@@ -502,9 +502,13 @@ export async function getMusicCatalogArtists(db, options = {}) {
   const countryFiltered = country
     ? all.filter(artist => String(artist.country || "").toLocaleLowerCase("ru") === country)
     : all;
-  const requestedCity = String(options.city || "").trim().toLocaleLowerCase("ru").replace(/ростов-на-дону/g, "rostov-on-don");
+  const normalizeCity = value => String(value || "").trim().toLocaleLowerCase("ru")
+    .replace(/ё/g, "е")
+    .replace(/ростов(?:-на-дону)?|rostov-on-don/g, "ростов")
+    .replace(/\\s+/g, " ");
+  const requestedCity = normalizeCity(options.city);
   const cityFiltered = requestedCity
-    ? countryFiltered.filter(artist => String(artist.city || "").toLocaleLowerCase("ru").replace(/ростов-на-дону/g, "rostov-on-don").includes(requestedCity))
+    ? countryFiltered.filter(artist => normalizeCity(artist.city).includes(requestedCity))
     : countryFiltered;
   const filtered = wanted.size
     ? cityFiltered.filter(artist => artist.genres.some(genre => {
