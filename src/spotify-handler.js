@@ -1905,7 +1905,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // candidates; return an honest empty-state only after those sources are tried.
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, mode === "russian" ? 24 : 8)
+    ...candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : (mode === "russian" ? 24 : 8))
   ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 16 : 12) : options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
@@ -1925,8 +1925,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     }
   })();
   // Run profile-derived Deezer fallback lookups alongside Yandex rather than
-  // waiting for one catalog before starting the other. Voice mode bounds each
-  // lookup and uses higher concurrency; Telegram keeps conservative limits.
+  // waiting for one catalog before starting the other. Alice voice keeps its
+  // strict latency budget; Telegram can use a wider background search batch.
   const deezerFallbackPromise = !hasReusableCandidateCache && (spotifyRateLimited || mode === "russian") ? (async () => {
     if (options.fast) {
       // Voice requests have a strict latency budget. Search a bounded set of
