@@ -501,51 +501,29 @@ export default {
         { name: "DARKSIDE full band directory", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
         { name: "DARKSIDE official links W", url: "https://www.darkside.ru/links/bands/W/", timeoutMs: 15000 },
         { name: "DARKSIDE official links X", url: "https://www.darkside.ru/links/bands/X/", timeoutMs: 15000 },
-        { name: "DARKSIDE W page 40s", url: "https://darkside.ru/bands/index.phtml?letter=W", timeoutMs: 40000 },
-        { name: "DARKSIDE X page 25s", url: "https://darkside.ru/bands/index.phtml?letter=X", timeoutMs: 25000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "MelodicMetal www", url: "https://www.melodicmetal.ru/" },
-        { name: "MelodicMetal HTTP", url: "http://melodicmetal.ru/" },
         { name: "MelodicMetal bands path", url: "https://melodicmetal.ru/bands/" },
         { name: "RockNRostov archive", url: "https://rock-n-rostov.ru/" },
         { name: "RockNRostov www", url: "https://www.rock-n-rostov.ru/" },
-        { name: "VK mobile supplied URL", url: "https://m.vk.ru/rocknrostov" },
-        { name: "VK public alias", url: "https://vk.com/rocknrostov" },
-        { name: "VK public id page", url: "https://m.vk.com/public242527" },
-        { name: "VK FOAF profile", url: "https://vk.com/foaf.php?id=242527" },
-        { name: "VK group wall direct", url: "https://m.vk.com/wall-242527" },
-        { name: "VK group wall Chrome UA", url: "https://m.vk.com/wall-242527", headers: {
-          "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "accept-language": "ru-RU,ru;q=0.9,en-US;q=0.8"
-        } },
-        { name: "VK group wall offset", url: "https://m.vk.com/wall-242527?offset=0" },
-        { name: "VK group wall .ru Chrome UA", url: "https://m.vk.ru/wall-242527", headers: {
-          "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-          "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "accept-language": "ru-RU,ru;q=0.9,en-US;q=0.8"
-        } },
-        { name: "VK wall section", url: "https://m.vk.com/rocknrostov?act=wall" },
-        { name: "VK wall section parameter", url: "https://m.vk.com/rocknrostov?section=wall" },
-        { name: "VK RSSHub group feed", url: "https://rsshub.app/vk/group/242527" },
-        { name: "VK RSSHub alternate feed", url: "https://rsshub.rssforever.com/vk/group/242527" },
-        { name: "VK public group API", url: "https://api.vk.com/method/groups.getById?group_ids=rocknrostov&v=5.199" },
-        { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
-        { name: "MelodicMetal Wayback CDX", url: "https://web.archive.org/cdx/search/cdx?url=melodicmetal.ru/*&output=json&filter=statuscode:200&filter=mimetype:text/html&collapse=urlkey&limit=20" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
+        { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
+        { name: "IMUDB Russian atmospheric black metal", url: "https://imudb.co/genre/atmospheric-black-metal/russia/", timeoutMs: 12000 },
+        { name: "IMUDB Russian gothic metal", url: "https://imudb.co/genre/gothic-metal/russia/", timeoutMs: 12000 },
+        { name: "IMUDB Russian thrash metal", url: "https://imudb.co/genre/thrash-metal/russia/", timeoutMs: 12000 },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
         { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
         { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
         { name: "More Hate Russian metal label catalog", url: "https://www.morehate.com/bands?id=345" }
       ];
-      const results = await mapInBatches(targets, 6, async target => {
+      const results = await mapInBatches(targets, 4, async target => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), target.timeoutMs || 9000);
         try {
           const response = await fetch(target.url, {
             redirect: "follow",
-            headers: target.headers || { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
+            headers: { "user-agent": "Mozilla/5.0 (compatible; PersonalAssistantCatalogProbe/1.0)" },
             signal: controller.signal
           });
           const contentType = response.headers.get("content-type") || "";
@@ -554,80 +532,37 @@ export default {
           let body;
           try { body = new TextDecoder(charset).decode(buffer); }
           catch { body = new TextDecoder().decode(buffer); }
-          const title = body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "";
-          let vkPrefetch = [];
-          if (target.name.startsWith("VK") && !target.name.includes("public group API")) {
-            const prefetchMatch = body.match(/window\.cur\.apiPrefetchCache\s*=\s*(\[[\s\S]*?\]);/);
-            if (prefetchMatch) {
-              try { vkPrefetch = JSON.parse(prefetchMatch[1]); }
-              catch (error) { console.warn("VK public prefetch data was not valid JSON", error?.name || "Error"); }
-            }
-          }
+          const title = body.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]
+            ?.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim() || "";
+          const isDarkside = target.name.startsWith("DARKSIDE");
+          const darksideEntries = isDarkside ? parseDarksideBandEntries(body) : [];
+          const moreHateEntries = target.name === "More Hate Russian metal label catalog"
+            ? parseMoreHateBands(body) : [];
           return {
-            name: target.name, status: response.status, finalUrl: response.url,
-            contentType: response.headers.get("content-type") || "",
-            bytes: body.length, title: title.slice(0, 160),
-            bandLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
-            ...(target.name.startsWith("DARKSIDE") ? {
-              parsedBandCount: parseDarksideBandEntries(body).length,
-              parsedRussianBandCount: parseDarksideBandEntries(body).filter(item => item.country === "Россия").length,
-              parsedBandSamples: parseDarksideBandEntries(body).slice(0, 8)
+            name: target.name,
+            status: response.status,
+            finalUrl: response.url,
+            contentType,
+            bytes: body.length,
+            title: title.slice(0, 160),
+            bandLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:band|group|artist)[^"']*["']/gi) || []).length,
+            genreLinkCount: (body.match(/<a\\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
+            russianLabelCount: (body.match(/Россия/g) || []).length,
+            ...(isDarkside ? {
+              parsedBandCount: darksideEntries.length,
+              parsedRussianBandCount: darksideEntries.filter(item => item.country === "Россия").length,
+              parsedBandSamples: darksideEntries.slice(0, 5)
             } : {}),
             ...(target.name === "More Hate Russian metal label catalog" ? {
-              parsedBandCount: parseMoreHateBands(body).length,
-              parsedBandSamples: parseMoreHateBands(body).slice(0, 12)
-            } : {}),
-            genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
-            russianLabelCount: (body.match(/Россия/g) || []).length,
-            catalogLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*(?:band|group|artist)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 8).map(match => ({ href: match[1].slice(0, 140), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
-            bandCardSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].filter(match => match[1].split("?")[0].split("/").filter(Boolean).length === 2).slice(0, 10).map(match => {
-              const context = body.slice(Math.max(0, match.index - 260), Math.min(body.length, match.index + match[0].length + 520));
-              const genreLabels = [...context.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)].map(item => item[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
-              const text = context.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-              return { href: match[1].slice(0, 160), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80), genreLabels: [...new Set(genreLabels)].slice(0, 5), context: text.slice(0, 260) };
-            }),
-            genreLinkSamples: [...body.matchAll(/<a\b[^>]*href=["']([^"']*\/genre\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 12).map(match => ({ href: match[1].slice(0, 120), label: match[2].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) })),
-            sampleText: body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 280),
-            ...(target.name.startsWith("VK") ? {
-              metaSamples: [...body.matchAll(/<meta\b[^>]*(?:property|name)=["']([^"']+)["'][^>]*content=["']([^"']*)["'][^>]*>/gi)].slice(0, 16).map(match => ({ key: match[1], value: match[2].slice(0, 220) })),
-              scriptSrcSamples: [...body.matchAll(/<script\b[^>]*src=["']([^"']+)["']/gi)].slice(0, 12).map(match => match[1].slice(0, 180)),
-              embeddedGroupSignals: [...body.matchAll(/.{0,100}(?:rocknrostov|public242527|242527|group_id|wall-[0-9]+|club[0-9]+).{0,180}/gi)].slice(0, 10).map(match => match[0].replace(/\s+/g, " ").slice(0, 260)),
-              prefetchMethods: vkPrefetch.map(item => ({
-                method: item.method,
-                responseKeys: Object.keys(item.response || {}),
-                groupsCount: Array.isArray(item.response?.groups) ? item.response.groups.length : 0,
-                postsCount: Array.isArray(item.response?.items) ? item.response.items.length : 0,
-                group: item.response?.groups?.[0] ? {
-                  id: item.response.groups[0].id,
-                  name: item.response.groups[0].name,
-                  screen_name: item.response.groups[0].screen_name,
-                  description: String(item.response.groups[0].description || "").slice(0, 1000)
-                } : null,
-                posts: Array.isArray(item.response?.items) ? item.response.items.slice(0, 8).map(post => ({
-                  id: post.id,
-                  date: post.date,
-                  text: String(post.text || "").slice(0, 650)
-                })) : []
-              })).slice(0, 16),
-              rawHead: body.slice(0, 900)
-            } : {}),
-            ...(target.name.includes("RSSHub") ? {
-              feedItems: [...body.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 8).map(match => ({
-                title: (match[1].match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180),
-                description: (match[1].match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400)
-              })),
-              feedItemCount: (body.match(/<item>/gi) || []).length
-            } : {}),
-            ...(target.name.includes("Wayback CDX") ? {
-              archiveSample: body.split(/\r?\n/).slice(0, 12).map(line => line.slice(0, 240)),
-              archiveRecordCount: Math.max(0, body.trim().split(/\\r?\\n/).length - 1)
-            } : {}),
-            hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
-            loginOrCaptcha: /login|sign in|captcha|войдите|подтвердите/i.test(body.slice(0, 12000))
+              parsedBandCount: moreHateEntries.length,
+              parsedBandSamples: moreHateEntries.slice(0, 8)
+            } : {})
           };
         } catch (error) {
-          return { name: target.name, error: error?.name || "Error" };
-        } finally { clearTimeout(timer); }
+          return { name: target.name, error: describeError(error) };
+        } finally {
+          clearTimeout(timer);
+        }
       });
       return Response.json({ ok: true, testOnly: true, telegramDelivery: false, results });
     }
