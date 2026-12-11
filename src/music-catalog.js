@@ -378,11 +378,6 @@ export function parseRostovRockGroups(html) {
 
 const DARKSIDE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
-export function getDarksideLetterTimeoutMs(letter, baseTimeoutMs = 10000) {
-  const base = Math.max(1500, Math.min(10000, Number(baseTimeoutMs) || 10000));
-  return Math.max(base, String(letter || "").toUpperCase() === "W" ? 40000 : 25000);
-}
-
 export function selectDarksideLetterBatch(dayNumber = Math.floor(Date.now() / 86400000), batchSize = 2) {
   const size = Math.max(1, Math.min(DARKSIDE_LETTERS.length, Number(batchSize) || 2));
   const day = Number.isFinite(Number(dayNumber)) ? Math.floor(Number(dayNumber)) : Math.floor(Date.now() / 86400000);
@@ -663,10 +658,10 @@ export async function refreshMusicCatalog(db, options = {}) {
     } catch (primaryError) {
       diagnostics.failed.push("DARKSIDE:full:" + describeFetchError(primaryError));
       const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 2);
-      const pages = await mapInBatches(letters, 1, async letter => {
+      const pages = await mapInBatches(letters, 2, async letter => {
         try {
-          const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
-          const response = await fetchWithTimeout(url, getDarksideLetterTimeoutMs(letter, timeoutMs));
+          const url = "https://www.darkside.ru/links/bands/" + letter + "/";
+          const response = await fetchWithTimeout(url, Math.max(timeoutMs, 15000));
           if (!response.ok) throw new Error("HTTP " + response.status);
           const bytes = await response.arrayBuffer();
           let html;
