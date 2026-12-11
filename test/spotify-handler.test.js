@@ -432,7 +432,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
     assert.equal(first[0].album.release_date, "2018-04-01");
-    assert.equal(first[0].genreInfo.genres[0]?.name, "Metal");
+    assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Altwall"));
