@@ -1,7 +1,7 @@
 import { getJson, putJson } from "./d1-store.js";
 import { searchWebResults } from "./search-provider.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
-import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
+import { maybeSyncYandexMusicProfile, searchYandexMusicTracks, syncYandexMusicProfile } from "./yandex-music.js";
 import { findUserProfile, syncMusicLibraryPreferences } from "./user-profile.js";
 import { getMusicCatalogArtist, getMusicCatalogArtists, getMusicCatalogStats } from "./music-catalog.js";
 
