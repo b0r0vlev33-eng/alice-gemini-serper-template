@@ -556,6 +556,13 @@ test("Ozon product search diagnostic is restricted to authenticated isolated tes
   }), { MIGRATION_TEST_MODE: "true", CRON_SECRET: "test-secret" });
   assert.equal(missingQuery.status, 400);
 
+  const malformedJson = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
+    method: "POST",
+    headers: { authorization: "Bearer test-secret", "content-type": "application/json" },
+    body: "{"
+  }), env);
+  assert.equal(malformedJson.status, 400);
+
   const wrongMethod = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
     method: "GET",
     headers: { authorization: "Bearer test-secret" }
