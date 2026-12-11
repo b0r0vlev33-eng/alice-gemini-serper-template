@@ -374,6 +374,21 @@ jobs:
             fi
           done
 
+      - name: Verify live Ozon product search returns real product cards
+        if: contains(github.event.head_commit.message, 'Verify live Ozon product search')
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_CRON_SECRET"
+          response="$(curl --fail --silent --show-error --max-time 25 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"query":"Sony WH-1000XM5"}' \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/ozon/search-test)"
+          echo "$response" | jq '{ok, testOnly, readOnly, query, productCount, productLinks, result}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and (.productLinks | length) >= 1 and all(.productLinks[]; startswith("https://www.ozon.ru/product/"))'
+
       - name: Refresh public music catalogs in isolated D1
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
