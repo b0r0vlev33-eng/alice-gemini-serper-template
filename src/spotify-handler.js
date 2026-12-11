@@ -365,7 +365,9 @@ export function renderMusicProfile(profile = {}) {
       (broadGenres.length ? "\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
     : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
   const spotifyStatus = profile.spotifyConnected
-    ? (profile.spotifyDataAvailable ? "подключён" : "подключён, но каталог временно не отдал свежие данные")
+    ? (profile.spotifyLiveAvailable ? "подключён" : profile.spotifyDataAvailable
+      ? "подключён; показан сохранённый профиль"
+      : "подключён, но каталог временно не отдал свежие данные")
     : "не подключён";
   const yandexStatus = yandex.connected ? "подключена" : "не подключена";
   const spotifyCounts = "Spotify — история: " + (profile.recent || []).length +
@@ -1793,11 +1795,17 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
         getJson(env.DB, "music-profile/chat-" + String(chatId) + ".json", null).catch(() => null),
         maybeSyncYandexMusicProfile(env, undefined, options.executionCtx)
       ]);
+      if (spotifyRateLimitedUntil > Date.now()) {
+        await putJson(env.DB, SPOTIFY_RATE_LIMIT_KEY, {
+          until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString()
+        }).catch(() => {});
+      }
       const spotifyProfile = mergeMusicProfiles(liveProfile || {}, cachedProfile || {}) || {};
       return renderMusicProfile({
         ...spotifyProfile,
         yandexMusic: yandexProfile,
         spotifyConnected: Boolean(accessToken),
+        spotifyLiveAvailable: hasUsableMusicProfile(liveProfile || {}),
         spotifyDataAvailable: hasUsableMusicProfile(liveProfile || {}) || hasUsableMusicProfile(cachedProfile || {})
       });
     }
