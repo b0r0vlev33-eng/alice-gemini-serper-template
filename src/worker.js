@@ -559,7 +559,7 @@ export default {
             } : {})
           };
         } catch (error) {
-          return { name: target.name, error: describeError(error) };
+          return { name: target.name, error: String(error?.name || "Error") };
         } finally {
           clearTimeout(timer);
         }
