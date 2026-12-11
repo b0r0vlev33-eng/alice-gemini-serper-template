@@ -43,12 +43,16 @@ jobs:
           git cat-file -e "$baseline^{commit}"
           git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
           actual="$(git diff --name-only "$baseline" "$GITHUB_SHA" | sort)"
-          expected="$(printf '%s\n' \
+          expected_prepared="$(printf '%s\n' \
+            ".github/workflows/deploy-cloudflare-production-code.yml" \
+            "src/spotify-handler.js" \
+            "test/spotify-handler.test.js" | sort)"
+          expected_deploy="$(printf '%s\n' \
             ".cloudflare/production-code.deploy" \
             ".github/workflows/deploy-cloudflare-production-code.yml" \
             "src/spotify-handler.js" \
             "test/spotify-handler.test.js" | sort)"
-          if [[ "$actual" != "$expected" ]]; then
+          if [[ "$actual" != "$expected_prepared" && "$actual" != "$expected_deploy" ]]; then
             echo "::error::Refusing production deployment: candidate includes files outside the explicit music-only allowlist."
             echo "Actual changed paths:"
             printf '%s\n' "$actual"
