@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -311,4 +311,11 @@ test("fast Deezer genre fallback rejects unrelated artists outside the trusted m
   const filtered = filterMusicTracksToCandidateArtists(candidates, ["ATtIla", "Ex Libris"]);
   assert.deepEqual(filtered.map(track => track.id), ["metal-1", "metal-2"]);
   assert.deepEqual(filterMusicTracksToCandidateArtists(candidates, []), []);
+});
+
+test("Russian catalogue admits metal-scene artists but rejects generic Russian rock", () => {
+  assert.equal(isHeavyMusicCatalogArtist({ genres: ["Alternative Metal"], sources: ["Altwall"] }), true);
+  assert.equal(isHeavyMusicCatalogArtist({ genres: [], sources: ["More Hate Productions"] }), true);
+  assert.equal(isHeavyMusicCatalogArtist({ genres: ["Russian Rock"], sources: ["Altwall"] }), false);
+  assert.equal(isHeavyMusicCatalogArtist({ genres: ["Pop Rock"], sources: ["General music directory"] }), false);
 });
