@@ -154,6 +154,9 @@ test("Altwall genre catalog provides attributable genre metadata for Russian hea
   assert.match(amatory[0].url, /altwall\.net/);
   assert.deepEqual(getCuratedArtistGenreSources("Evil Not Alone")[0].genres, ["Alternative Metal", "Nu Metal", "Rapcore"]);
   assert.deepEqual(getCuratedArtistGenreSources("Психея")[0].genres, ["Alternative Metal", "Experimental"]);
+  assert.deepEqual(getCuratedArtistGenreSources("Louna")[0].genres, ["Alternative Rock", "Nu Metal", "Post-Grunge"]);
+  assert.deepEqual(getCuratedArtistGenreSources("Wildways")[0].genres, ["Mainstream Post-Hardcore", "Melodic Metalcore"]);
+  assert.deepEqual(getCuratedArtistGenreSources("Сруб")[0].genres, ["Coldwave", "Folk", "Post-Black Metal", "Post-Punk"]);
 });
 
 test("Russian discovery recognizes additional Russian heavy acts", () => {
