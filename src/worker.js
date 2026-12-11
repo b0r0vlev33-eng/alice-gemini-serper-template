@@ -361,7 +361,7 @@ export default {
       if (!query) return Response.json({ ok: false, testOnly: true, error: "query_required" }, { status: 400 });
       try {
         const result = await searchOzonProducts(query, env);
-        const productLinks = [...String(result).matchAll(/href=["'](https?:\\/\\/(?:www\\.)?ozon\\.ru\\/product\\/[^"']+)["']/gi)]
+        const productLinks = [...String(result).matchAll(/href=["'](https?:\/\/(?:www\.)?ozon\.ru\/product\/[^"']+)["']/gi)]
           .map(match => match[1]).slice(0, 5);
         return Response.json({
           ok: productLinks.length > 0,
