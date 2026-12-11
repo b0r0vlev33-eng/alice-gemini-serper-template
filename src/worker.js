@@ -435,7 +435,7 @@ export default {
       }
       if (!env.DB) return Response.json({ ok: false, error: "Production D1 is required" }, { status: 503 });
       try {
-        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 8500 });
+        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 10000 });
         return Response.json({ ok: true, testOnly: false, telegramDelivery: false, ...result }, {
           headers: { "Cache-Control": "no-store" }
         });
