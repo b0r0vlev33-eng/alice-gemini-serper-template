@@ -1557,7 +1557,7 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
 
   const actions = [
     "news", "top", "rostov", "rock", "music_today", "cinema_today",
-    "music_today", "music_recommend", "music_profile", "music_catalog", "music_ru", "music_foreign",
+    "music_recommend", "music_profile", "music_catalog", "music_ru", "music_foreign",
     "similar", "familiar", "expand", "yandex_sync", "spotify_connect",
     "film", "series", "recommend", "products", "compare", "coupons",
     "digest", "profile", "link_alice", "forget"
