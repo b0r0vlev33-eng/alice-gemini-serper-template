@@ -204,3 +204,9 @@ Music radar fallback ranking correction (PR #98, squash merge 5d6c750a074e625e80
 - Deploy this tested code-only correction. Preserve the existing @MyMetalAssistantBot, Telegram webhook, production D1 data, secrets, and approved Cron Triggers.
 
 Controlled promotion after isolated validation: 2026-12-11. Preserve the existing bot, webhook, production D1 data, secrets, and approved Cron Triggers.
+
+Production code deployment retry 2026-12-11:
+- Preserve existing Cron Triggers by deploying with a temporary Wrangler config that omits the triggers section; Cloudflare documents that an omitted triggers property leaves existing schedules unchanged.
+- Verify the exact three existing schedules via the read-only Cloudflare schedules API before and after deployment.
+- Do not add, remove, or modify schedules; fail closed if the current schedule set differs.
+- Production code was uploaded in the prior attempt, but Wrangler's attempt to update Cron Triggers failed with account Free-plan limit 5 (Cloudflare error 10072).
