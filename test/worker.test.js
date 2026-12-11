@@ -158,6 +158,33 @@ test("unknown routes do not pretend the migration is complete", async () => {
   assert.equal((await response.json()).error, "Migration is not complete");
 });
 
+test("production music catalog refresh is hidden in test mode and requires the existing bot token", async () => {
+  const url = "https://worker.test/api/music/catalog-refresh";
+  const hidden = await worker.fetch(new Request(url, { method: "POST" }), {
+    MIGRATION_TEST_MODE: "true",
+    TELEGRAM_BOT_TOKEN: "bot-secret"
+  });
+  assert.equal(hidden.status, 404);
+
+  const unauthorized = await worker.fetch(new Request(url, { method: "POST" }), {
+    MIGRATION_TEST_MODE: "false",
+    TELEGRAM_BOT_TOKEN: "bot-secret"
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const wrongToken = await worker.fetch(new Request(url, {
+    method: "POST",
+    headers: { authorization: "Bearer wrong-token" }
+  }), { MIGRATION_TEST_MODE: "false", TELEGRAM_BOT_TOKEN: "bot-secret" });
+  assert.equal(wrongToken.status, 401);
+
+  const wrongMethod = await worker.fetch(new Request(url, {
+    method: "GET",
+    headers: { authorization: "Bearer bot-secret" }
+  }), { MIGRATION_TEST_MODE: "false", TELEGRAM_BOT_TOKEN: "bot-secret" });
+  assert.equal(wrongMethod.status, 405);
+});
+
 test("catalog and notification schedules are skipped in migration test mode", async () => {
   let waitUntilCalled = false;
   for (const cron of ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]) {
