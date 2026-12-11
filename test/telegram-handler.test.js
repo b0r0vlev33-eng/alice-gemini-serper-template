@@ -51,8 +51,9 @@ test("Russian music classifier separates Cyrillic and known Russian rock acts", 
 
 test("Spotify command reports missing Cloudflare credentials without crashing", async () => {
   const result = await handleSpotifyCommand("мой музыкальный профиль", "123", {});
-  assert.match(result, /SPOTIFY_CLIENT_ID/);
-  assert.match(result, /Cloudflare Worker/);
+  assert.match(result, /Общий музыкальный профиль Spotify \+ Яндекс Музыка/);
+  assert.match(result, /Spotify: не подключён/);
+  assert.match(result, /Яндекс Музыка: не подключена/);
 });
 
 test("Spotify recommendation expansion modes fall back safely when no providers are configured", async () => {
@@ -1275,7 +1276,8 @@ test("Telegram detailed menu action runs the selected command without typing sla
     assert.equal(response.status, 200);
     const sent = calls.find(call => call.url.includes("/sendMessage"));
     assert.ok(sent);
-    assert.match(sent.payload.text, /SPOTIFY_CLIENT_ID/);
+    assert.match(sent.payload.text, /Общий музыкальный профиль Spotify \+ Яндекс Музыка/);
+    assert.match(sent.payload.text, /Яндекс Музыка: не подключена/);
     assert.equal(sent.payload.chat_id, 456);
     assert.equal(sent.payload.reply_markup, undefined, "do not add a persistent bottom keyboard to inline menu replies");
   } finally {
