@@ -1424,13 +1424,13 @@ export function buildTrackRecommendationMessages(title, tracks, note = "") {
     const releaseSourceLine = track.album?.release_source && /^https:\/\//i.test(String(track.album?.release_source_url || ""))
       ? '\nИсточник года: <a href="' + escapeTelegram(track.album.release_source_url) + '">' + escapeTelegram(track.album.release_source) + '</a>'
       : "";
-    const details = "Альбом: " + escapeTelegram(album) +
+    const details = "<tg-spoiler>" + "Альбом: " + escapeTelegram(album) +
       "\nЖанры: " + escapeTelegram(genres) +
       "\nИсточники жанров: " + escapeTelegram(sourceLine) + sourceLinksLine +
       "\nГод: " + escapeTelegram(year) + releaseSourceLine +
       '\n<a href="' + escapeTelegram(trackUrl) + '">' + trackLinkLabel + '</a>' +
       (albumUrl ? '\n<a href="' + escapeTelegram(albumUrl) + '">Альбом</a>' : "") +
-      ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>';
+      ' · <a href="' + escapeTelegram(youtubeSearchUrl) + '">Поиск на YouTube</a>' + "</tg-spoiler>";
     const heading = index === 0
       ? "<b>" + escapeTelegram(title) + "</b>" + (note ? "\n" + escapeTelegram(note) : "") + "\n\n"
       : "";
