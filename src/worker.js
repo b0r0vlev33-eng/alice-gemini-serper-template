@@ -774,7 +774,12 @@ export default {
       // persistent test identity eventually exhausts its unseen-track pool.
       const profileSuffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const testProfileId = "migration-test-spotify-" + profileSuffix;
-      const result = await handleSpotifyCommand(command, testProfileId, env);
+      const result = await handleSpotifyCommand(command, testProfileId, env, {
+        // Deterministic isolated catalogue: exercise real selection, exclusions,
+        // language filters and recommendation rendering without relying on a
+        // live provider having spare quota or returning the same search results.
+        testCandidateTracks: isolatedMusicCandidateSeed()
+      });
       const summary = classifySpotifyRecommendationResult(result);
       return Response.json({
         ok: summary.ok,
