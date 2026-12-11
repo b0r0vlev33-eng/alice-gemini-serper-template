@@ -443,6 +443,18 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     _deezerArtistId: "101",
     _deezerAlbumId: "204",
     _deezerTrackId: "304"
+  }, {
+    id: "deezer-305", name: "Трек Louna",
+    artists: [{ id: "deezer-artist-102", name: "Louna" }],
+    album: { name: "Альбом не указан" }, _catalogSource: "deezer", _deezerArtistId: "102"
+  }, {
+    id: "deezer-306", name: "Трек Wildways",
+    artists: [{ id: "deezer-artist-103", name: "Wildways" }],
+    album: { name: "Альбом не указан" }, _catalogSource: "deezer", _deezerArtistId: "103"
+  }, {
+    id: "deezer-307", name: "Трек Сруб",
+    artists: [{ id: "deezer-artist-104", name: "Сруб" }],
+    album: { name: "Альбом не указан" }, _catalogSource: "deezer", _deezerArtistId: "104"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
@@ -452,6 +464,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
     assert.ok(first[0].genreInfo.sources.includes("Altwall"));
+    assert.ok(first[2].genreInfo.genres.some(genre => genre.name === "Post-Grunge"));
+    assert.ok(first[3].genreInfo.genres.some(genre => genre.name === "Melodic Metalcore"));
+    assert.ok(first[4].genreInfo.genres.some(genre => genre.name === "Post-Black Metal"));
     assert.ok(store.has("music-metadata/artist-name/tracktor%20bowling"));
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
