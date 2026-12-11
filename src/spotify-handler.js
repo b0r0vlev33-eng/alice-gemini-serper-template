@@ -818,6 +818,9 @@ const CURATED_ARTIST_GENRES = new Map([
   ["totem", [{ source: "Altwall", genres: ["Melodic Metalcore"] }]],
   ["akado", [{ source: "Altwall", genres: ["Nu Metal", "Visual Kei"], url: "https://altwall.net/genres.php?show=21" }]],
   ["tracktor bowling", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]],
+  ["louna", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal", "Post-Grunge"], url: "https://altwall.net/groups.php?show=louna" }]],
+  ["wildways", [{ source: "Altwall", genres: ["Mainstream Post-Hardcore", "Melodic Metalcore"], url: "https://altwall.net/groups.php?show=wildways" }]],
+  ["сруб", [{ source: "Altwall", genres: ["Coldwave", "Folk", "Post-Black Metal", "Post-Punk"], url: "https://altwall.net/groups.php?show=srub" }]],
   ["molecul", [{ source: "Altwall", genres: ["Electronic", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]]
 ]);
 export function getCuratedArtistGenreSources(artistName) {
