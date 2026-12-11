@@ -306,3 +306,11 @@ Production verification correction for catalog source cleanup:
 - Production workflow now waits 10 seconds after Wrangler deployment before calling the live catalog refresh, and its assertion explicitly requires no Strah or TheMetalNet entries in sourceHealth, diagnostics.attempted, or sourceCounts.
 - Re-run the exact tested source-policy code from commit 4996f0ddb68664cf472222cfa888e1ed0cfb11ac. Do not mark the source cleanup complete unless the production refresh itself returns no restricted source labels and the expected reduced catalog counts.
 - Preserve the two existing Cron Triggers, the Telegram webhook, @MyMetalAssistantBot, secrets, and production D1 except for the explicitly described removal of restricted-source-only catalog records. Do not send an owner-only diagnostic message.
+
+
+Music-only production deployment 2026-12-11 — exact isolated-tested source commit 86e4695622f122b6d0a0c05722abd4626936f033:
+- Tests workflow 48738134469 passed; full isolated Cloudflare access-check workflow 48738134406 completed successfully.
+- Russian live-provider recommendation verification passed, including card details and source links; all deterministic recommendation modes passed.
+- Alice voice routes passed, including music within the 4.2-second response target; Telegram like/dislike feedback changed the next batch and the disliked track remained excluded.
+- Music catalog refresh and Altwall/DARKSIDE/More Hate/MelodicMetal/VK source probes passed in the isolated Worker.
+- Deploy only the tested Worker code. Keep the existing @MyMetalAssistantBot webhook, secrets, production D1 user data, and the two approved Cron schedules unchanged. Production catalog refresh is allowed; do not send an owner-only Telegram diagnostic and do not register or alter the webhook/menu.
