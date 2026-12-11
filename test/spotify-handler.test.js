@@ -436,6 +436,13 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
           "artist-credit": [{ name: "Tracktor Bowling", artist: { name: "Tracktor Bowling" } }]
         }] }), { status: 200 });
       }
+      if (query.includes("Spotify track without release date")) {
+        return new Response(JSON.stringify({ recordings: [{
+          title: "Spotify track without release date",
+          "first-release-date": "2021-07-14",
+          "artist-credit": [{ name: "Test Artist", artist: { name: "Test Artist" } }]
+        }] }), { status: 200 });
+      }
       if (query.includes("Трек с MusicBrainz recording")) {
         const attempts = (recordingAttempts.get(query) || 0) + 1;
         recordingAttempts.set(query, attempts);
@@ -536,6 +543,12 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-313", name: "Kholodney",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { name: "Cherta", release_date: "0000-00-00" }, _catalogSource: "deezer", _deezerArtistId: "101", _deezerTrackId: "313"
+  }, {
+    id: "spotify-test-track",
+    name: "Spotify track without release date",
+    artists: [{ id: "spotify-test-artist", name: "Test Artist" }],
+    album: { name: "Test Album", release_date: "" },
+    external_ids: {}
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -547,6 +560,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[8].album.release_date, "2003");
     assert.equal(first[9].album.release_date, "2015-01-01T00:00:00Z");
     assert.equal(first[10].album.release_date, "2005-06-01T00:00:00Z");
+    assert.equal(first[11].album.release_date, "2021-07-14", "Spotify tracks should receive release-year enrichment too");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
@@ -556,7 +570,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(first[2].genreInfo.genres.some(genre => genre.name === "Post-Grunge"));
     assert.ok(first[3].genreInfo.genres.some(genre => genre.name === "Melodic Metalcore"));
     assert.ok(first[4].genreInfo.genres.some(genre => genre.name === "Post-Black Metal"));
-    assert.ok(store.has("music-metadata/artist-name/tracktor%20bowling"));
+    assert.ok(store.has("music-metadata/artist-name/v2/tracktor%20bowling"));
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/v2/202"));
     assert.ok(store.has("music-metadata/deezer-track/v3/304"));
