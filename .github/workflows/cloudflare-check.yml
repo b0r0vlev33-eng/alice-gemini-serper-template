@@ -252,7 +252,7 @@ jobs:
               "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/spotify/recommendation-test?mode=$mode&profile=spotify-smoke-$GITHUB_RUN_ID$live_query")"
             echo "$response" | jq '{ok, readOnly, mode, status, trackCount, recommendationText}'
             if [[ "$mode" == "russian" ]]; then
-              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 1 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))' >/dev/null || failed=1
+              echo "$response" | jq -e '.ok == true and .readOnly == true and .mode == "russian" and .candidateSource == "live-providers" and .trackCount >= 4 and (.recommendationText | contains("Русская музыка") and contains("Альбом:") and contains("Год:") and contains("Источники жанров:") and (contains("Открыть в Deezer") or contains("Открыть в Яндекс Музыке")) and (contains("Наутилус Помпилиус") | not) and (contains("Валентин Стрыкало") | not))' >/dev/null || failed=1
             else
               echo "$response" | jq -e '.ok == true and .readOnly == true and (.trackCount >= 1 or .status == "no_new_tracks" or .status == "provider_limited")' >/dev/null || failed=1
             fi
