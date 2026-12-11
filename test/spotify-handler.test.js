@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, buildTrackRecommendationMessages, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -587,6 +587,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[13].album.release_source, "Bandcamp");
     assert.equal(first[14].album.release_date, "2026-11-06", "Arcanum Sanctum instrumental EP year should use the official Bandcamp release date");
     assert.equal(first[14].album.release_source, "Bandcamp");
+    const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
+    assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
