@@ -391,6 +391,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
   const originalFetch = globalThis.fetch;
   const store = new Map();
   const calls = [];
+  const userAgents = [];
+  const recordingAttempts = new Map();
   const db = {
     prepare(sql) {
       return {
@@ -412,9 +414,10 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
       };
     }
   };
-  globalThis.fetch = async url => {
+  globalThis.fetch = async (url, init = {}) => {
     const value = String(url);
     calls.push(value);
+    if (value.includes('musicbrainz.org/ws/2/')) userAgents.push(init.headers?.["User-Agent"] || "");
     if (value.includes("/artist/101")) return new Response(JSON.stringify({ id: 101, genre_id: 152 }), { status: 200 });
     if (value.includes("/genre/152")) return new Response(JSON.stringify({ id: 152, name: "Metal" }), { status: 200 });
     if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
@@ -423,9 +426,13 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/track/304") || value.includes("/track/308")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : 308, release_date: "" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
-      return new Response(JSON.stringify(query.includes("Трек с MusicBrainz recording")
-        ? { recordings: [{ title: "Трек с MusicBrainz recording", "first-release-date": "2019-02-01" }] }
-        : { recordings: [] }), { status: 200 });
+      if (query.includes("Трек с MusicBrainz recording")) {
+        const attempts = (recordingAttempts.get(query) || 0) + 1;
+        recordingAttempts.set(query, attempts);
+        if (attempts === 1) return new Response("rate limited", { status: 503, headers: { "Retry-After": "0" } });
+        return new Response(JSON.stringify({ recordings: [{ title: "Трек с MusicBrainz recording", "first-release-date": "2019-02-01" }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ recordings: [] }), { status: 200 });
     }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
     if (value.includes("musicbrainz.org")) return new Response(JSON.stringify({ artists: [] }), { status: 200 });
@@ -484,6 +491,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-track/304"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
     assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7Cseptima"));
+    assert.equal([...recordingAttempts.values()][0], 2);
+    assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304)/.test(url)).length;
