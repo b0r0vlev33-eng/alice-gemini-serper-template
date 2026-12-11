@@ -291,3 +291,12 @@ DARKSIDE production fetch-header correction — isolated validation on 2026-12-1
 - Add optional request headers to the shared timeout fetch helper and apply the verified browser headers to both DARKSIDE full and letter-page requests. Increase primary and fallback request timeouts to 30 seconds.
 - Isolated catalog refresh completed with 6,000 artists / 233 genres and DARKSIDE full directory 2,548 parsed entries, 17 Russian entries, zero source errors. W/X direct source probes remain HTTP 200 with 399/46 parsed entries respectively.
 - Preserve the existing two production Cron schedules, @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration. Do not send another owner-only diagnostic message in this promotion.
+
+Catalog source-policy cleanup — validated on 2026-12-11:
+- Exact tested commit 23250559aece331f753bcc607c7e05ca4fa07907. Tests run 48731064971 passed; isolated Cloudflare access-check run 48731064993 passed all 40 steps.
+- Stop automated scraping of TheMetalNet and Strah. TheMetalNet Terms of Service prohibit scraping/systematic extraction of original catalog data and automated access except approved crawlers; Strah's public data export and bulk API are paid products.
+- Remove both source fetches and diagnostic probes. Sanitize old D1 snapshots: remove records whose only source was Strah or TheMetalNet; for cross-sourced records remove only those source labels and URLs. Keep independently sourced records.
+- Isolated D1 refresh result after cleanup: 5,938 artists, 233 genres, 1,319 genre-attributed artists, 919 Russian artists, 122 Rostov artists (76 historical / 46 current). No Strah or TheMetalNet source labels remain. The reduced count is intentional removal of restricted-source-only records, not data corruption.
+- Other sources remain healthy: DARKSIDE 4,389 attributed entries in the catalog, Altwall 758, IMUDB 582, More Hate 356, Metal Underground 269, RostovRock Archive 77.
+- The live isolated Ozon fallback is also verified: when Serper has no credits, it returns five clearly labeled Wildberries cards and never presents them as Ozon.
+- Promote the exact tested commit to production. Preserve the existing two Cron schedules, @MyMetalAssistantBot, its webhook, production D1 data except the stated catalog source-policy cleanup, and all secrets. Do not send another owner-only diagnostic message.
