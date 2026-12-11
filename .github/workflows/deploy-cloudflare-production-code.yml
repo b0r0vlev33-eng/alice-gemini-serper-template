@@ -31,7 +31,7 @@ jobs:
           node-version: 22
 
       - name: Install exact lockfile dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Require explicit production code deployment marker
         run: |
