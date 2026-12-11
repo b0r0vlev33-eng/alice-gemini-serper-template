@@ -411,15 +411,13 @@ export function createMusicExclusionIndex({
     ...(yandexProfile.recent || []),
     ...(yandexProfile.saved || [])
   ];
-  const excludedIds = new Set([
+  const listenedIds = new Set([
     ...libraryTracks.map(track => String(track?.id || "")),
-    ...Array.from(listenedTrackIds || [], value => String(value)),
-    ...(recommendationState.recentTrackIds || []).map(String)
+    ...Array.from(listenedTrackIds || [], value => String(value))
   ].filter(Boolean));
-  const excludedKeys = new Set([
-    ...libraryTracks.map(recommendationTrackKey),
-    ...(recommendationState.recentTrackKeys || [])
-  ].filter(Boolean));
+  const listenedKeys = new Set(libraryTracks.map(recommendationTrackKey).filter(Boolean));
+  const excludedIds = new Set((recommendationState.recentTrackIds || []).map(String).filter(Boolean));
+  const excludedKeys = new Set((recommendationState.recentTrackKeys || []).filter(Boolean));
   const feedback = recommendationState.feedback || {};
   const dislikedIds = new Set(Object.entries(feedback)
     .filter(([, vote]) => vote?.vote === "dislike").map(([id]) => String(id)));
@@ -453,6 +451,11 @@ export function createMusicExclusionIndex({
     }).filter(Boolean));
 
   return {
+    hasListened(track) {
+      const id = String(track?.id || "");
+      const key = recommendationTrackKey(track);
+      return Boolean((id && listenedIds.has(id)) || (key && listenedKeys.has(key)));
+    },
     has(track) {
       const id = String(track?.id || "");
       const key = recommendationTrackKey(track);
@@ -482,6 +485,8 @@ export function addEligibleRecommendationTracks({
 } = {}) {
   const pickedIds = new Set(picks.map(track => String(track?.id || "")).filter(Boolean));
   const pickedKeys = new Set(picks.map(recommendationTrackKey).filter(Boolean));
+  let listenedPicks = picks.filter(track => exclusionIndex.hasListened?.(track)).length;
+  const maxListenedPicks = Math.floor(limit * 0.5);
   for (const track of candidates) {
     if (picks.length >= limit) break;
     const trackId = String(track?.id || "");
@@ -490,6 +495,8 @@ export function addEligibleRecommendationTracks({
     if (mode === "russian" && !isRussianLanguageTrack(track, russianArtistNames)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track, russianArtistNames)) continue;
     if (exclusionIndex.has(track)) continue;
+    const wasListened = Boolean(exclusionIndex.hasListened?.(track));
+    if (wasListened && listenedPicks >= maxListenedPicks) continue;
     const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
     if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
     const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
@@ -500,6 +507,7 @@ export function addEligibleRecommendationTracks({
     if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
     for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
+    if (wasListened) listenedPicks++;
     if (trackId) pickedIds.add(trackId);
     if (trackKey) pickedKeys.add(trackKey);
   }
@@ -1225,10 +1233,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       .map(item => item.name)
       .filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name));
   if (catalogCandidates.length) candidates.splice(Math.min(6, candidates.length), 0, ...catalogCandidates);
-  const primarySearchTerms = mode === "russian" || mode === "familiar"
+  const primarySearchTerms = mode === "familiar"
     ? []
-    : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
-      .map(genre => ({ genre, query: genre }));
+    : mode === "russian"
+      ? ["русский рок", "русский металл", "металкор", "русский альтернативный рок"]
+        .map(genre => ({ genre, query: genre }))
+      : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
+        .map(genre => ({ genre, query: genre }));
   let spotifyRateLimited = !accessToken || Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
   let batches = [];
@@ -1272,8 +1283,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, mode === "russian" ? 10 : 8)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? 6 : 9);
+    ...candidates.slice(0, mode === "russian" ? 24 : 8)
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 28 : 9));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
@@ -1294,12 +1305,15 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // Run profile-derived Deezer fallback lookups alongside Yandex rather than
   // waiting for one catalog before starting the other. Voice mode bounds each
   // lookup and uses higher concurrency; Telegram keeps conservative limits.
-  const deezerFallbackPromise = !hasReusableCandidateCache && spotifyRateLimited ? (async () => {
+  const deezerFallbackPromise = !hasReusableCandidateCache && (spotifyRateLimited || mode === "russian") ? (async () => {
     if (options.fast) {
       // Voice requests have a strict latency budget. Search a few broad,
       // reliable catalog terms concurrently; profile likes still affect
       // ranking below. Do not serially fan out across dozens of artists.
-      const tracks = await Promise.all(["metalcore", "progressive metal", "deathcore"].map(term =>
+      const terms = mode === "russian"
+        ? ["русский рок", "русский металл", "metalcore russian"]
+        : ["metalcore", "progressive metal", "deathcore"];
+      const tracks = await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 40, 1600).catch(() => [])
       ));
       return uniqueTracks(tracks.flat());
@@ -1322,10 +1336,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     }, 4);
     let tracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
-    if (!tracks.length) {
-      tracks = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+    if (!tracks.length || mode === "russian") {
+      const terms = mode === "russian"
+        ? ["русский рок", "русский металл", "metalcore russian"]
+        : ["metalcore", "deathcore", "progressive metal"];
+      tracks = uniqueTracks([...tracks, ...(await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
-      ))).flat());
+      ))).flat()]);
     }
     return tracks;
   })() : Promise.resolve([]);
