@@ -203,3 +203,21 @@ test("DARKSIDE band parser retains direct profile links and Russian country labe
   assert.equal(entries[0].url, "https://www.darkside.ru/band/77/");
   assert.equal(entries[0].country, "Россия");
 });
+
+
+test("music catalog snapshot retains new Russian and Rostov groups when the global cap is reached", () => {
+  const previous = [
+    { name: "Old foreign act", country: "USA", genres: [], sources: ["DARKSIDE"] },
+    { name: "Old Russian act", country: "Россия", genres: ["Death Metal"], sources: ["Altwall"] },
+    { name: "Old Rostov act", country: "Россия", city: "Ростов-на-Дону", genres: [], sources: ["Strah"] }
+  ];
+  const current = [
+    { name: "New foreign act", country: "USA", genres: ["Black Metal"], sources: ["Altwall"] },
+    { name: "New Russian act", country: "Россия", genres: ["Death Metal"], sources: ["Altwall"] },
+    { name: "New Rostov act", country: "Россия", city: "Ростов", genres: [], sources: ["Strah"] }
+  ];
+  const retained = selectMusicCatalogSnapshotArtists([...previous, ...current], current, 3);
+  assert.deepEqual(retained.map(item => item.name), [
+    "New Rostov act", "New Russian act", "Old Russian act"
+  ]);
+});
