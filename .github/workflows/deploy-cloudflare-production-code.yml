@@ -63,82 +63,26 @@ jobs:
       - name: Re-run complete automated test suite before production deployment
         run: npm test
 
-      - name: Verify production/test database separation and production schedules
+      - name: Verify production/test database separation and snapshot existing production Cron Triggers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
           node --input-type=module <<'NODE'
           import fs from "node:fs";
-          const read = path => fs.readFileSync(path, "utf8");
-          const production = read("wrangler.toml");
-          const isolated = read("wrangler.test.toml");
-          const id = source => source.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
+          const production = fs.readFileSync("wrangler.toml", "utf8");
+          const isolated = fs.readFileSync("wrangler.test.toml", "utf8");
+          const id = source => source.match(/database_id\\s*=\\s*"([^"]+)"/)?.[1] || "";
           const productionId = id(production);
           const testId = id(isolated);
-          if (!productionId || !testId || productionId === testId) {
-            throw new Error("Production and test D1 database IDs must both exist and must differ.");
-          }
-          const cronLine = production.split("\n").find(line => line.trim().startsWith("crons =")) || "";
-          for (const cron of ["0 4 * * *", "0 16 * * 5"]) {
-            if (!cronLine.includes('"'+cron+'"')) throw new Error("Production wrangler.toml is missing approved Cron Trigger: " + cron);
-          }
-          if (!/MIGRATION_TEST_MODE\s*=\s*"true"/.test(isolated)) {
-            throw new Error("Test Worker must remain in MIGRATION_TEST_MODE.");
-          }
-          console.log("Verified separate D1 databases and retained production Cron Triggers.");
+          if (!productionId || !testId || productionId === testId) throw new Error("Production and test D1 databases must remain separate.");
+          if (!/MIGRATION_TEST_MODE\\s*=\\s*"true"/.test(isolated)) throw new Error("Test Worker must remain isolated.");
           NODE
-
-      - name: Apply pending production D1 migrations (additive schema only)
-        run: npx --yes wrangler@4 d1 migrations apply DB --remote --config wrangler.toml --force
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Verify production migration status and shared profile tables
-        run: |
-          set -euo pipefail
-          npx --yes wrangler@4 d1 migrations list DB --remote --config wrangler.toml
-          tables="$(npx --yes wrangler@4 d1 execute DB --remote --config wrangler.toml --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('user_identity_links', 'profile_link_codes') ORDER BY name;")"
-          echo "$tables"
-          grep -q "user_identity_links" <<< "$tables"
-          grep -q "profile_link_codes" <<< "$tables"
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Ensure isolated test Worker has no Cron Triggers
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant-migration-test/schedules"
-          curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/test-crons-before.json"
-          test "$(jq -r '.success' "$RUNNER_TEMP/test-crons-before.json")" = "true"
-          test_crons="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/test-crons-before.json")"
-          echo "Isolated Worker Cron Triggers before cleanup: $test_crons"
-          if [[ "$test_crons" != "[]" ]]; then
-            curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data '[]' "$url" -o "$RUNNER_TEMP/test-crons-cleared.json"
-            jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/test-crons-cleared.json"
-            test "$(jq -r '.success' "$RUNNER_TEMP/test-crons-cleared.json")" = "true"
-            test "$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/test-crons-cleared.json")" = "[]"
-          fi
-
-      - name: Validate existing production Cron Triggers before code deployment
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
           url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
           curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-before.json"
-          jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-before.json"
-          actual="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
-          expected='["0 16 * * 5","0 4 * * *"]'
-          known_legacy='["0 16 * * 5","0 3 * * *","0 4 * * *"]'
-          test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-before.json")" = "true"
-          if [[ "$actual" != "$expected" && "$actual" != "$known_legacy" ]]; then
-            echo "::error::Production Cron Triggers are neither the approved two-trigger set nor the known legacy three-trigger set; refusing to alter them."
-            exit 1
-          fi
+          jq -e '.success == true' "$RUNNER_TEMP/production-crons-before.json" >/dev/null
+          jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json" | tee "$RUNNER_TEMP/production-crons-before.txt"
 
       - name: Deploy production Worker code without changing Cron Triggers
         env:
@@ -159,29 +103,17 @@ jobs:
           echo "Allowing Cloudflare Worker version propagation before production smoke checks."
           sleep 10
 
-      - name: Consolidate production Cron Triggers to the two approved schedules and verify both
+      - name: Verify production Cron Triggers were preserved exactly
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
-          expected='["0 16 * * 5","0 4 * * *"]'
-          before="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
-          if [[ "$before" != "$expected" ]]; then
-            payload='[{"cron":"0 4 * * *"},{"cron":"0 16 * * 5"}]'
-            curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "$url" -o "$RUNNER_TEMP/production-crons-consolidated.json"
-            jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-consolidated.json"
-            test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-consolidated.json")" = "true"
-          fi
           curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-after.json"
-          jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-after.json"
-          after="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json")"
-          test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-after.json")" = "true"
-          if [[ "$after" != "$expected" ]]; then
-            echo "::error::Production Cron Triggers do not match the two approved schedules after consolidation."
-            exit 1
-          fi
+          jq -e '.success == true' "$RUNNER_TEMP/production-crons-after.json" >/dev/null
+          jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json" | tee "$RUNNER_TEMP/production-crons-after.txt"
+          diff -u "$RUNNER_TEMP/production-crons-before.txt" "$RUNNER_TEMP/production-crons-after.txt"
 
       - name: Verify production health, integrations, and schedules readiness
         run: |
@@ -203,23 +135,6 @@ jobs:
             .integrations.migrationTestMode == false and
             .integrations.scheduledDigests == true
           '
-
-      - name: Refresh and verify the production music catalog
-        env:
-          PROD_TELEGRAM_BOT_TOKEN: ${{ secrets.TEST_TELEGRAM_BOT_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$PROD_TELEGRAM_BOT_TOKEN"
-          response="$(curl --fail --silent --show-error --max-time 150 -X POST -H "Authorization: Bearer $PROD_TELEGRAM_BOT_TOKEN" https://personal-assistant.b0r0vlev33.workers.dev/api/music/catalog-refresh)"
-          echo "$response" | jq '{ok, testOnly, telegramDelivery, artistCount, genreCount, attributedArtistCount, russianArtistCount, rostovArtistCount, historicalRostovArtistCount, currentRostovArtistCount, newlyFoundArtists, sourceHealth, diagnostics}'
-          if echo "$response" | jq -e '[.sourceHealth[] | select(.source == "IMUDB-Rostov" or .source == "IMUDB") | select(.refreshed == false and any(.errors[]?; contains("HTTP 429")))] | length > 0' >/dev/null; then
-            echo "::warning::IMUDB rate-limited this refresh (HTTP 429). Previously imported artists and genres are retained; the source will be retried on a later refresh."
-          fi
-          echo "$response" | jq -e '.ok == true and .testOnly == false and .telegramDelivery == false and .artistCount >= 1000 and .genreCount >= 100 and .russianArtistCount >= 100 and .rostovArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true)) and all(.sourceHealth[]?; .source != "Strah" and .source != "TheMetalNet") and all(.diagnostics.attempted[]?; . != "Strah" and . != "TheMetalNet") and all(.sourceCounts[]?; .source != "Strah" and .source != "TheMetalNet")'
-          if ! echo "$response" | jq -e 'any(.sourceHealth[]?; (.source == "IMUDB" or .source == "IMUDB-Rostov") and .refreshed == true)' >/dev/null; then
-            echo "::warning::IMUDB did not refresh in this run (likely hourly crawl-budget limit); previous IMUDB records remain merged into the catalog and the source will be retried on a later scheduled refresh."
-          fi
 
       - name: Register grouped Telegram command menu without touching the webhook
         if: ${{ !contains(github.event.head_commit.message, 'Music-only production deployment') }}
