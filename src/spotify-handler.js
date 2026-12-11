@@ -965,7 +965,12 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   // Album-level Apple metadata is a separate fallback when no exact track
   // release year can be verified.
   const appleAlbumDate = await getITunesAlbumReleaseYear(artist, album);
-  return appleAlbumDate || await getWebAlbumReleaseYear(artist, album, env);
+  if (appleAlbumDate) return appleAlbumDate;
+  const appleTrackDate = track ? await getITunesTrackReleaseYear(artist, track) : "";
+  if (appleTrackDate) return appleTrackDate;
+  const webTrackDate = track ? await getWebAlbumReleaseYear(artist, "", env, track) : "";
+  if (webTrackDate) return webTrackDate;
+  return await getWebAlbumReleaseYear(artist, album, env);
 }
 async function getDeezerTrackMetadata(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
@@ -1069,6 +1074,11 @@ const CURATED_ARTIST_GENRES = new Map([
     { source: "Apple Music", genres: ["metalcore"] },
     { source: "Epitaph Records", genres: ["melodic hardcore"] }
   ]],
+  ["falling in reverse", [{
+    source: "MusicBrainz",
+    genres: ["Post-Hardcore", "Pop Punk", "Melodic Metalcore", "Metalcore", "Emo"],
+    url: "https://musicbrainz.org/artist/e56ab1ae-1cfa-4d0e-b33b-af31bff677c7"
+  }]],
   // Altwall is a Russian-language band/genre catalog. Keep these entries
   // explicit and attributable; do not infer genres from artist names.
   ["amatory", [{ source: "Altwall", genres: ["Alternative Metal", "Modern Metal"], url: "https://altwall.net/groups.php?show=AMATORY" }]],
