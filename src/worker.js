@@ -498,8 +498,9 @@ export default {
       }
       const targets = [
         { name: "DARKSIDE full band directory", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
+        { name: "DARKSIDE official links W", url: "https://www.darkside.ru/links/bands/W/", timeoutMs: 30000 },
+        { name: "DARKSIDE official links X", url: "https://www.darkside.ru/links/bands/X/", timeoutMs: 30000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
-        { name: "RockNRostov archive", url: "https://rock-n-rostov.ru/" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
