@@ -1270,7 +1270,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // lookup and uses higher concurrency; Telegram keeps conservative limits.
   const deezerFallbackPromise = spotifyRateLimited ? (async () => {
     const timeoutMs = options.fast ? 2200 : 7000;
-    const concurrency = options.fast ? 12 : 4;
+    const concurrency = options.fast ? 16 : 4;
     // Explicit likes get a dedicated plain-name lookup as well as the
     // quoted Deezer artist syntax. Deezer's public search sometimes treats
     // the quoted form as a literal phrase and returns no exact artist match.
@@ -1282,7 +1282,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
     }, concurrency);
-    const deezerArtistBatches = await searchInWaves(candidates.slice(0, options.fast ? 12 : 24), async name => {
+    const deezerArtistBatches = await searchInWaves(candidates.slice(0, options.fast ? 16 : 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
@@ -1368,7 +1368,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     ])].filter(term => !sharedAvoidGenres.some(avoid =>
       avoid.toLocaleLowerCase("ru") === String(term).toLocaleLowerCase("ru")
     )).slice(0, 6);
-    const reserveArtistTerms = candidates.slice(6, 18);
+    const reserveArtistTerms = options.fast ? candidates.slice(16, 22) : candidates.slice(6, 18);
     const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, options.fast ? 6 : 18);
     const reserveYandexBatches = await searchInWaves(reserveYandexQueries, async term => {
       try { return await searchYandexMusicTracks(term, env, 30, options.fast ? 2200 : 4500); }
@@ -1407,7 +1407,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
 
     // Deezer is queried only if Yandex still cannot complete the list.
     if (picks.length < recommendationTarget) {
-      const reserveDeezerArtistTerms = options.fast ? candidates.slice(12, 18) : candidates.slice(24, 40);
+      const reserveDeezerArtistTerms = options.fast ? candidates.slice(16, 22) : candidates.slice(24, 40);
       const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, async name => {
         const found = await searchDeezerTracks('artist:"' + name + '"', 20, options.fast ? 3200 : 7000).catch(() => []);
         return found.filter(track => (track.artists || []).some(artist =>
