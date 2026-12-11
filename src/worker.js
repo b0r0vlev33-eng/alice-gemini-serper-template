@@ -567,14 +567,14 @@ export default {
               rawHead: body.slice(0, 900)
             } : {}),
             ...(target.name.includes("RSSHub") ? {
-              feedItems: [...body.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].slice(0, 8).map(match => ({
-                title: (match[1].match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180),
-                description: (match[1].match(/<description[^>]*>([\\s\\S]*?)<\\/description>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 400)
+              feedItems: [...body.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 8).map(match => ({
+                title: (match[1].match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180),
+                description: (match[1].match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400)
               })),
               feedItemCount: (body.match(/<item>/gi) || []).length
             } : {}),
             ...(target.name.includes("Wayback CDX") ? {
-              archiveSample: body.split(/\\r?\\n/).slice(0, 12).map(line => line.slice(0, 240)),
+              archiveSample: body.split(/\r?\n/).slice(0, 12).map(line => line.slice(0, 240)),
               archiveRecordCount: Math.max(0, body.trim().split(/\\r?\\n/).length - 1)
             } : {}),
             hasGroupSignals: /групп|исполнител|рок|metal|band/i.test(body),
