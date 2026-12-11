@@ -352,8 +352,8 @@ export function parseRostovRockGroups(html) {
 
 const DARKSIDE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
-export function selectDarksideLetterBatch(dayNumber = Math.floor(Date.now() / 86400000), batchSize = 5) {
-  const size = Math.max(1, Math.min(DARKSIDE_LETTERS.length, Number(batchSize) || 5));
+export function selectDarksideLetterBatch(dayNumber = Math.floor(Date.now() / 86400000), batchSize = 2) {
+  const size = Math.max(1, Math.min(DARKSIDE_LETTERS.length, Number(batchSize) || 2));
   const day = Number.isFinite(Number(dayNumber)) ? Math.floor(Number(dayNumber)) : Math.floor(Date.now() / 86400000);
   const start = ((day * size) % DARKSIDE_LETTERS.length + DARKSIDE_LETTERS.length) % DARKSIDE_LETTERS.length;
   return Array.from({ length: size }, (_, index) => DARKSIDE_LETTERS[(start + index) % DARKSIDE_LETTERS.length]);
@@ -604,14 +604,14 @@ export async function refreshMusicCatalog(db, options = {}) {
 
   try {
     diagnostics.attempted.push("DARKSIDE");
-    // The full A-Z directory can exceed Worker fetch time limits. Refresh a
-    // small deterministic letter batch daily; cumulative D1 merge preserves
-    // previously discovered groups while the complete alphabet rotates.
-    const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 5);
+    // DARKSIDE can stall on concurrent directory requests. Fetch only two
+    // deterministic letters per day with a longer source-specific timeout;
+    // cumulative D1 merge preserves previous groups while A-Z rotates safely.
+    const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 2);
     const pages = await mapInBatches(letters, 3, async letter => {
       try {
         const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
-        const response = await fetchWithTimeout(url, timeoutMs);
+        const response = await fetchWithTimeout(url, Math.max(timeoutMs, 10000));
         if (!response.ok) throw new Error("HTTP " + response.status);
         const bytes = await response.arrayBuffer();
         let html;
