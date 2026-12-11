@@ -587,6 +587,12 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     artists: [{ id: "yandex-fir-artist", name: "Falling in Reverse" }],
     album: { name: "Coming Home", release_date: "2017-01-01" },
     _catalogSource: "yandex"
+  }, {
+    id: "yandex-srub-elezhivika",
+    name: "Умирая радуй",
+    artists: [{ id: "yandex-srub-artist", name: "Сруб" }],
+    album: { name: "Ележивика", release_date: "" },
+    _catalogSource: "yandex"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -607,6 +613,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[15].album.release_date, "2024-02-01", "track-level Apple Music lookup should fill a missing album year");
     assert.ok(first[16].genreInfo.genres.some(genre => genre.name === "Post-Hardcore"), "Falling in Reverse should receive attributed MusicBrainz genres");
     assert.ok(first[16].genreInfo.sources.includes("MusicBrainz"));
+    assert.equal(first[17].album.release_date, "2025-08-29", "Сруб Ележивика year should use the MusicBrainz release event");
+    assert.equal(first[17].album.release_source, "MusicBrainz");
     const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
     assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
     assert.match(curatedCard.text, /^<b>Проверка<\/b>/);
