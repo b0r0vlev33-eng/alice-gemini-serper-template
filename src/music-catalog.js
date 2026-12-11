@@ -223,43 +223,6 @@ export function parseMetalUndergroundRussianBands(html) {
 }
 
 
-export function parseTheMetalNetRussianBands(html) {
-  const entries = new Map();
-  const pattern = /<a\b[^>]*href=["']([^"']*\/band\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  for (const match of String(html || "").matchAll(pattern)) {
-    const rawHref = match[1].split("?")[0].replace(/\/+$/, "");
-    const pathOnly = rawHref.replace(/^https?:\/\/[^/]+/i, "");
-    const segments = pathOnly.split("/").filter(Boolean);
-    if (segments.length !== 2 || segments[0] !== "band") continue;
-    const name = normalize(match[2]);
-    if (!name || name.length < 2 || name.length > 100) continue;
-    if (/^(?:band|bands|image|coming soon)$/i.test(name)) continue;
-    const tailStart = match.index + match[0].length;
-    const nextBandIndex = String(html || "").indexOf("/band/", tailStart);
-    const tailEnd = nextBandIndex >= 0 ? nextBandIndex : Math.min(String(html || "").length, tailStart + 700);
-    const tail = String(html || "").slice(tailStart, tailEnd);
-    const genres = [...tail.matchAll(/<a\b[^>]*href=["'][^"']*\/genre\/[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)]
-      .map(item => normalize(item[1])).filter(Boolean);
-    const tailText = normalize(tail);
-    const cityYearMatch = tailText.match(/([A-Za-zА-ЯЁё][A-Za-zА-ЯЁё .'-]{1,60}),\s*((?:19|20)\d{2})\b/);
-    const yearOnlyMatch = tailText.match(/\b((?:19|20)\d{2})\b/);
-    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
-    const href = match[1].startsWith("http") ? match[1] : "https://themetalnet.com" + match[1];
-    const current = entries.get(key) || {
-      name, genres: [], sources: ["TheMetalNet"], urls: [],
-      country: "Россия",
-      artistType: "group",
-      city: cityYearMatch ? cityYearMatch[1].trim() : "",
-      formedYear: cityYearMatch ? Number(cityYearMatch[2]) : (yearOnlyMatch ? Number(yearOnlyMatch[1]) : null)
-    };
-    for (const genre of genres) if (!current.genres.includes(genre)) current.genres.push(genre);
-    if (!current.urls.includes(href)) current.urls.push(href);
-    entries.set(key, current);
-  }
-  return [...entries.values()];
-}
-
-
 export function parseImudbRussianGenreBands(html, genreName, genrePageUrl = "") {
   const entries = new Map();
   const pattern = /<a\b[^>]*href=["']([^"']*\/artist\/[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -286,35 +249,6 @@ export function parseImudbRussianGenreBands(html, genreName, genrePageUrl = "") 
     if (genrePageUrl && !current.urls.includes(genrePageUrl)) current.urls.push(genrePageUrl);
     if (!current.formedYear && formedYearMatch) current.formedYear = Number(formedYearMatch[1]);
     entries.set(key, current);
-  }
-  return [...entries.values()];
-}
-
-const STRAH_GENRES = {
-  Death: "Death Metal", Black: "Black Metal", Heavy: "Heavy Metal",
-  Thrash: "Thrash Metal", Doom: "Doom Metal", Gothic: "Gothic Metal",
-  Power: "Power Metal", Prog: "Progressive Metal", Folk: "Folk Metal",
-  Industrial: "Industrial Metal"
-};
-
-export function parseStrahRostovBands(html) {
-  const entries = new Map();
-  const pattern = /<a\b[^>]*href=["']([^"']*\/artist\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  for (const match of String(html || "").matchAll(pattern)) {
-    const rawLabel = normalize(match[2]);
-    const genreMatch = rawLabel.match(/·\s*([A-Za-z]+)\s+[\d.]+$/);
-    const yearMatch = rawLabel.match(/\b((?:19|20)\d{2})\b/);
-    const name = normalize(rawLabel.replace(/\s+\d{4}\s*·.*$/, "").replace(/\s*·\s*[A-Za-z]+\s+[\d.]+$/, ""));
-    if (!name || name.length < 2 || name.length > 100) continue;
-    const genres = genreMatch && STRAH_GENRES[genreMatch[1]] ? [STRAH_GENRES[genreMatch[1]]] : [];
-    const href = match[1].startsWith("http") ? match[1] : "https://strahmusic.com" + match[1];
-    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
-    entries.set(key, {
-      name, genres, sources: ["Strah"], urls: [href, "https://strahmusic.com/city/ru/rostov-on-don/"],
-      country: "Россия", city: "Ростов-на-Дону",
-      formedYear: yearMatch ? Number(yearMatch[1]) : null,
-      status: "catalogued", artistType: "group"
-    });
   }
   return [...entries.values()];
 }
@@ -457,6 +391,19 @@ function mergeArtists(...collections) {
   return [...map.values()];
 }
 
+const RESTRICTED_CATALOG_SOURCES = new Set(["Strah", "TheMetalNet"]);
+export function sanitizeMusicCatalogSources(artists) {
+  return (Array.isArray(artists) ? artists : []).flatMap(artist => {
+    const originalSources = Array.isArray(artist?.sources) ? artist.sources : [];
+    const hadRestrictedSource = originalSources.some(source => RESTRICTED_CATALOG_SOURCES.has(source));
+    const sources = originalSources.filter(source => !RESTRICTED_CATALOG_SOURCES.has(source));
+    if (hadRestrictedSource && sources.length === 0) return [];
+    const urls = (Array.isArray(artist?.urls) ? artist.urls : [])
+      .filter(url => !/https?:\/\/(?:www\.)?(?:strahmusic\.com|themetalnet\.com)\//i.test(String(url)));
+    return [{ ...artist, sources, urls }];
+  });
+}
+
 export function getSeedMusicCatalog() {
   return mergeArtists(
     SEED_ARTISTS.map(([name, genres]) => ({ name, genres, sources: ["Altwall"], urls: ["https://altwall.net/genres.php"] })),
@@ -503,7 +450,8 @@ export function selectMusicCatalogSnapshotArtists(mergedArtists, currentArtists 
 
 export async function refreshMusicCatalog(db, options = {}) {
   const timeoutMs = Math.max(1500, Math.min(10000, Number(options.timeoutMs) || 9000));
-  const previous = await getJson(db, CATALOG_KEY, { artists: [], genres: [] }).catch(() => ({ artists: [], genres: [] }));
+  const previousRaw = await getJson(db, CATALOG_KEY, { artists: [], genres: [] }).catch(() => ({ artists: [], genres: [] }));
+  const previous = { ...previousRaw, artists: sanitizeMusicCatalogSources(previousRaw.artists || []) };
   const diagnostics = { attempted: [], succeeded: [], failed: [] };
   let artists = getSeedMusicCatalog();
   let genres = [];
@@ -558,18 +506,6 @@ export async function refreshMusicCatalog(db, options = {}) {
     diagnostics.failed.push("RostovRock:" + describeFetchError(error));
   }
 
-  try {
-    diagnostics.attempted.push("Strah");
-    const response = await fetchWithTimeout("https://strahmusic.com/city/ru/rostov-on-don/", timeoutMs);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const bands = parseStrahRostovBands(await response.text());
-    artists = mergeArtists(artists, bands);
-    if (bands.length) diagnostics.succeeded.push("Strah:" + bands.length);
-    else diagnostics.failed.push("Strah:NoBandRecordsParsed");
-  } catch (error) {
-    diagnostics.failed.push("Strah:" + describeFetchError(error));
-  }
-
   if (!options.skipImudb) {
     try {
       diagnostics.attempted.push("IMUDB-Rostov");
@@ -605,18 +541,6 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (bands.length) diagnostics.succeeded.push("MetalUnderground:" + bands.length);
   } catch (error) {
     diagnostics.failed.push("MetalUnderground:" + describeFetchError(error));
-  }
-
-  try {
-    diagnostics.attempted.push("TheMetalNet");
-    const response = await fetchWithTimeout("https://themetalnet.com/country/ru", timeoutMs);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const bands = parseTheMetalNetRussianBands(await response.text());
-    artists = mergeArtists(artists, bands);
-    if (bands.length) diagnostics.succeeded.push("TheMetalNet:" + bands.length);
-    else diagnostics.failed.push("TheMetalNet:NoBandRecordsParsed");
-  } catch (error) {
-    diagnostics.failed.push("TheMetalNet:" + describeFetchError(error));
   }
 
   const imudbGenres = [
@@ -788,7 +712,7 @@ export async function getMusicCatalogStats(db) {
   const snapshot = await getJson(db, CATALOG_KEY, {
     artists: [], genres: [], diagnostics: { attempted: [], succeeded: [], failed: [] }
   }).catch(() => ({ artists: [], genres: [], diagnostics: { attempted: [], succeeded: [], failed: [] } }));
-  const artists = mergeArtists(getSeedMusicCatalog(), snapshot.artists || []);
+  const artists = mergeArtists(getSeedMusicCatalog(), sanitizeMusicCatalogSources(snapshot.artists || []));
   const genreCounts = new Map();
   const sourceCounts = new Map();
   for (const artist of artists) {
@@ -816,7 +740,7 @@ export async function getMusicCatalogStats(db) {
 
 export async function getMusicCatalogArtists(db, options = {}) {
   const snapshot = await getJson(db, CATALOG_KEY, null).catch(() => null);
-  const all = mergeArtists(getSeedMusicCatalog(), snapshot?.artists || []);
+  const all = mergeArtists(getSeedMusicCatalog(), sanitizeMusicCatalogSources(snapshot?.artists || []));
   const wanted = new Set((options.genres || []).map(value => String(value).toLocaleLowerCase("ru")));
   const country = String(options.country || "").trim().toLocaleLowerCase("ru");
   const countryFiltered = country
