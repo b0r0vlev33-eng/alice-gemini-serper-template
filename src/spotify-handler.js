@@ -1295,8 +1295,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // waiting for one catalog before starting the other. Voice mode bounds each
   // lookup and uses higher concurrency; Telegram keeps conservative limits.
   const deezerFallbackPromise = !hasReusableCandidateCache && spotifyRateLimited ? (async () => {
-    const timeoutMs = options.fast ? 2200 : 7000;
-    const concurrency = options.fast ? 16 : 4;
+    if (options.fast) {
+      // Voice requests have a strict latency budget. Search a few broad,
+      // reliable catalog terms concurrently; profile likes still affect
+      // ranking below. Do not serially fan out across dozens of artists.
+      const tracks = await Promise.all(["metalcore", "progressive metal", "deathcore"].map(term =>
+        searchDeezerTracks(term, 40, 1600).catch(() => [])
+      ));
+      return uniqueTracks(tracks.flat());
+    }
+    const timeoutMs = 7000;
     // Explicit likes get a dedicated plain-name lookup as well as the
     // quoted Deezer artist syntax. Deezer's public search sometimes treats
     // the quoted form as a literal phrase and returns no exact artist match.
@@ -1307,12 +1315,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       ]);
       return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
-    }, concurrency);
-    const deezerArtistBatches = await searchInWaves(candidates.slice(0, options.fast ? 16 : 24), async name => {
+    }, 4);
+    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-    }, concurrency);
+    }, 4);
     let tracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     if (!tracks.length) {
       tracks = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
@@ -1362,7 +1370,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
 
   // When Spotify is available, make one bounded broader pass through its catalog.
-  if (picks.length < recommendationTarget && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+  if (!options.fast && picks.length < recommendationTarget && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
@@ -1377,7 +1385,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
 
   // If ten safe recommendations are still unavailable, expand the independent
   // catalogs. This path deliberately does not call Spotify while it is rate-limited.
-  if (picks.length < recommendationTarget && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+  if (!options.fast && picks.length < recommendationTarget && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     const reserveTerms = [...new Set([
       ...searchGenres,
       "metalcore", "progressive metal", "deathcore", "groove metal", "djent", "alternative metal"
