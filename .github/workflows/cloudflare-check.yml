@@ -379,8 +379,7 @@ jobs:
             fi
           done
 
-      - name: Verify live Ozon product search returns real product cards
-        if: steps.provider_smoke.outputs.ozon_quota_exhausted != 'true'
+      - name: Verify Ozon search or labeled Wildberries fallback returns real product cards
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
@@ -391,8 +390,8 @@ jobs:
             -H "Content-Type: application/json" \
             --data '{"query":"Sony WH-1000XM5"}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/ozon/search-test)"
-          echo "$response" | jq '{ok, testOnly, readOnly, query, productCount, productLinks, result}'
-          echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and (.productLinks | length) >= 1 and all(.productLinks[]; startswith("https://www.ozon.ru/product/"))'
+          echo "$response" | jq '{ok, testOnly, readOnly, query, productCount, ozonProductCount, wildberriesProductCount, fallbackMarketplace, productLinks, result}'
+          echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and ((.fallbackMarketplace == "ozon" and .ozonProductCount >= 1 and all(.ozonProductLinks[]; startswith("https://www.ozon.ru/product/"))) or (.fallbackMarketplace == "wildberries" and .wildberriesProductCount >= 1 and (.result | contains("это другой маркетплейс")) and all(.wildberriesProductLinks[]; startswith("https://www.wildberries.ru/catalog/"))))'
 
       - name: Refresh public music catalogs in isolated D1
         env:
