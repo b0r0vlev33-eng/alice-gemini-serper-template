@@ -1938,7 +1938,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // Run profile-derived Deezer fallback lookups alongside Yandex rather than
   // waiting for one catalog before starting the other. Alice voice keeps its
   // strict latency budget; Telegram can use a wider background search batch.
-  const deezerFallbackPromise = !hasReusableCandidateCache && (spotifyRateLimited || mode === "russian") ? (async () => {
+  const deezerFallbackPromise = !hasReusableCandidateCache && (spotifyRateLimited || mode === "russian" || mode === "foreign") ? (async () => {
     if (options.fast) {
       // Voice requests have a strict latency budget. Search a bounded set of
       // profile/catalog artists and broad genre terms concurrently, but never
