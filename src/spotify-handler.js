@@ -1771,7 +1771,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     : baseGenres).filter(genre =>
       !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))
     ).slice(0, mode === "adjacent" ? 10 : 5);
-  const recommendationTarget = options.fast ? 4 : 10;
+  const recommendationTarget = options.telegram ? 10 : (options.fast ? 4 : 10);
   const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
   const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
   const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
@@ -1842,11 +1842,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       spotifyRateLimited = true;
     }
   }
-  if (spotifyRateLimited && ((!p.artists.length && !yandexArtists.length) || (!p.recent.length && !p.saved.length && !p.tracks.length && !yandexTracks.length))) {
-    return accessToken
-      ? "Spotify временно ограничил доступ, а история Spotify и Яндекс Музыки сейчас недоступна. Не буду подбирать треки вслепую."
-      : "Spotify сейчас не подключён или недоступен, а профиль Яндекс Музыки пока не найден. Проверь подключение Яндекс Музыки или повтори синхронизацию.";
-  }
+  // A Spotify 429 must not short-circuit the independent Yandex/Deezer catalogs.
+  // Even with an empty provider profile, use the curated heavy-music seed/catalog
+  // candidates; return an honest empty-state only after those sources are tried.
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, mode === "russian" ? 24 : 8)
