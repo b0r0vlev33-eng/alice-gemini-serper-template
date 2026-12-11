@@ -78,7 +78,22 @@ const isolatedMusicCandidateSeed = () => {
     ["129", "Юность", "AMATORY", 65],
     ["130", "The Sound of Truth", "As I Lay Dying", 64],
     ["131", "Pull Harder on the Strings of Your Martyr", "Trivium", 63],
-    ["132", "The Void", "Parkway Drive", 62]
+    ["132", "The Void", "Parkway Drive", 62],
+    ["133", "Hand of Blood", "Bullet For My Valentine", 61],
+    ["134", "Confined", "As I Lay Dying", 60],
+    ["135", "The End of Heartache", "Killswitch Engage", 59],
+    ["136", "Wild Eyes", "Parkway Drive", 58],
+    ["137", "This Calling", "All That Remains", 57],
+    ["138", "Relentless Chaos", "Miss May I", 56],
+    ["139", "Composure", "August Burns Red", 55],
+    ["140", "Assistant to the Regional Manager", "The Devil Wears Prada", 54],
+    ["141", "Zombie Autopilot", "Unearth", 53],
+    ["142", "Funeral Derangements", "Ice Nine Kills", 52],
+    ["143", "Reincarnate", "Motionless In White", 51],
+    ["144", "The Place I Feel Safest", "Currents", 50],
+    ["145", "Holy Roller", "Spiritbox", 49],
+    ["146", "The Remedy", "Polaris", 48],
+    ["147", "You Are We", "While She Sleeps", 47]
   ];
   return rows.map(([id, name, artist, popularity]) => {
     const query = encodeURIComponent(name + " " + artist);
@@ -589,7 +604,10 @@ export default {
         }
         const likedTrack = before.tracks.find(track =>
           String(track.primaryArtist || "").toLocaleLowerCase("ru") === "bullet for my valentine"
-        ) || before.tracks[0];
+        );
+        if (!likedTrack) {
+          return Response.json({ ok: false, stage: "baseline-liked-artist-missing", trackCount: before.tracks.length }, { status: 502 });
+        }
         const dislikedTrack = before.tracks.find(track =>
           String(track.id) !== String(likedTrack.id) &&
           String(track.primaryArtist || "").toLocaleLowerCase("ru") !==
