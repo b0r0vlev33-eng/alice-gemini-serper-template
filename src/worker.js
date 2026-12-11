@@ -782,7 +782,7 @@ export default {
         mode,
         status: summary.status,
         trackCount: summary.trackCount,
-        recommendationText: summary.recommendationText.slice(0, 1800)
+        recommendationText: summary.recommendationText.slice(0, 6000)
       }, { status: summary.ok ? 200 : 502 });
     }
 
