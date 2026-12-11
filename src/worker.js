@@ -20,7 +20,7 @@ import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate, scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { refreshMusicCatalog, parseDarksideBandEntries } from "./music-catalog.js";
+import { refreshMusicCatalog, parseDarksideBandEntries, mapInBatches } from "./music-catalog.js";
 
 const isolatedMusicProfileSeed = () => {
   const artists = [
@@ -467,7 +467,7 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
-        { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 12000 },
+        { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 15000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
         { name: "MelodicMetal www", url: "https://www.melodicmetal.ru/" },
         { name: "MelodicMetal HTTP", url: "http://melodicmetal.ru/" },
@@ -482,13 +482,16 @@ export default {
         { name: "VK Rock-on-Don community", url: "https://vk.com/rus_rock_rostov" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "IMUDB Russian melodic death metal", url: "https://imudb.co/genre/melodic-death-metal/russia/" },
+        { name: "IMUDB Russian deathcore", url: "https://imudb.co/genre/deathcore/russia/", timeoutMs: 12000 },
+        { name: "IMUDB Russian progressive metal", url: "https://imudb.co/genre/progressive-metal/russia/", timeoutMs: 12000 },
+        { name: "IMUDB Russian power metal", url: "https://imudb.co/genre/power-metal/russia/", timeoutMs: 12000 },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
         { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
         { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
         { name: "More Hate Rostov bands", url: "https://www.morehate.com/bands?id=345" }
       ];
-      const results = await Promise.all(targets.map(async target => {
+      const results = await mapInBatches(targets, 6, async target => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), target.timeoutMs || 9000);
         try {
@@ -537,7 +540,7 @@ export default {
         } catch (error) {
           return { name: target.name, error: error?.name || "Error" };
         } finally { clearTimeout(timer); }
-      }));
+      });
       return Response.json({ ok: true, testOnly: true, telegramDelivery: false, results });
     }
 
