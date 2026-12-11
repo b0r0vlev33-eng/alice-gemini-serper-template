@@ -378,15 +378,13 @@ export function createMusicExclusionIndex({
     ...(yandexProfile.recent || []),
     ...(yandexProfile.saved || [])
   ];
-  const excludedIds = new Set([
+  const listenedIds = new Set([
     ...libraryTracks.map(track => String(track?.id || "")),
-    ...Array.from(listenedTrackIds || [], value => String(value)),
-    ...(recommendationState.recentTrackIds || []).map(String)
+    ...Array.from(listenedTrackIds || [], value => String(value))
   ].filter(Boolean));
-  const excludedKeys = new Set([
-    ...libraryTracks.map(recommendationTrackKey),
-    ...(recommendationState.recentTrackKeys || [])
-  ].filter(Boolean));
+  const listenedKeys = new Set(libraryTracks.map(recommendationTrackKey).filter(Boolean));
+  const excludedIds = new Set((recommendationState.recentTrackIds || []).map(String).filter(Boolean));
+  const excludedKeys = new Set((recommendationState.recentTrackKeys || []).filter(Boolean));
   const feedback = recommendationState.feedback || {};
   const dislikedIds = new Set(Object.entries(feedback)
     .filter(([, vote]) => vote?.vote === "dislike").map(([id]) => String(id)));
@@ -420,6 +418,11 @@ export function createMusicExclusionIndex({
     }).filter(Boolean));
 
   return {
+    hasListened(track) {
+      const id = String(track?.id || "");
+      const key = recommendationTrackKey(track);
+      return Boolean((id && listenedIds.has(id)) || (key && listenedKeys.has(key)));
+    },
     has(track) {
       const id = String(track?.id || "");
       const key = recommendationTrackKey(track);
@@ -445,11 +448,15 @@ export function addEligibleRecommendationTracks({
   maxTracksPerArtist = 2,
   limit = 10
 } = {}) {
+  let listenedPicks = picks.filter(track => exclusionIndex.hasListened?.(track)).length;
+  const maxListenedPicks = Math.floor(limit * 0.5);
   for (const track of candidates) {
     if (picks.length >= limit) break;
     if (mode === "russian" && !isRussianLanguageTrack(track)) continue;
     if (mode === "foreign" && isRussianLanguageTrack(track)) continue;
     if (exclusionIndex.has(track)) continue;
+    const wasListened = Boolean(exclusionIndex.hasListened?.(track));
+    if (wasListened && listenedPicks >= maxListenedPicks) continue;
     const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
     if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
     const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
@@ -460,6 +467,7 @@ export function addEligibleRecommendationTracks({
     if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
     for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
     picks.push(track);
+    if (wasListened) listenedPicks++;
   }
   return picks;
 }
@@ -1039,10 +1047,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     ).slice(0, mode === "adjacent" ? 10 : 5);
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
-  const primarySearchTerms = mode === "russian" || mode === "familiar"
+  const primarySearchTerms = mode === "familiar"
     ? []
-    : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
-      .map(genre => ({ genre, query: genre }));
+    : mode === "russian"
+      ? ["русский рок", "русский металл", "металкор", "русский альтернативный рок"]
+        .map(genre => ({ genre, query: genre }))
+      : (searchGenres.length ? searchGenres.slice(0, 2) : ["metalcore", "progressive metal"])
+        .map(genre => ({ genre, query: genre }));
   let spotifyRateLimited = !accessToken || Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
   let batches = [];
@@ -1050,7 +1061,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
-      const artistSearchLimit = 6;
+      const artistSearchLimit = mode === "russian" ? candidates.length : 6;
       const [genreResults, artistResults] = await Promise.all([
         searchInWaves(primarySearchTerms, async item => {
           try {
@@ -1086,8 +1097,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, mode === "russian" ? 8 : 6)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, 9);
+    ...candidates.slice(0, mode === "russian" ? 23 : 6)
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, mode === "russian" ? 27 : 9);
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = (async () => {
@@ -1111,19 +1122,22 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
   let deezerFallback = [];
-  if (spotifyRateLimited) {
+  if (spotifyRateLimited || mode === "russian") {
     // Prefer exact searches for adjacent artists derived from the user's own
     // listening profile; broad genre text searches on Deezer can return noisy matches.
-    const deezerArtistBatches = await searchInWaves(candidates.slice(0, 24), async name => {
+    const deezerArtistBatches = await searchInWaves(candidates.slice(0, mode === "russian" ? 23 : 24), async name => {
       const found = await searchDeezerTracks('artist:"' + name + '"', 20).catch(() => []);
       return found.filter(track => (track.artists || []).some(artist =>
         String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
     }, 4);
     deezerFallback = uniqueTracks(deezerArtistBatches.flat());
-    if (!deezerFallback.length) {
-      deezerFallback = uniqueTracks((await Promise.all(["metalcore", "deathcore", "progressive metal"].map(term =>
+    if (mode === "russian" || !deezerFallback.length) {
+      const terms = mode === "russian"
+        ? ["русский рок", "русский металл", "metalcore russian"]
+        : ["metalcore", "deathcore", "progressive metal"];
+      deezerFallback = uniqueTracks([...deezerFallback, ...(await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50).catch(() => [])
-      ))).flat());
+      ))).flat()]);
     }
   }
 
