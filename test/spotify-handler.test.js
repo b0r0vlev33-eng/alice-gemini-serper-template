@@ -442,6 +442,16 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
       }
       return new Response(JSON.stringify({ recordings: [] }), { status: 200 });
     }
+    if (value.includes("itunes.apple.com/search")) {
+      const term = new URL(value).searchParams.get("term") || "";
+      if (term.includes("Louna") && term.includes("Штурмуя небеса")) {
+        return new Response(JSON.stringify({ results: [
+          { artistName: "Louna", trackName: "Штурмуя небеса", collectionName: "The Best Of", releaseDate: "2020-01-01T00:00:00Z" },
+          { artistName: "Louna", trackName: "Штурмуя небеса", collectionName: "Время X", releaseDate: "2010-09-10T00:00:00Z" }
+        ] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
     if (value.includes("www.bing.com/search")) {
       const query = new URL(value).searchParams.get("q") || "";
@@ -511,7 +521,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[0].album.release_date, "2018-04-01");
     assert.equal(first[1].album.release_date, "2019-02-01");
     assert.equal(first[5].album.release_date, "2016-01-01");
-    assert.equal(first[6].album.release_date, "2015");
+    assert.equal(first[6].album.release_date, "2010-09-10");
     assert.equal(first[7].album.release_date, "2020-03-10");
     assert.equal(first[8].album.release_date, "2003");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
@@ -541,13 +551,16 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     const webSearchCalls = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
+    const appleSearchCalls = calls.filter(url => url.includes("itunes.apple.com/search")).length;
     await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
     const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCallsAfterSecondPass = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     const webSearchCallsAfterSecondPass = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
+    const appleSearchCallsAfterSecondPass = calls.filter(url => url.includes("itunes.apple.com/search")).length;
     assert.equal(providerCallsAfterSecondPass, providerCalls);
     assert.equal(musicBrainzCallsAfterSecondPass, musicBrainzCalls);
     assert.equal(webSearchCallsAfterSecondPass, webSearchCalls);
+    assert.equal(appleSearchCallsAfterSecondPass, appleSearchCalls);
   } finally {
     globalThis.fetch = originalFetch;
   }
