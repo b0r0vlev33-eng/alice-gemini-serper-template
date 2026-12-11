@@ -540,3 +540,25 @@ test("news digest spreads items across live RSS sources when multiple feeds are 
   }
 });
 
+test("Ozon product search diagnostic is restricted to authenticated isolated test mode", async () => {
+  const env = { DB: fakeD1(), MIGRATION_TEST_MODE: "true", CRON_SECRET: "test-secret" };
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "Sony WH-1000XM5" })
+  }), env);
+  assert.equal(unauthorized.status, 401);
+
+  const wrongMethod = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
+    method: "GET",
+    headers: { authorization: "Bearer test-secret" }
+  }), env);
+  assert.equal(wrongMethod.status, 405);
+
+  const productionMode = await worker.fetch(new Request("https://worker.test/api/ozon/search-test", {
+    method: "POST",
+    headers: { authorization: "Bearer test-secret", "content-type": "application/json" },
+    body: JSON.stringify({ query: "Sony WH-1000XM5" })
+  }), { ...env, MIGRATION_TEST_MODE: "false" });
+  assert.equal(productionMode.status, 404);
+});
