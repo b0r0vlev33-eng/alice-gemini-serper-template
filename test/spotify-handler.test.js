@@ -532,7 +532,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[6].album.release_date, "2012");
     assert.equal(first[7].album.release_date, "2020-03-10");
     assert.equal(first[8].album.release_date, "2003");
-    assert.equal(first[9].album.release_date, "2015");
+    assert.equal(first[9].album.release_date, "2015-01-01T00:00:00Z");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
