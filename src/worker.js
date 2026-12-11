@@ -777,30 +777,52 @@ export default {
       const testProfileId = "migration-test-spotify-" + profileSuffix;
       const useLiveProviders = url.searchParams.get("live") === "true";
       const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders
-        ? (url.searchParams.get("telegram") === "true" ? { fast: true, telegram: true } : {})
+        ? {
+          ...(url.searchParams.get("telegram") === "true" ? { fast: true, telegram: true } : {}),
+          // Never reuse a previous candidate pool in the live-provider gate.
+          forceLiveCatalog: true
+        }
         : {
-          // Deterministic isolated catalogue for selection/filter tests. A live=true
-          // run deliberately bypasses fixtures and exercises the real fallback chain.
+          // Deterministic fixtures are reserved for selection/filter unit tests.
           testCandidateTracks: isolatedMusicCandidateSeed()
         });
       const summary = classifySpotifyRecommendationResult(result);
       const recommendationText = String(summary.recommendationText || "");
-      const yearCount = (recommendationText.match(/(?:^|\n)Год: (?:19|20)\\d{2}/g) || []).length;
-      const genreCount = (recommendationText.match(/(?:^|\n)Жанры: (?!не подтверждены)(?!нет данных)\\S.+/g) || []).length;
+      const yearCount = (recommendationText.match(/(?:^|\\n)Год: (?:19|20)\\d{2}/g) || []).length;
+      const genreCount = (recommendationText.match(/(?:^|\\n)Жанры: (?!не подтверждены)(?!нет данных)\\S.+/g) || []).length;
+      const cardMessages = Array.isArray(result?.messages) ? result.messages : [];
+      const callbackIds = cardMessages.flatMap(message =>
+        (message?.reply_markup?.inline_keyboard || []).flat().map(button => String(button?.callback_data || ""))
+      ).filter(value => value.startsWith("mf:l:")).map(value => value.slice("mf:l:".length));
+      const providerTrackCount = callbackIds.filter(id => /^(?:deezer-|yandex-)/.test(id)).length;
+      const syntheticTrackCount = callbackIds.filter(id => /^(?:test-|deezer-test-)/.test(id)).length +
+        (recommendationText.includes("Isolated test catalogue") ? 1 : 0);
+      const hasSyntheticCatalog = syntheticTrackCount > 0;
+      const allTracksProviderBacked = summary.trackCount > 0 && providerTrackCount === summary.trackCount &&
+        callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
+      const verified = summary.ok && (!useLiveProviders || allTracksProviderBacked);
       return Response.json({
-        ok: summary.ok,
+        ok: verified,
         readOnly: true,
         mode,
-        candidateSource: useLiveProviders ? "live-providers" : "seeded-test-catalog",
+        candidateSource: useLiveProviders
+          ? (allTracksProviderBacked ? "verified-live-provider-ids" : "mixed-or-unverified")
+          : "seeded-test-catalog",
         status: summary.status,
         trackCount: summary.trackCount,
+        provenance: {
+          callbackTrackCount: callbackIds.length,
+          providerTrackCount,
+          syntheticTrackCount,
+          allTracksProviderBacked
+        },
         metadataCoverage: {
           yearCount,
           genreCount,
-          hasSyntheticCatalog: recommendationText.includes("Isolated test catalogue")
+          hasSyntheticCatalog
         },
         recommendationText: recommendationText.slice(0, 16000)
-      }, { status: summary.ok ? 200 : 502 });
+      }, { status: verified ? 200 : 502 });
     }
 
     if (url.pathname === "/_internal/coupon-source-check") {
