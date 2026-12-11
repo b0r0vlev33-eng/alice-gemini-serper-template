@@ -40,7 +40,7 @@ const COMMAND_MENU_SECTIONS = {
     intro: "Новости, персональные рекомендации и управление музыкальным профилем.",
     rows: [
       [{ text: "Музыкальные новости", callback_data: "mm:run:music_today" }, { text: "Рекомендации", callback_data: "mm:run:music_recommend" }],
-      [{ text: "Мой музыкальный профиль", callback_data: "mm:run:music_profile" }],
+      [{ text: "Мой музыкальный профиль", callback_data: "mm:run:music_profile" }, { text: "Каталог и аналитика", callback_data: "mm:run:music_catalog" }],
       [{ text: "Русская тяжёлая сцена", callback_data: "mm:run:music_ru" }, { text: "Зарубежная сцена", callback_data: "mm:run:music_foreign" }],
       [{ text: "Похожая музыка", callback_data: "mm:run:similar" }, { text: "Знакомые исполнители", callback_data: "mm:run:familiar" }],
       [{ text: "Расширить жанры", callback_data: "mm:run:expand" }, { text: "Синхр. Яндекс Музыки", callback_data: "mm:run:yandex_sync" }],
@@ -95,6 +95,7 @@ const COMMAND_MENU_ACTIONS = {
   cinema_today: { command: "cinema", text: "/cinema_today" },
   music_recommend: { command: "spotify", text: "/music_recommend" },
   music_profile: { command: "spotify", text: "/music_profile" },
+  music_catalog: { command: "spotify", text: "/music_catalog" },
   music_ru: { command: "spotify", text: "/music_ru" },
   music_foreign: { command: "spotify", text: "/music_foreign" },
   similar: { command: "spotify", text: "/similar" },
