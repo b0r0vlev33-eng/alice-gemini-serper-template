@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, renderMusicProfile, getMusicFeedbackScoreBonus } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, renderMusicProfile, getMusicFeedbackScoreBonus } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -369,4 +369,16 @@ test("explicit music likes are normalized and strongly boost matching artists", 
   const unrelatedTrack = { artists: [{ name: "Polaris" }] };
   assert.equal(getMusicFeedbackScoreBonus(likedTrack, learned.likedArtists), 35);
   assert.equal(getMusicFeedbackScoreBonus(unrelatedTrack, learned.likedArtists), 0);
+});
+
+
+test("synthetic isolated-catalogue tracks are identified and excluded from user-facing candidate pools", () => {
+  const fixtures = [
+    { id: "deezer-test-119", name: "Doomsday", artists: [{ id: "test-artist-Architects", name: "Architects" }], album: { id: "test-album-119", name: "Isolated test catalogue" } },
+    { id: "test-track-1", name: "Placeholder", artists: [{ name: "Band" }] },
+    { id: "deezer-136195268", name: "Круги на воде", artists: [{ id: "deezer-artist-123", name: "СЛОТ" }], album: { id: "deezer-album-14562658", name: "Круги на воде" } }
+  ];
+  assert.equal(isSyntheticMusicTrack(fixtures[0]), true);
+  assert.equal(isSyntheticMusicTrack(fixtures[1]), true);
+  assert.equal(isSyntheticMusicTrack(fixtures[2]), false);
 });
