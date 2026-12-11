@@ -1557,7 +1557,7 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
 
   const actions = [
     "news", "top", "rostov", "rock", "music_today", "cinema_today",
-    "music_recommend", "music_profile", "music_ru", "music_foreign",
+    "music_today", "music_recommend", "music_profile", "music_catalog", "music_ru", "music_foreign",
     "similar", "familiar", "expand", "yandex_sync", "spotify_connect",
     "film", "series", "recommend", "products", "compare", "coupons",
     "digest", "profile", "link_alice", "forget"
@@ -1571,6 +1571,7 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
     cinema_today: /Кино/i,
     music_recommend: /Spotify|музык|подбор|трек/i,
     music_profile: /Spotify|музык|профил/i,
+    music_catalog: /каталог|исполнител|жанр|статистик/i,
     music_ru: /Spotify|музык|подбор|трек/i,
     music_foreign: /Spotify|музык|подбор|трек/i,
     similar: /исполнител|трек|Spotify/i,
@@ -1641,7 +1642,12 @@ test("Every one of the 25 inline menu actions reaches its command handler and se
         action + " should not fall into the generic command-failure response"
       );
     }
-    assert.equal(actions.length, 25);
+    const musicActions = actions.filter(action => [
+      "music_today", "music_recommend", "music_profile", "music_catalog", "music_ru",
+      "music_foreign", "similar", "familiar", "expand", "yandex_sync", "spotify_connect"
+    ].includes(action));
+    assert.equal(musicActions.length, 11, "all eleven music menu commands must be exercised");
+    assert.equal(actions.length, 26);
   } finally {
     globalThis.fetch = originalFetch;
   }
