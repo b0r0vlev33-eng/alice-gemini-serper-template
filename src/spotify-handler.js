@@ -1136,7 +1136,7 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   return { genres, sources, sourceCount: sources.length, sourceLinks };
 }
 async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
-  const cacheKey = "music-metadata/artist-name/v2/" + encodeURIComponent(String(artistName || "").toLocaleLowerCase("ru"));
+  const cacheKey = "music-metadata/artist-name/v3/" + encodeURIComponent(String(artistName || "").toLocaleLowerCase("ru"));
   return getCachedMusicMetadata(env.DB, cacheKey, async () => {
     const catalogEntry = await getMusicCatalogArtist(env.DB, artistName).catch(() => null);
     const curated = getCuratedArtistGenreSources(artistName);
