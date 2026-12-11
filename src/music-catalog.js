@@ -525,6 +525,36 @@ export function normalizeMusicCatalogCity(value) {
     .replace(/\s+/g, " ");
 }
 
+export async function getMusicCatalogStats(db) {
+  const snapshot = await getJson(db, CATALOG_KEY, {
+    artists: [], genres: [], diagnostics: { attempted: [], succeeded: [], failed: [] }
+  }).catch(() => ({ artists: [], genres: [], diagnostics: { attempted: [], succeeded: [], failed: [] } }));
+  const artists = mergeArtists(getSeedMusicCatalog(), snapshot.artists || []);
+  const genreCounts = new Map();
+  const sourceCounts = new Map();
+  for (const artist of artists) {
+    for (const genre of artist.genres || []) genreCounts.set(genre, (genreCounts.get(genre) || 0) + 1);
+    for (const source of artist.sources || []) sourceCounts.set(source, (sourceCounts.get(source) || 0) + 1);
+  }
+  const diagnostics = snapshot.diagnostics || { attempted: [], succeeded: [], failed: [] };
+  return {
+    updatedAt: snapshot.updatedAt || null,
+    artistCount: artists.length,
+    genreCount: (snapshot.genres || []).length,
+    attributedArtistCount: artists.filter(item => (item.genres || []).length).length,
+    russianArtistCount: artists.filter(item => item.country === "Россия").length,
+    rostovArtistCount: artists.filter(item => normalizeMusicCatalogCity(item.city) === normalizeMusicCatalogCity("Ростов")).length,
+    topGenres: [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, count]) => ({ name, count })),
+    sourceCounts: [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([source, count]) => ({ source, count })),
+    sourceHealth: (diagnostics.attempted || []).map(source => ({
+      source,
+      refreshed: (diagnostics.succeeded || []).some(item => item === source || item.startsWith(source + ":")),
+      detail: (diagnostics.succeeded || []).filter(item => item === source || item.startsWith(source + ":")),
+      errors: (diagnostics.failed || []).filter(item => item.startsWith(source + ":"))
+    }))
+  };
+}
+
 export async function getMusicCatalogArtists(db, options = {}) {
   const snapshot = await getJson(db, CATALOG_KEY, null).catch(() => null);
   const all = mergeArtists(getSeedMusicCatalog(), snapshot?.artists || []);
