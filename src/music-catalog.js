@@ -344,6 +344,28 @@ export function parseImudbRostovBands(html, placePageUrl = "https://imudb.co/pla
   return [...entries.values()];
 }
 
+export function parseMoreHateBands(html) {
+  const entries = new Map();
+  const pattern = /<a\\b[^>]*href=["'](?:\\.\\/)?bands\\.php\\?id=(\\d+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  for (const match of String(html || "").matchAll(pattern)) {
+    const name = normalize(match[2]).replace(/\\s+/g, " ").trim();
+    if (!name || name.length < 2 || name.length > 100) continue;
+    const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
+    const href = "https://www.morehate.com/bands.php?id=" + match[1];
+    const current = entries.get(key) || {
+      name,
+      genres: [],
+      sources: ["More Hate Productions"],
+      urls: [],
+      status: "catalogued",
+      artistType: "group"
+    };
+    if (!current.urls.includes(href)) current.urls.push(href);
+    entries.set(key, current);
+  }
+  return [...entries.values()];
+}
+
 export function parseRostovRockGroups(html) {
   const groups = new Map();
   const pattern = /<a\b[^>]*href=["'][^"']*\/groups\/([^"'/?#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi;
