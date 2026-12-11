@@ -605,7 +605,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[14].album.release_date, "2026-11-06", "Arcanum Sanctum instrumental EP year should use the official Bandcamp release date");
     assert.equal(first[14].album.release_source, "Bandcamp");
     assert.equal(first[15].album.release_date, "2024-02-01", "track-level Apple Music lookup should fill a missing album year");
-    assert.ok(first[16].genreInfo.genres.includes("Post-Hardcore"), "Falling in Reverse should receive attributed MusicBrainz genres");
+    assert.ok(first[16].genreInfo.genres.some(genre => genre.name === "Post-Hardcore"), "Falling in Reverse should receive attributed MusicBrainz genres");
     assert.ok(first[16].genreInfo.sources.includes("MusicBrainz"));
     const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
     assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
