@@ -1316,11 +1316,12 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
   }
   if (command === "spotify") {
     const sharedProfile = await ensureUserProfile(env.DB, "telegram", profileUserId).catch(() => null);
+    const isRussianMusicRequest = /^\\/music_ru(?:\\s|$)/i.test(String(originalText || "").trim());
     return handleSpotifyCommand(originalText, sharedProfile?.id || chatId, {
       ...env,
       USER_PROFILE_PREFERENCES: sharedProfile?.preferences || [],
       USER_PROFILE_ID: sharedProfile?.id || ""
-    });
+    }, { fast: !isRussianMusicRequest, telegram: true });
   }
   if (command === "spotify-connect") {
     const baseUrl = String(env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
