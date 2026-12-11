@@ -776,13 +776,11 @@ export default {
       const profileSuffix = String(url.searchParams.get("profile") || "default").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "default";
       const testProfileId = "migration-test-spotify-" + profileSuffix;
       const useLiveProviders = url.searchParams.get("live") === "true";
-      const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders
-        ? (url.searchParams.get("telegram") === "true" ? { fast: true, telegram: true } : {})
-        : {
-          // Deterministic isolated catalogue for selection/filter tests. A live=true
-          // run deliberately bypasses fixtures and exercises the real fallback chain.
-          testCandidateTracks: isolatedMusicCandidateSeed()
-        });
+      const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders ? {} : {
+        // Deterministic isolated catalogue for selection/filter tests. A live=true
+        // run deliberately bypasses fixtures and exercises the real fallback chain.
+        testCandidateTracks: isolatedMusicCandidateSeed()
+      });
       const summary = classifySpotifyRecommendationResult(result);
       return Response.json({
         ok: summary.ok,
