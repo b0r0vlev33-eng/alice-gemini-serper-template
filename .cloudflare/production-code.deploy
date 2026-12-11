@@ -227,3 +227,8 @@ Final controlled production promotion retry 2026-12-11:
 - Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration. Run the existing owner-only self-test and production smoke checks in the workflow.
 
 One-time owner-only read-only Telegram self-test requested by the user. Send exactly one report to the existing owner chat; do not change webhook, D1 data, secrets, or Cron Triggers.
+
+Final promotion after Cron consolidation:
+- The production Worker currently has exactly two active schedules: daily 07:00 MSK (0 4 UTC) and Friday 19:00 MSK (0 16 UTC).
+- The Cloudflare Free account is at its account-wide Cron limit, so the daily catalog refresh now runs within the existing daily radar invocation; the weekly digest remains on its existing Friday trigger.
+- Production deployment must omit the Wrangler triggers section and verify the two existing schedules are unchanged.
