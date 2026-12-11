@@ -21,7 +21,7 @@ import { attachKinopoiskMetadata } from "./kinopoisk-lookup.js";
 import { inspectKinopoiskPublicProfile } from "./kinopoisk-profile.js";
 import { scoreCinemaCandidate, scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { attachYoutubeCinemaContext } from "./youtube-cinema.js";
-import { refreshMusicCatalog, parseDarksideBandEntries, mapInBatches } from "./music-catalog.js";
+import { refreshMusicCatalog, parseDarksideBandEntries, parseMoreHateBands, mapInBatches } from "./music-catalog.js";
 
 const isolatedMusicProfileSeed = () => {
   const artists = [
@@ -536,7 +536,7 @@ export default {
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
         { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
         { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
-        { name: "More Hate Rostov bands", url: "https://www.morehate.com/bands?id=345" }
+        { name: "More Hate Russian metal label catalog", url: "https://www.morehate.com/bands?id=345" }
       ];
       const results = await mapInBatches(targets, 6, async target => {
         const controller = new AbortController();
@@ -571,6 +571,10 @@ export default {
               parsedBandCount: parseDarksideBandEntries(body).length,
               parsedRussianBandCount: parseDarksideBandEntries(body).filter(item => item.country === "Россия").length,
               parsedBandSamples: parseDarksideBandEntries(body).slice(0, 8)
+            } : {}),
+            ...(target.name === "More Hate Russian metal label catalog" ? {
+              parsedBandCount: parseMoreHateBands(body).length,
+              parsedBandSamples: parseMoreHateBands(body).slice(0, 12)
             } : {}),
             genreLinkCount: (body.match(/<a\b[^>]*href=["'][^"']*(?:genre|style)[^"']*["']/gi) || []).length,
             russianLabelCount: (body.match(/Россия/g) || []).length,
