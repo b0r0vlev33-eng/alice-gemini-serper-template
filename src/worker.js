@@ -351,6 +351,24 @@ export default {
       return handleTelegramWebhook(request, env, ctx);
     }
 
+    if (url.pathname === "/api/music/catalog-refresh") {
+      if (env.MIGRATION_TEST_MODE === "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.TELEGRAM_BOT_TOKEN || request.headers.get("authorization") !== "Bearer " + env.TELEGRAM_BOT_TOKEN) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      if (!env.DB) return Response.json({ ok: false, error: "Production D1 is required" }, { status: 503 });
+      try {
+        const result = await refreshMusicCatalog(env.DB, { timeoutMs: 8500 });
+        return Response.json({ ok: true, testOnly: false, telegramDelivery: false, ...result }, {
+          headers: { "Cache-Control": "no-store" }
+        });
+      } catch (error) {
+        console.error("Production music catalog refresh failed:", error?.name || "Error");
+        return Response.json({ ok: false, testOnly: false, error: "Music catalog refresh failed" }, { status: 502 });
+      }
+    }
+
     if (url.pathname === "/api/music/catalog-test") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
