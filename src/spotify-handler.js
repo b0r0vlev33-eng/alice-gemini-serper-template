@@ -1165,6 +1165,25 @@ function validMusicReleaseDate(value) {
   return /^(?:19|20)\d{2}(?:-\d{2}(?:-\d{2})?(?:T.*)?)?$/.test(date) ? date : "";
 }
 
+const CURATED_ALBUM_RELEASE_DATES = new Map([
+  ["second to sun|leviathan", {
+    date: "2020-09-27",
+    source: "Bandcamp",
+    url: "https://secondtosun.bandcamp.com/album/leviathan"
+  }],
+  ["arcanum sanctum|pax instrumental version", {
+    date: "2026-11-06",
+    source: "Bandcamp",
+    url: "https://arcanumsanctum.bandcamp.com/album/pax-instrumental-version"
+  }]
+]);
+function getCuratedAlbumReleaseDate(artistName, albumName) {
+  const normalize = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const key = normalize(artistName) + "|" + normalize(albumName);
+  return CURATED_ALBUM_RELEASE_DATES.get(key) || null;
+}
+
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
@@ -1235,7 +1254,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackName = String(track.name || "").trim();
     const isrc = String(track._deezerIsrc || track.external_ids?.isrc || trackMetadata?.isrc || "").trim().toUpperCase();
     const hasValidIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc);
-    if (!albumDate && !trackDate && artistName && trackName) {
+    const curatedRelease = getCuratedAlbumReleaseDate(artistName, albumName);
+    if (!albumDate && !trackDate && !curatedRelease && artistName && trackName) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
@@ -1263,6 +1283,15 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     return [id, String(value?.releaseDate || (typeof value === "string" ? value : ""))];
   }));
   const releaseValues = new Map([...releaseJobs].map(([id, job]) => [id, job.value || ""]));
+  for (const track of normalizedTracks) {
+    const artistName = String(track?.artists?.[0]?.name || "").trim();
+    const albumName = String(track?.album?.name || "").trim();
+    const curated = getCuratedAlbumReleaseDate(artistName, albumName);
+    if (!curated) continue;
+    const trackName = String(track?.name || "").trim();
+    const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
+    if (!releaseValues.get(key)) releaseValues.set(key, curated.date);
+  }
 
   const nonDeezerTracks = normalizedTracks.filter(track => track?._catalogSource !== "deezer");
   const nonDeezerArtists = new Map();
@@ -1297,9 +1326,14 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       const releaseKey = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(releaseValues.get(releaseKey));
       const key = String(artist?.id || artistName.toLocaleLowerCase("ru"));
+      const curatedRelease = getCuratedAlbumReleaseDate(artistName, albumName);
       return {
         ...track,
-        album: { ...track.album, release_date: releaseDate },
+        album: {
+          ...track.album,
+          release_date: releaseDate,
+          ...(curatedRelease ? { release_source: curatedRelease.source, release_source_url: curatedRelease.url } : {})
+        },
         genreInfo: nonDeezerArtists.get(key)?.value || empty
       };
     }
@@ -1328,9 +1362,14 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const releaseKey = artistNameKey + "|" + trackNameKey + "|" + albumNameKey;
     const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumValues.get(albumId)) ||
       validMusicReleaseDate(trackValues.get(trackId)) || validMusicReleaseDate(releaseValues.get(releaseKey));
+    const curatedRelease = getCuratedAlbumReleaseDate(track.artists?.[0]?.name, track.album?.name);
     return {
       ...track,
-      album: { ...track.album, release_date: releaseDate },
+      album: {
+        ...track.album,
+        release_date: releaseDate,
+        ...(curatedRelease ? { release_source: curatedRelease.source, release_source_url: curatedRelease.url } : {})
+      },
       genreInfo: {
         genres: [...genres.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4),
         sources: [...new Set([...sources, ...(secondary.sources || [])])],
