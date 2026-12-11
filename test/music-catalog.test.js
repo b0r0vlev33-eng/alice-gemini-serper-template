@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeFetchError, parseAltwallGenreIndex, selectImudbGenreBatch, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
+import { describeFetchError, parseAltwallGenreIndex, selectImudbGenreBatch, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, sanitizeMusicCatalogSources, mapInBatches } from "../src/music-catalog.js";
 
 test("catalog fetch errors are described without throwing", () => {
   const timeout = new Error("The request timed out\nwhile reading");
@@ -91,23 +91,6 @@ test("Metal Underground parser imports Russian bands with city, year and reporte
 });
 
 
-test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
-  const html = '<a href="https://themetalnet.com/band/band-123"><img alt="Image">Ария</a><span>Moscow, 1985</span><a href="/genre/heavy-metal">Heavy Metal</a><a href="/band/jane-air">Jane Air</a>';
-  const entries = parseTheMetalNetRussianBands(html);
-  assert.deepEqual(entries[0], {
-    name: "Ария",
-    genres: ["Heavy Metal"],
-    sources: ["TheMetalNet"],
-    urls: ["https://themetalnet.com/band/band-123"],
-    country: "Россия",
-    city: "Moscow",
-    formedYear: 1985,
-    artistType: "group"
-  });
-  assert.equal(entries[1].name, "Jane Air");
-});
-
-
 test("IMUDB parser imports Russian artists with genre, profile and genre-page provenance", () => {
   const html = '<a href="/artist/abc-123/dominia"><strong>Dominia</strong><span>Russian Melodic Death/Gothic Metal band</span></a><a href="/artist/def-456/absenth">Absenth Group · RU · 2001</a>';
   const entries = parseImudbRussianGenreBands(html, "Melodic Death Metal", "https://imudb.co/genre/melodic-death-metal/russia/");
@@ -193,13 +176,24 @@ test("Altwall expanded genre catalog rotates in bounded batches without losing c
 });
 
 
+test("catalog source sanitizer removes restricted-only imports and restricted URLs", () => {
+  const clean = sanitizeMusicCatalogSources([
+    { name: "Strah-only act", sources: ["Strah"], urls: ["https://strahmusic.com/artist/example/"] },
+    { name: "Cross-sourced act", sources: ["Strah", "Altwall", "TheMetalNet"], urls: ["https://strahmusic.com/artist/example/", "https://altwall.net/groups.php?show=1", "https://themetalnet.com/band/example"] },
+    { name: "Manual seed", sources: [], urls: [] }
+  ]);
+  assert.deepEqual(clean.map(item => item.name), ["Cross-sourced act", "Manual seed"]);
+  assert.deepEqual(clean[0].sources, ["Altwall"]);
+  assert.deepEqual(clean[0].urls, ["https://altwall.net/groups.php?show=1"]);
+});
+
 test("music catalog analytics reports cumulative artists, genres and latest source health", async () => {
   const snapshot = {
     updatedAt: "2026-12-11T03:00:00.000Z",
     artists: [
       { name: "Test Rostov Band", country: "Россия", city: "Ростов-на-Дону", genres: ["Death Metal"], sources: ["DARKSIDE", "Altwall"] },
       { name: "Test Moscow Band", country: "Россия", city: "Москва", genres: ["Death Metal", "Black Metal"], sources: ["IMUDB"] },
-      { name: "Legacy Provenance Band", genres: ["Heavy Metal"], sources: ["TheMetalNet", "MusicBrainz"] }
+      { name: "Legacy Provenance Band", genres: ["Heavy Metal"], sources: ["Altwall", "MusicBrainz"] }
     ],
     genres: [{ id: "1", name: "Death Metal" }, { id: "2", name: "Black Metal" }],
     diagnostics: {
@@ -218,18 +212,6 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
   assert.equal(stats.sourceCounts.find(item => item.source === "MusicBrainz"), undefined);
 });
 
-
-test("Strah Rostov scene parser imports named bands, local genres and formation years", () => {
-  const html = '<a href="/artist/angel-khranitel/">Ангел-Хранитель 2014 · Heavy 94.4</a><a href="/artist/first-martyr/">First Martyr 2004 · Black 88.1</a><a href="/artist/infuzoria-tufelka/">Infuzoria Tufelka 2010 · Death 86.1</a>';
-  const bands = parseStrahRostovBands(html);
-  assert.equal(bands.length, 3);
-  assert.equal(bands[0].name, "Ангел-Хранитель");
-  assert.deepEqual(bands[0].genres, ["Heavy Metal"]);
-  assert.equal(bands[0].formedYear, 2014);
-  assert.equal(bands[1].genres[0], "Black Metal");
-  assert.equal(bands[2].genres[0], "Death Metal");
-  assert.equal(bands[0].city, "Ростов-на-Дону");
-});
 
 test("IMUDB Rostov place parser keeps group profiles and excludes individual musicians", () => {
   const html = '<a href="/artist/abc/motorama"><strong>Motorama</strong><span>Russian band</span></a><a href="/artist/def/kasta">Каста Group · RU · 1999</a><a href="/artist/ghi/solo">Solo Artist Person · RU</a><a href="/artist/jkl/funeral-speech">Funeral Speech Brutal Death Metal</a>';
@@ -263,7 +245,7 @@ test("music catalog snapshot retains new Russian and Rostov groups when the glob
   const current = [
     { name: "New foreign act", country: "USA", genres: ["Black Metal"], sources: ["Altwall"] },
     { name: "New Russian act", country: "Россия", genres: ["Death Metal"], sources: ["Altwall"] },
-    { name: "New Rostov act", country: "Россия", city: "Ростов", genres: [], sources: ["Strah"] }
+    { name: "New Rostov act", country: "Россия", city: "Ростов", genres: [], sources: ["IMUDB-Rostov"] }
   ];
   const retained = selectMusicCatalogSnapshotArtists([...previous, ...current], current, 3);
   assert.deepEqual(retained.map(item => item.name), [
