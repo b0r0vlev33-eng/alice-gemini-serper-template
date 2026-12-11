@@ -1539,7 +1539,7 @@ test("Production Telegram self-test endpoint rejects requests without the existi
 });
 
 
-test("Every one of the 25 inline menu actions reaches its command handler and sends a response in isolation", async () => {
+test("All 26 inline menu actions, including all eleven music commands, reach their handlers and send responses in isolation", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   let messageId = 0;
