@@ -845,7 +845,7 @@ async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500
   });
   const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
   const normalize = value => String(value || "").normalize("NFKC")
-    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const targetArtist = normalize(artist);
   const targetAlbum = normalize(album);
   const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
@@ -855,7 +855,7 @@ async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500
     const artistMatch = artistAliases.some(alias => itemArtist === alias ||
       itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
     return artistMatch && itemAlbum === targetAlbum &&
-      /^(?:19|20)\\d{2}-\\d{2}-\\d{2}/.test(String(item?.releaseDate || ""));
+      /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
   });
   if (!matches.length) return "";
   matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
