@@ -1272,8 +1272,12 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const worker = async () => {
     while (cursor < jobs.length) {
       const [key, job] = jobs[cursor++];
-      try { job.value = await getVerifiedArtistGenres(accessToken, job.artist, env); }
-      catch { job.value = empty; }
+      try {
+        const artistCacheKey = "music-metadata/verified-artist/v1/" +
+          encodeURIComponent(String(job.artist?.name || key).toLocaleLowerCase("ru"));
+        job.value = await getCachedMusicMetadata(env.DB, artistCacheKey,
+          () => getVerifiedArtistGenres(accessToken, job.artist, env));
+      } catch { job.value = empty; }
       nonDeezerArtists.set(key, job);
     }
   };
