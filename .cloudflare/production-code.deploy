@@ -202,3 +202,5 @@ Music radar fallback ranking correction (PR #98, squash merge 5d6c750a074e625e80
 - When the same track appears in multiple artist searches, retain the higher-scored candidate.
 - Validation: 282/282 automated tests passed (run 48559234984).
 - Deploy this tested code-only correction. Preserve the existing @MyMetalAssistantBot, Telegram webhook, production D1 data, secrets, and approved Cron Triggers.
+
+Controlled promotion after isolated validation: 2026-12-11. Preserve the existing bot, webhook, production D1 data, secrets, and approved Cron Triggers.
