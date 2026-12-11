@@ -388,6 +388,17 @@ function uniqueTracks(items) {
   const ids=new Set();
   return items.filter(x=>{if(!x?.id||ids.has(x.id))return false;ids.add(x.id);return true;});
 }
+function normalizeMusicArtistKey(value) {
+  return String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е")
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+}
+export function filterMusicTracksToCandidateArtists(tracks, candidateArtists = []) {
+  const allowed = new Set((candidateArtists || []).map(normalizeMusicArtistKey).filter(Boolean));
+  if (!allowed.size) return [];
+  return (Array.isArray(tracks) ? tracks : []).filter(track =>
+    (track?.artists || []).some(artist => allowed.has(normalizeMusicArtistKey(artist?.name)))
+  );
+}
 export function recommendationTrackKey(track) {
   const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const title = normalize(track?.name);
@@ -1315,16 +1326,23 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // lookup and uses higher concurrency; Telegram keeps conservative limits.
   const deezerFallbackPromise = !hasReusableCandidateCache && (spotifyRateLimited || mode === "russian") ? (async () => {
     if (options.fast) {
-      // Voice requests have a strict latency budget. Search a few broad,
-      // reliable catalog terms concurrently; profile likes still affect
-      // ranking below. Do not serially fan out across dozens of artists.
+      // Voice requests have a strict latency budget. Search a bounded set of
+      // profile/catalog artists and broad genre terms concurrently, but never
+      // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
         ? ["русский рок", "русский металл", "metalcore russian"]
         : ["metalcore", "progressive metal", "deathcore"];
-      const tracks = await Promise.all(terms.map(term =>
-        searchDeezerTracks(term, 40, 1600).catch(() => [])
-      ));
-      return uniqueTracks(tracks.flat());
+      const artistNames = [...new Set(candidates.slice(0, 8).map(String).filter(Boolean))];
+      const [artistBatches, broadBatches] = await Promise.all([
+        searchInWaves(artistNames, async name => {
+          const found = await searchDeezerTracks('artist:"' + name + '"', 20, 1600).catch(() => []);
+          return found.filter(track => (track.artists || []).some(artist =>
+            normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
+        }, 8),
+        Promise.all(terms.map(term => searchDeezerTracks(term, 40, 1600).catch(() => [])))
+      ]);
+      const trustedBroad = filterMusicTracksToCandidateArtists(broadBatches.flat(), candidates);
+      return uniqueTracks([...artistBatches.flat(), ...trustedBroad]);
     }
     const timeoutMs = 7000;
     // Explicit likes get a dedicated plain-name lookup as well as the
