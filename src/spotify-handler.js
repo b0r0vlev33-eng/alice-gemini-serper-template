@@ -2,7 +2,7 @@ import { getJson, putJson } from "./d1-store.js";
 import { scoreMusicDiscoveryTrack } from "./recommendation-scoring.js";
 import { maybeSyncYandexMusicProfile, syncYandexMusicProfile } from "./yandex-music.js";
 import { findUserProfile, syncMusicLibraryPreferences } from "./user-profile.js";
-import { getMusicCatalogArtist, getMusicCatalogArtists } from "./music-catalog.js";
+import { getMusicCatalogArtist, getMusicCatalogArtists, getMusicCatalogStats } from "./music-catalog.js";
 
 const SPOTIFY = "https://api.spotify.com/v1";
 const AUTH = "https://accounts.spotify.com";
@@ -1595,6 +1595,31 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
       const mode = expandedMatch ? "adjacent" : familiarMatch ? "familiar" : russianMatch ? "russian" : foreignMatch ? "foreign" : "new";
       return await personalizedMusic(accessToken, chatId, env.DB, env, mode, options);
     }
+    if (/^(?:каталог исполнителей|каталог жанров|аналитика музыки|статистика музыкального каталога|\\/music_catalog)$/i.test(value)) {
+      const stats = await getMusicCatalogStats(env.DB);
+      const refreshedAt = stats.updatedAt ? new Date(stats.updatedAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" }) : "ещё не обновлялся";
+      const topGenres = stats.topGenres.map(item => "• " + item.name + " — " + item.count).join("\\n");
+      const sourceNames = {
+        Altwall: "Altwall", DARKSIDE: "DARKSIDE", RostovRock: "RostovRock",
+        MetalUnderground: "Metal Underground", TheMetalNet: "TheMetalNet", IMUDB: "IMUDB"
+      };
+      const health = stats.sourceHealth.map(item =>
+        (sourceNames[item.source] || item.source) + ": " +
+        (item.refreshed ? "обновлён" : "ошибка/нет ответа")
+      ).join("\\n");
+      return "📚 <b>Музыкальный каталог</b>\\n" +
+        "Исполнителей: <b>" + stats.artistCount + "</b>\\n" +
+        "Российских: <b>" + stats.russianArtistCount + "</b>\\n" +
+        "Ростов-на-Дону: <b>" + stats.rostovArtistCount + "</b>\\n" +
+        "Жанров в дереве Altwall: <b>" + stats.genreCount + "</b>\\n" +
+        "Исполнителей с жанровыми метками: <b>" + stats.attributedArtistCount + "</b>\\n\\n" +
+        "<b>Частые жанры в базе</b>\\n" + (topGenres || "Пока нет жанровых меток.") +
+        "\\n\\n<b>Источники в накопленной базе</b>\\n" +
+        stats.sourceCounts.map(item => "• " + item.source + " — " + item.count).join("\\n") +
+        "\\n\\n<b>Последний опрос источников</b>\\n" + (health || "Нет данных") +
+        "\\nОбновление: " + refreshedAt;
+    }
+
     const accessToken = await getAccessToken(env);
 
     if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль)$/i.test(value) || value.toLowerCase() === "/music_profile") {
