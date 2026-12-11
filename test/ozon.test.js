@@ -276,14 +276,52 @@ test("Ozon search retries a broader domain query when strict product search retu
   }
 });
 
-test("Ozon search has a safe direct-search fallback when Serper and Bing are unavailable", async () => {
+test("Ozon search keeps a direct Ozon link when Ozon and alternate marketplaces are unavailable", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("unavailable", { status: 400 });
   try {
     const result = await searchOzonProducts("наушники до 5000", {});
-    assert.match(result, /SERPER_API_KEY/);
+    assert.match(result, /подтверждённые карточки Ozon/i);
     assert.match(result, /https:\/\/www\.ozon\.ru\/search/);
     assert.equal(buildOzonSearchUrl("x y"), "https://www.ozon.ru/search/?text=x%20y");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Ozon search labels Wildberries cards as a separate marketplace when Ozon results are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.startsWith("https://www.bing.com/search")) {
+      return new Response("<rss><channel></channel></rss>", {
+        status: 200, headers: { "content-type": "application/rss+xml" }
+      });
+    }
+    if (url.startsWith("https://search.wb.ru/exactmatch/")) {
+      return Response.json({
+        products: [{
+          id: 12345,
+          brand: "Sony",
+          name: "WH-1000XM5 Black",
+          sizes: [{ price: { product: 2499000, basic: 2999000 } }],
+          reviewRating: 4.7,
+          feedbacks: 120
+        }]
+      });
+    }
+    throw new Error("Unexpected request: " + url);
+  };
+  try {
+    const result = await searchOzonProducts("Sony WH-1000XM5", {});
+    assert.match(result, /Подтверждённых карточек Ozon сейчас нет/);
+    assert.match(result, /это другой маркетплейс/);
+    assert.match(result, /Wildberries/);
+    assert.match(result, /24\s*990\s*₽/);
+    assert.match(result, /4\.7\/5/);
+    assert.match(result, /120/);
+    assert.match(result, /https:\/\/www\.wildberries\.ru\/catalog\/12345/);
+    assert.match(result, /Открыть поиск Ozon/);
   } finally {
     globalThis.fetch = originalFetch;
   }
