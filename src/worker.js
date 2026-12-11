@@ -497,19 +497,12 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const targets = [
-        { name: "DARKSIDE bands", url: "https://darkside.ru/bands/index.phtml?letter=R", timeoutMs: 15000 },
         { name: "DARKSIDE full band directory", url: "https://www.darkside.ru/bands/", timeoutMs: 20000 },
-        { name: "DARKSIDE official links W", url: "https://www.darkside.ru/links/bands/W/", timeoutMs: 15000 },
-        { name: "DARKSIDE official links X", url: "https://www.darkside.ru/links/bands/X/", timeoutMs: 15000 },
         { name: "MelodicMetal", url: "https://melodicmetal.ru/" },
-        { name: "MelodicMetal www", url: "https://www.melodicmetal.ru/" },
-        { name: "MelodicMetal bands path", url: "https://melodicmetal.ru/bands/" },
         { name: "RockNRostov archive", url: "https://rock-n-rostov.ru/" },
-        { name: "RockNRostov www", url: "https://www.rock-n-rostov.ru/" },
         { name: "TheMetalNet Russian metal catalog", url: "https://themetalnet.com/country/ru" },
         { name: "Metal Underground Russia", url: "https://www.metalunderground.com/bands/country/Russia/page/1/" },
         { name: "Strah Rostov metal scene", url: "https://strahmusic.com/city/ru/rostov-on-don/" },
-        { name: "IMUDB Rostov scene", url: "https://imudb.co/place/rostov-on-don/" },
         { name: "RealMusic Rostov metal", url: "https://www.realrocks.ru/artists/metal?city=rostov_na_donu" },
         { name: "More Hate Russian metal label catalog", url: "https://www.morehate.com/bands?id=345" }
       ];
