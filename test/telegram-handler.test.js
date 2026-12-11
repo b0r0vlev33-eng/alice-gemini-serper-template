@@ -1411,7 +1411,7 @@ test("Telegram owner-only self-test reports bot API, production webhook, D1 and 
     assert.match(calls[2].payload.text, /Production webhook/);
     assert.match(calls[2].payload.text, /Menu sections/);
     assert.match(calls[2].payload.text, /Menu buttons/);
-    assert.match(calls[2].payload.text, /39 кнопок/);
+    assert.match(calls[2].payload.text, /40 кнопок/);
     assert.match(calls[2].payload.text, /Command handlers/);
     assert.match(calls[2].payload.text, /профиль, предпочтения и история не изменялись/);
     assert.equal(calls[2].payload.reply_markup.inline_keyboard[0][0].callback_data, "st:ping");
