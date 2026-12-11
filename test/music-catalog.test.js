@@ -157,7 +157,8 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
     updatedAt: "2026-12-11T03:00:00.000Z",
     artists: [
       { name: "Test Rostov Band", country: "Россия", city: "Ростов-на-Дону", genres: ["Death Metal"], sources: ["DARKSIDE", "Altwall"] },
-      { name: "Test Moscow Band", country: "Россия", city: "Москва", genres: ["Death Metal", "Black Metal"], sources: ["IMUDB"] }
+      { name: "Test Moscow Band", country: "Россия", city: "Москва", genres: ["Death Metal", "Black Metal"], sources: ["IMUDB"] },
+      { name: "Legacy Provenance Band", genres: ["Heavy Metal"], sources: ["TheMetalNet", "MusicBrainz"] }
     ],
     genres: [{ id: "1", name: "Death Metal" }, { id: "2", name: "Black Metal" }],
     diagnostics: {
@@ -173,6 +174,8 @@ test("music catalog analytics reports cumulative artists, genres and latest sour
   assert.ok(stats.rostovArtistCount >= 1);
   assert.equal(stats.sourceHealth.find(item => item.source === "Altwall").refreshed, true);
   assert.equal(stats.sourceHealth.find(item => item.source === "DARKSIDE").refreshed, false);
+  assert.equal(stats.sourceCounts.find(item => item.source === "MusicBrainz"), undefined);
+  assert.ok(stats.sourceCounts.some(item => item.source === "TheMetalNet"));
 });
 
 
