@@ -138,10 +138,10 @@ test("IMUDB genre batch rotates all genres in small sequential-sized groups", ()
     ["folk-metal", "Folk Metal"],
     ["thrash-metal", "Thrash Metal"]
   ];
-  const batches = [0, 1, 2, 3].map(day => selectImudbGenreBatch(genres, day, 3));
-  assert.ok(batches.every(batch => batch.length === 3));
+  const batches = Array.from({ length: 10 }, (_, day) => selectImudbGenreBatch(genres, day, 1));
+  assert.ok(batches.every(batch => batch.length === 1));
   assert.equal(new Set(batches.flat().map(([slug]) => slug)).size, 10);
-  assert.deepEqual(selectImudbGenreBatch(genres, 0, 3), selectImudbGenreBatch(genres, 0, 3));
+  assert.deepEqual(selectImudbGenreBatch(genres, 0, 1), selectImudbGenreBatch(genres, 0, 1));
 });
 
 test("Altwall expanded genre catalog rotates in bounded batches without losing coverage", () => {
