@@ -75,26 +75,43 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Capture and verify existing production Cron Triggers (read-only)
+      - name: Ensure isolated test Worker has no Cron Triggers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules" \
-            -o "$RUNNER_TEMP/production-crons-before.json"
-          cat "$RUNNER_TEMP/production-crons-before.json" | jq '{success, schedules: [.result.schedules[]?.cron]}'
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant-migration-test/schedules"
+          curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/test-crons-before.json"
+          test "$(jq -r '.success' "$RUNNER_TEMP/test-crons-before.json")" = "true"
+          test_crons="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/test-crons-before.json")"
+          echo "Isolated Worker Cron Triggers before cleanup: $test_crons"
+          if [[ "$test_crons" != "[]" ]]; then
+            curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data '[]' "$url" -o "$RUNNER_TEMP/test-crons-cleared.json"
+            jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/test-crons-cleared.json"
+            test "$(jq -r '.success' "$RUNNER_TEMP/test-crons-cleared.json")" = "true"
+            test "$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/test-crons-cleared.json")" = "[]"
+          fi
+
+      - name: Validate existing production Cron Triggers before code deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
+          curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-before.json"
+          jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-before.json"
           actual="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
           expected='["0 16 * * 5","0 3 * * *","0 4 * * *"]'
+          known_existing='["0 16 * * 5","0 4 * * *"]'
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-before.json")" = "true"
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Existing production Cron Triggers differ from the approved three schedules; refusing to alter or deploy over them."
+          if [[ "$actual" != "$expected" && "$actual" != "$known_existing" ]]; then
+            echo "::error::Production Cron Triggers are not the approved set or its known two-trigger state; refusing to alter them."
             exit 1
           fi
 
-      - name: Deploy production Worker code while preserving existing Cron Triggers
+      - name: Deploy production Worker code without changing Cron Triggers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -103,30 +120,35 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const source = fs.readFileSync("wrangler.toml", "utf8");
-          const triggerHeader = /^\[triggers\][ \t]*$/m;
+          const triggerHeader = /^\\[triggers\\][ \\t]*$/m;
           const match = triggerHeader.exec(source);
           if (!match) throw new Error("Expected [triggers] section in production Wrangler config.");
-          fs.writeFileSync("wrangler.production-code.toml", source.slice(0, match.index).trimEnd() + "\n");
+          fs.writeFileSync("wrangler.production-code.toml", source.slice(0, match.index).trimEnd() + "\\n");
           NODE
           npx --yes wrangler@4 deploy --config wrangler.production-code.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-production-deploy.log"
           rm -f wrangler.production-code.toml
 
-      - name: Verify existing production Cron Triggers were preserved
+      - name: Restore the one missing approved production Cron Trigger and verify all three
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules" \
-            -o "$RUNNER_TEMP/production-crons-after.json"
-          cat "$RUNNER_TEMP/production-crons-after.json" | jq '{success, schedules: [.result.schedules[]?.cron]}'
-          before="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
+          expected='["0 16 * * 5","0 3 * * *","0 4 * * *"]'
+          actual="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
+          if [[ "$actual" != "$expected" ]]; then
+            payload='[{"cron":"0 3 * * *"},{"cron":"0 4 * * *"},{"cron":"0 16 * * 5"}]'
+            curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "$url" -o "$RUNNER_TEMP/production-crons-restored.json"
+            jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-restored.json"
+            test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-restored.json")" = "true"
+          fi
+          curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-after.json"
+          jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-after.json"
           after="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json")"
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-after.json")" = "true"
-          if [[ "$before" != "$after" ]]; then
-            echo "::error::Production Cron Triggers changed during code deployment."
+          if [[ "$after" != "$expected" ]]; then
+            echo "::error::Production Cron Triggers do not match the three approved schedules after restoration."
             exit 1
           fi
 
