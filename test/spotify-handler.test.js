@@ -423,14 +423,22 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
-    if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/310")) return new Response(JSON.stringify({ id: Number(value.split("/track/")[1]), release_date: "" }), { status: 200 });
-    if (value.includes("/track/311")) return new Response(JSON.stringify({ id: 311, release_date: "", isrc: "USABC1900002" }), { status: 200 });
+    if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/311")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : value.includes("/track/309") ? 309 : 311, release_date: "" }), { status: 200 });
+    if (value.includes("/track/310")) return new Response(JSON.stringify({ id: 310, release_date: "", isrc: "USABC1900001" }), { status: 200 });
+    if (value.includes("/track/312")) return new Response(JSON.stringify({ id: 312, release_date: "", isrc: "USABC1900002" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
-      if (query === "isrc:USABC1900001" || query === "isrc:USABC1900002") {
+      if (query === "isrc:USABC1900001") {
         return new Response(JSON.stringify({ recordings: [{
-          title: query.endsWith("0001") ? "Трек с ISRC" : "Трек с ISRC из Deezer metadata",
-          "first-release-date": query.endsWith("0001") ? "2020-03-10" : "2021-06-15",
+          title: "Трек с ISRC",
+          "first-release-date": "2020-03-10",
+          "artist-credit": [{ name: "Tracktor Bowling", artist: { name: "Tracktor Bowling" } }]
+        }] }), { status: 200 });
+      }
+      if (query === "isrc:USABC1900002") {
+        return new Response(JSON.stringify({ recordings: [{
+          title: "Трек с ISRC из Deezer metadata",
+          "first-release-date": "2021-06-15",
           "artist-credit": [{ name: "Tracktor Bowling", artist: { name: "Tracktor Bowling" } }]
         }] }), { status: 200 });
       }
@@ -444,7 +452,16 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     }
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
     if (value.includes("www.bing.com/search")) {
+      const query = new URL(value).searchParams.get("q") || "";
+      if (query.includes("Tvangeste")) return new Response("<rss><channel></channel></rss>", { status: 200 });
       return new Response('<rss><channel><item><title>Louna — The Best Of — 2015</title><link>https://altwall.net/groups.php?show=louna</link><description>Album The Best Of by Louna, released in 2015.</description><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate></item></channel></rss>', { status: 200 });
+    }
+    if (value.includes("google.serper.dev/search")) {
+      return new Response(JSON.stringify({ organic: [{
+        title: "Firestorm — Album by Tvangeste — 2003",
+        link: "https://music.apple.com/album/firestorm",
+        snippet: "Album Firestorm by Tvangeste released in 2003."
+      }] }), { status: 200 });
     }
     if (value.includes("musicbrainz.org")) return new Response(JSON.stringify({ artists: [] }), { status: 200 });
     return new Response(JSON.stringify({}), { status: 200 });
@@ -493,19 +510,24 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     album: { name: "Альбом не указан" }, _catalogSource: "deezer",
     _deezerArtistId: "101", _deezerTrackId: "310", _deezerIsrc: "USABC1900001"
   }, {
-    id: "deezer-311", name: "Трек с ISRC из Deezer metadata",
+    id: "deezer-311", name: "Birth of the Hero",
+    artists: [{ id: "deezer-artist-105", name: "Tvangeste" }],
+    album: { name: "Firestorm" }, _catalogSource: "deezer", _deezerArtistId: "105", _deezerTrackId: "311"
+  }, {
+    id: "deezer-312", name: "Трек с ISRC из Deezer metadata",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { name: "Альбом не указан" }, _catalogSource: "deezer",
-    _deezerArtistId: "101", _deezerTrackId: "311"
+    _deezerArtistId: "101", _deezerTrackId: "312"
   }];
   try {
-    const first = await enrichTrackMetadata("", tracks, { DB: db });
+    const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
     assert.equal(first[0].album.release_date, "2018-04-01");
     assert.equal(first[1].album.release_date, "2019-02-01");
     assert.equal(first[5].album.release_date, "2016-01-01");
     assert.equal(first[6].album.release_date, "2015");
     assert.equal(first[7].album.release_date, "2020-03-10");
-    assert.equal(first[8].album.release_date, "2021-06-15");
+    assert.equal(first[8].album.release_date, "2003");
+    assert.equal(first[9].album.release_date, "2021-06-15");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
@@ -519,9 +541,12 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
     assert.ok(store.has("music-metadata/deezer-track/v2/304"));
+    assert.ok(store.has("music-metadata/deezer-track/v2/310"));
+    assert.ok(store.has("music-metadata/deezer-track/v2/312"));
     assert.ok(store.has("music-metadata/release-year-v2/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
     assert.ok(store.has("music-metadata/release-year-v2/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
     assert.ok(store.has("music-metadata/release-year-v2/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v2/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
     const isrcCacheKey = "music-metadata/release-year-v2/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.ok(store.has("music-metadata/release-year-v2/" + encodeURIComponent("tracktor bowling|трек с isrc из deezer metadata|альбом не указан")));
@@ -531,11 +556,17 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
-    await enrichTrackMetadata("", tracks, { DB: db });
+    const deezer312Calls = calls.filter(url => url.includes("/track/312")).length;
+    const webSearchCalls = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
+    await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
     const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
     const musicBrainzCallsAfterSecondPass = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
+    const deezer312CallsAfterSecondPass = calls.filter(url => url.includes("/track/312")).length;
+    const webSearchCallsAfterSecondPass = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
     assert.equal(providerCallsAfterSecondPass, providerCalls);
     assert.equal(musicBrainzCallsAfterSecondPass, musicBrainzCalls);
+    assert.equal(deezer312CallsAfterSecondPass, deezer312Calls);
+    assert.equal(webSearchCallsAfterSecondPass, webSearchCalls);
   } finally {
     globalThis.fetch = originalFetch;
   }
