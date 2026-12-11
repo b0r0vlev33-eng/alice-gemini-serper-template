@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, getMusicCatalogStats } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, getMusicCatalogStats } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -55,15 +55,15 @@ test("Rostov rock encyclopedia parser marks its groups as historical catalog ent
 test("DARKSIDE catalog preserves Russian country metadata for discovery", () => {
   const entries = parseDarksideBandEntries('<a href="/bands/1">Abdication&nbsp; [ Россия ]</a><a href="/bands/2">Amatory</a>');
   assert.deepEqual(entries, [
-    { name: "Abdication", country: "Россия" },
-    { name: "Amatory", country: "" }
+    { name: "Abdication", country: "Россия", url: "https://www.darkside.ru/bands/1" },
+    { name: "Amatory", country: "", url: "https://www.darkside.ru/bands/2" }
   ]);
 });
 
 
 test("DARKSIDE parser reads Russian country from the surrounding band row", () => {
   const entries = parseDarksideBandEntries('<tr><td><a href="/band/77/">Abdication</a></td><td>Россия</td></tr>');
-  assert.deepEqual(entries, [{ name: "Abdication", country: "Россия" }]);
+  assert.deepEqual(entries, [{ name: "Abdication", country: "Россия", url: "https://www.darkside.ru/band/77/" }]);
 });
 
 
@@ -188,4 +188,18 @@ test("IMUDB Rostov place parser keeps group profiles and excludes individual mus
   assert.deepEqual(bands[2].genres, ["Brutal Death Metal"]);
   assert.equal(bands[1].formedYear, 1999);
   assert.ok(bands.every(item => item.city === "Ростов-на-Дону" && item.country === "Россия"));
+});
+
+
+test("DARKSIDE alphabet refresh rotates five distinct letters per day and covers the full index", () => {
+  const days = Array.from({ length: 6 }, (_, day) => selectDarksideLetterBatch(day, 5));
+  assert.ok(days.every(batch => batch.length === 5 && new Set(batch).size === 5));
+  assert.equal(new Set(days.flat()).size, 26);
+  assert.deepEqual(selectDarksideLetterBatch(0, 5), ["A", "B", "C", "D", "E"]);
+});
+
+test("DARKSIDE band parser retains direct profile links and Russian country labels", () => {
+  const entries = parseDarksideBandEntries('<tr><td><a href="/band/77/">Abdication</a></td><td>Россия</td></tr>');
+  assert.equal(entries[0].url, "https://www.darkside.ru/band/77/");
+  assert.equal(entries[0].country, "Россия");
 });
