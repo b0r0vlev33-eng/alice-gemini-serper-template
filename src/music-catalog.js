@@ -96,7 +96,7 @@ const normalize = value => String(value || "")
   .replace(/&apos;|&#0*39;/gi, "'").replace(/&quot;/gi, '"')
   .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
-export function describeFetchError(error) {
+export export function describeFetchError(error) {
   const name = String(error?.name || "Error");
   const message = String(error?.message || "").replace(/\s+/g, " ").trim().slice(0, 100);
   return message ? name + ":" + message : name;
