@@ -104,9 +104,10 @@ jobs:
           jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-before.json"
           actual="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
           expected='["0 16 * * 5","0 4 * * *"]'
+          known_legacy='["0 16 * * 5","0 3 * * *","0 4 * * *"]'
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-before.json")" = "true"
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Production Cron Triggers differ from the approved two-trigger Free-plan configuration; refusing to alter them."
+          if [[ "$actual" != "$expected" && "$actual" != "$known_legacy" ]]; then
+            echo "::error::Production Cron Triggers are neither the approved two-trigger set nor the known legacy three-trigger set; refusing to alter them."
             exit 1
           fi
 
@@ -127,7 +128,7 @@ jobs:
           npx --yes wrangler@4 deploy --config wrangler.production-code.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-production-deploy.log"
           rm -f wrangler.production-code.toml
 
-      - name: Verify production Cron Triggers remain unchanged
+      - name: Consolidate production Cron Triggers to the two approved schedules and verify both
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -135,12 +136,19 @@ jobs:
           set -euo pipefail
           url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
           expected='["0 16 * * 5","0 4 * * *"]'
+          before="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-before.json")"
+          if [[ "$before" != "$expected" ]]; then
+            payload='[{"cron":"0 4 * * *"},{"cron":"0 16 * * 5"}]'
+            curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "$url" -o "$RUNNER_TEMP/production-crons-consolidated.json"
+            jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-consolidated.json"
+            test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-consolidated.json")" = "true"
+          fi
           curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-after.json"
           jq '{success, schedules: [.result.schedules[]?.cron]}' "$RUNNER_TEMP/production-crons-after.json"
           after="$(jq -c '[.result.schedules[]?.cron] | sort' "$RUNNER_TEMP/production-crons-after.json")"
           test "$(jq -r '.success' "$RUNNER_TEMP/production-crons-after.json")" = "true"
           if [[ "$after" != "$expected" ]]; then
-            echo "::error::Production Cron Triggers changed during code deployment; expected the two approved schedules."
+            echo "::error::Production Cron Triggers do not match the two approved schedules after consolidation."
             exit 1
           fi
 
