@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -43,7 +43,9 @@ test("Rostov rock encyclopedia parser marks its groups as historical catalog ent
   assert.equal(historic.status, "historical");
   assert.equal(historic.city, "Rostov-on-Don");
   assert.equal(historic.country, "Россия");
-  assert.equal(current.city, "Rostov-on-Don");
+  assert.equal(current.city, "Ростов-на-Дону");
+  assert.equal(normalizeMusicCatalogCity("Ростов"), normalizeMusicCatalogCity("Ростов-на-Дону"));
+  assert.equal(normalizeMusicCatalogCity("Rostov-on-Don"), normalizeMusicCatalogCity("Ростов"));
   assert.ok(historic.sources.includes("RostovRock Archive"));
   assert.ok(current.genres.includes("Folk Rock"));
   assert.equal(current.status, "reported-current");
