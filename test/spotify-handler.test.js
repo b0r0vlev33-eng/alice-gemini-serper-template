@@ -589,6 +589,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[14].album.release_source, "Bandcamp");
     const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
     assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
+    assert.match(curatedCard.text, /^<b>Проверка<\/b>/);
+    assert.match(curatedCard.text, /<tg-spoiler>Альбом: Pax \(Instrumental Version\)/);
+    assert.match(curatedCard.text, /<\/tg-spoiler>$/);
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
