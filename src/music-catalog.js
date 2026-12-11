@@ -96,6 +96,12 @@ const normalize = value => String(value || "")
   .replace(/&apos;|&#0*39;/gi, "'").replace(/&quot;/gi, '"')
   .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
+function describeFetchError(error) {
+  const name = StringdescribeFetchError(error);
+  const message = String(error?.message || "").replace(/\\s+/g, " ").trim().slice(0, 100);
+  return message ? name + ":" + message : name;
+}
+
 function fetchWithTimeout(url, timeoutMs = 7000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -483,7 +489,7 @@ export async function refreshMusicCatalog(db, options = {}) {
           if (!page.ok) throw new Error("HTTP " + page.status);
           return parseAltwallGenreArtists(await page.text(), genre.name, "https://altwall.net/genres.php?show=" + encodeURIComponent(genre.id));
         } catch (error) {
-          diagnostics.failed.push("Altwall:" + genre.name + ":" + (error?.name || "Error"));
+          diagnostics.failed.push("Altwall:" + genre.name + ":" + describeFetchError(error));
           return [];
         }
       }));
@@ -492,7 +498,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     artists = mergeArtists(artists, ...pages);
     if (pages.some(page => page.length)) diagnostics.succeeded.push("Altwall:artists");
   } catch (error) {
-    diagnostics.failed.push("Altwall:" + (error?.name || "Error"));
+    diagnostics.failed.push("Altwall:" + describeFetchError(error));
   }
 
   try {
@@ -508,7 +514,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     })));
     diagnostics.succeeded.push("RostovRock:" + names.length);
   } catch (error) {
-    diagnostics.failed.push("RostovRock:" + (error?.name || "Error"));
+    diagnostics.failed.push("RostovRock:" + describeFetchError(error));
   }
 
   try {
@@ -520,7 +526,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (bands.length) diagnostics.succeeded.push("Strah:" + bands.length);
     else diagnostics.failed.push("Strah:NoBandRecordsParsed");
   } catch (error) {
-    diagnostics.failed.push("Strah:" + (error?.name || "Error"));
+    diagnostics.failed.push("Strah:" + describeFetchError(error));
   }
 
   try {
@@ -532,7 +538,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (bands.length) diagnostics.succeeded.push("IMUDB-Rostov:" + bands.length);
     else diagnostics.failed.push("IMUDB-Rostov:NoBandRecordsParsed");
   } catch (error) {
-    diagnostics.failed.push("IMUDB-Rostov:" + (error?.name || "Error"));
+    diagnostics.failed.push("IMUDB-Rostov:" + describeFetchError(error));
   }
 
   try {
@@ -546,7 +552,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         return parseMetalUndergroundRussianBands(await response.text());
       } catch (error) {
-        diagnostics.failed.push("MetalUnderground:p" + pageNumber + ":" + (error?.name || "Error"));
+        diagnostics.failed.push("MetalUnderground:p" + pageNumber + ":" + describeFetchError(error));
         return [];
       }
     }));
@@ -554,7 +560,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     artists = mergeArtists(artists, bands);
     if (bands.length) diagnostics.succeeded.push("MetalUnderground:" + bands.length);
   } catch (error) {
-    diagnostics.failed.push("MetalUnderground:" + (error?.name || "Error"));
+    diagnostics.failed.push("MetalUnderground:" + describeFetchError(error));
   }
 
   try {
@@ -566,7 +572,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     if (bands.length) diagnostics.succeeded.push("TheMetalNet:" + bands.length);
     else diagnostics.failed.push("TheMetalNet:NoBandRecordsParsed");
   } catch (error) {
-    diagnostics.failed.push("TheMetalNet:" + (error?.name || "Error"));
+    diagnostics.failed.push("TheMetalNet:" + describeFetchError(error));
   }
 
   const imudbGenres = [
@@ -591,7 +597,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         if (!response.ok) throw new Error("HTTP " + response.status);
         return parseImudbRussianGenreBands(await response.text(), genreName, url);
       } catch (error) {
-        diagnostics.failed.push("IMUDB:" + slug + ":" + (error?.name || "Error"));
+        diagnostics.failed.push("IMUDB:" + slug + ":" + describeFetchError(error));
         return [];
       }
     });
@@ -599,7 +605,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     artists = mergeArtists(artists, bands);
     if (bands.length) diagnostics.succeeded.push("IMUDB:" + bands.length);
   } catch (error) {
-    diagnostics.failed.push("IMUDB:" + (error?.name || "Error"));
+    diagnostics.failed.push("IMUDB:" + describeFetchError(error));
   }
 
   try {
@@ -619,7 +625,7 @@ export async function refreshMusicCatalog(db, options = {}) {
         catch { html = new TextDecoder().decode(bytes); }
         return parseDarksideBandEntries(html);
       } catch (error) {
-        diagnostics.failed.push("DARKSIDE:" + letter + ":" + (error?.name || "Error"));
+        diagnostics.failed.push("DARKSIDE:" + letter + ":" + describeFetchError(error));
         return [];
       }
     });
@@ -635,7 +641,7 @@ export async function refreshMusicCatalog(db, options = {}) {
       ":russian=" + darksideEntries.filter(item => item.country === "Россия").length);
     else diagnostics.failed.push("DARKSIDE:NoBandRecordsParsed");
   } catch (error) {
-    diagnostics.failed.push("DARKSIDE:" + (error?.name || "Error"));
+    diagnostics.failed.push("DARKSIDE:" + describeFetchError(error));
   }
 
   const previousArtistKeys = new Set((previous.artists || []).map(item =>
