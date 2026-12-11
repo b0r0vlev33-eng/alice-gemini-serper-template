@@ -628,6 +628,19 @@ export async function refreshMusicCatalog(db, options = {}) {
   }
 
   try {
+    diagnostics.attempted.push("MoreHate");
+    const url = "https://www.morehate.com/bands?id=345";
+    const response = await fetchWithTimeout(url, Math.max(timeoutMs, 12000));
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const bands = parseMoreHateBands(await response.text());
+    if (!bands.length) throw new Error("No band records parsed");
+    artists = mergeArtists(artists, bands);
+    diagnostics.succeeded.push("MoreHate:" + bands.length);
+  } catch (error) {
+    diagnostics.failed.push("MoreHate:" + describeFetchError(error));
+  }
+
+  try {
     diagnostics.attempted.push("DARKSIDE");
     // DARKSIDE can stall or throttle concurrent directory requests. Fetch two
     // deterministic letters sequentially per day with a longer source-specific timeout;
