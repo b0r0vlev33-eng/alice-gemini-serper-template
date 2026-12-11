@@ -1906,13 +1906,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, mode === "russian" ? 24 : 8)
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 16 : 12) : options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
     try {
       const yandexBatches = await searchInWaves(yandexQueries, async query => {
-        try { return await searchYandexMusicTracks(query, env, 20, options.fast ? 1000 : 4500); }
+        try { return await searchYandexMusicTracks(query, env, 20, options.telegram ? 3500 : options.fast ? 1000 : 4500); }
         catch (error) {
           console.warn("Yandex Music catalog search failed:", error?.name || "Error");
           return [];
@@ -1935,17 +1935,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
-      const artistNames = [...new Set(candidates.slice(0, mode === "russian" ? 16 : 4).map(String).filter(Boolean))];
+      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 16 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
           const [quoted, plain] = await Promise.all([
-            searchDeezerTracks('artist:"' + name + '"', 20, 850).catch(() => []),
-            searchDeezerTracks(name, 20, 850).catch(() => [])
+            searchDeezerTracks('artist:"' + name + '"', 20, options.telegram ? 2500 : 850).catch(() => []),
+            searchDeezerTracks(name, 20, options.telegram ? 2500 : 850).catch(() => [])
           ]);
           return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
             normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
         }, 8),
-        Promise.all(terms.slice(0, 2).map(term => searchDeezerTracks(term, 40, 850).catch(() => [])))
+        Promise.all(terms.slice(0, options.telegram ? 5 : 2).map(term =>
+          searchDeezerTracks(term, 40, options.telegram ? 2500 : 850).catch(() => [])
+        ))
       ]);
       const trustedBroad = filterMusicTracksToCandidateArtists(broadBatches.flat(), candidates);
       return uniqueTracks([...artistBatches.flat(), ...trustedBroad]);
