@@ -127,6 +127,8 @@ jobs:
           NODE
           npx --yes wrangler@4 deploy --config wrangler.production-code.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-production-deploy.log"
           rm -f wrangler.production-code.toml
+          echo "Allowing Cloudflare Worker version propagation before production smoke checks."
+          sleep 10
 
       - name: Consolidate production Cron Triggers to the two approved schedules and verify both
         env:
@@ -185,7 +187,7 @@ jobs:
           if echo "$response" | jq -e '[.sourceHealth[] | select(.source == "IMUDB-Rostov" or .source == "IMUDB") | select(.refreshed == false and any(.errors[]?; contains("HTTP 429")))] | length > 0' >/dev/null; then
             echo "::warning::IMUDB rate-limited this refresh (HTTP 429). Previously imported artists and genres are retained; the source will be retried on a later refresh."
           fi
-          echo "$response" | jq -e '.ok == true and .testOnly == false and .telegramDelivery == false and .artistCount >= 1000 and .genreCount >= 100 and .russianArtistCount >= 100 and .rostovArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true)) and (.sourceHealth | any(.source == "Strah" and .refreshed == true))'
+          echo "$response" | jq -e '.ok == true and .testOnly == false and .telegramDelivery == false and .artistCount >= 1000 and .genreCount >= 100 and .russianArtistCount >= 100 and .rostovArtistCount >= 100 and (.sourceHealth | any(.source == "Altwall" and .refreshed == true)) and (.sourceHealth | any(.source == "RostovRock" and .refreshed == true)) and all(.sourceHealth[]?; .source != "Strah" and .source != "TheMetalNet") and all(.diagnostics.attempted[]?; . != "Strah" and . != "TheMetalNet") and all(.sourceCounts[]?; .source != "Strah" and .source != "TheMetalNet")'
           if ! echo "$response" | jq -e 'any(.sourceHealth[]?; (.source == "IMUDB" or .source == "IMUDB-Rostov") and .refreshed == true)' >/dev/null; then
             echo "::warning::IMUDB did not refresh in this run (likely hourly crawl-budget limit); previous IMUDB records remain merged into the catalog and the source will be retried on a later scheduled refresh."
           fi
