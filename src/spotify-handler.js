@@ -1199,6 +1199,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     : libraryGenres).filter(genre =>
       !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))
     ).slice(0, mode === "adjacent" ? 10 : 5);
+  const recommendationTarget = options.fast ? 4 : 10;
+  const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
+  const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
+  const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
+  const reusableCandidateTracks = candidateCache?.mode === mode &&
+    JSON.stringify(candidateCache?.searchGenres || []) === JSON.stringify(searchGenres) &&
+    Number.isFinite(candidateCacheUpdatedAt) &&
+    Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
+      ? (Array.isArray(candidateCache.tracks) ? candidateCache.tracks : [])
+      : [];
+  // A fresh cache with several alternatives already satisfies the request;
+  // rerank it against current likes/dislikes without waiting on external APIs.
+  const hasReusableCandidateCache = reusableCandidateTracks.length >= recommendationTarget * 3;
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
   const catalogCandidates = mode === "russian" || mode === "familiar" ? [] :
@@ -1214,7 +1227,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   let spotifyRateLimited = !accessToken || Date.now() < spotifyRateLimitedUntil;
   let genreBatches = [];
   let batches = [];
-  if (accessToken && Date.now() >= spotifyRateLimitedUntil) {
+  if (accessToken && Date.now() >= spotifyRateLimitedUntil && !hasReusableCandidateCache) {
     try {
       // Genre and artist searches are independent. Run their small, bounded
       // batches concurrently so voice requests do not pay both network latencies.
@@ -1258,7 +1271,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.fast ? 6 : 9);
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
-  const yandexCatalogPromise = (async () => {
+  const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
     try {
       const yandexBatches = await searchInWaves(yandexQueries, async query => {
         try { return await searchYandexMusicTracks(query, env, 20, options.fast ? 2200 : 4500); }
@@ -1276,7 +1289,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // Run profile-derived Deezer fallback lookups alongside Yandex rather than
   // waiting for one catalog before starting the other. Voice mode bounds each
   // lookup and uses higher concurrency; Telegram keeps conservative limits.
-  const deezerFallbackPromise = spotifyRateLimited ? (async () => {
+  const deezerFallbackPromise = !hasReusableCandidateCache && spotifyRateLimited ? (async () => {
     const timeoutMs = options.fast ? 2200 : 7000;
     const concurrency = options.fast ? 16 : 4;
     // Explicit likes get a dedicated plain-name lookup as well as the
@@ -1310,19 +1323,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
   // Keep the list consistently useful: aim for ten distinct tracks, while
   // preserving listening history, feedback, language, and artist diversity.
-  const recommendationTarget = options.fast ? 4 : 10;
   const artistCounts = new Map();
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 40);
-  const candidateCacheKey = "music-candidates/chat-" + String(chatId || "default") + ".json";
-  const candidateCache = await getJson(db, candidateCacheKey, null).catch(() => null);
-  const candidateCacheUpdatedAt = Date.parse(candidateCache?.updatedAt || "");
-  const reusableCandidateTracks = candidateCache?.mode === mode &&
-    JSON.stringify(candidateCache?.searchGenres || []) === JSON.stringify(searchGenres) &&
-    Number.isFinite(candidateCacheUpdatedAt) &&
-    Date.now() >= candidateCacheUpdatedAt && Date.now() - candidateCacheUpdatedAt < 30 * 60 * 1000
-      ? (Array.isArray(candidateCache.tracks) ? candidateCache.tracks : [])
-      : [];
   const seenRecommendationKeys = new Set();
   const rankedTracks = uniqueTracks([
     ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
