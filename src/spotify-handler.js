@@ -1385,7 +1385,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     if (!exactTracks.length || mode === "russian") {
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор"]
-        : ["metalcore", "deathcore", "progressive metal"];
+        : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
       const broadTracks = (await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
       ))).flat();
