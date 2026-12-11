@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, buildTrackRecommendationMessages, buildVoiceTrackSummary, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
+import { isRussianLanguageTrack, normalizeDeezerTrack, enrichTrackMetadata, createMusicExclusionIndex, addEligibleRecommendationTracks, buildTrackRecommendationMessages, buildVoiceTrackSummary, normalizeSharedMusicPreferences } from "../src/spotify-handler.js";
 
 const track = (name, artist, album = "Album") => ({
   name, artists: [{ name: artist }], album: { name: album }
@@ -350,18 +350,19 @@ test("music recommendations show visible details and feedback buttons under each
   assert.equal(messages[1].reply_markup.inline_keyboard[0][1].callback_data, "mf:d:track-2");
 });
 
-test("recommendation selector permits at most half of a batch from listening history", () => {
-  const listened = Array.from({ length: 10 }, (_, i) => ({
+test("recommendation selector caps listened tracks at half of the actual partial result", () => {
+  const listened = Array.from({ length: 8 }, (_, i) => ({
     id: "heard-" + i, name: "Heard " + i, artists: [{ name: "Heard Artist " + i }]
   }));
-  const fresh = Array.from({ length: 10 }, (_, i) => ({
+  const fresh = Array.from({ length: 3 }, (_, i) => ({
     id: "fresh-" + i, name: "Fresh " + i, artists: [{ name: "Fresh Artist " + i }]
   }));
   const index = createMusicExclusionIndex({ spotifyProfile: { saved: listened } });
   const picks = [];
   addEligibleRecommendationTracks({ candidates: [...listened, ...fresh], picks, exclusionIndex: index, limit: 10 });
-  assert.equal(picks.length, 10);
-  assert.equal(picks.filter(track => index.hasListened(track)).length, 5);
+  assert.equal(picks.length, 6);
+  assert.equal(picks.filter(track => index.hasListened(track)).length, 3);
+  assert.ok(picks.filter(track => index.hasListened(track)).length <= picks.length / 2);
 });
 
 test("Russian selector accepts Cyrillic tracks while rejecting foreign tracks", () => {
