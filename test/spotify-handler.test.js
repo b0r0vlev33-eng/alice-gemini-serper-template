@@ -426,6 +426,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/311")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : value.includes("/track/309") ? 309 : 311, release_date: "" }), { status: 200 });
     if (value.includes("/track/310")) return new Response(JSON.stringify({ id: 310, release_date: "", isrc: "USABC1900001" }), { status: 200 });
     if (value.includes("/track/312")) return new Response(JSON.stringify({ id: 312, release_date: "" }), { status: 200 });
+    if (value.includes("/track/313")) return new Response(JSON.stringify({ id: 313, release_date: "" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
       if (query === "isrc:USABC1900001") {
@@ -460,6 +461,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
         return new Response('<rss><channel><item><title>Штурмуя небеса — Louna — Apple Music — 2012</title><link>https://music.apple.com/us/song/shturmuy-nebesa</link><description>Track Штурмуя небеса by Louna from Время X, released in 2012.</description></item></channel></rss>', { status: 200 });
       }
       if (query.includes("Tvangeste")) return new Response("<rss><channel></channel></rss>", { status: 200 });
+      if (query.includes("Tracktor Bowling") && query.includes("Cherta")) {
+        return new Response('<rss><channel><item><title>Tracktor Bowling — Черта — Apple Music — 2025</title><link>https://music.apple.com/us/album/cherta</link><description>Альбом «Черта» группы Tracktor Bowling вышел в 2005 году.</description></item></channel></rss>', { status: 200 });
+      }
       return new Response('<rss><channel><item><title>Louna — The Best Of — 2015</title><link>https://altwall.net/groups.php?show=louna</link><description>Album The Best Of by Louna, released in 2015.</description><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate></item></channel></rss>', { status: 200 });
     }
     if (value.includes("google.serper.dev/search")) {
@@ -523,6 +527,10 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-312", name: "Неизвестный трек",
     artists: [{ id: "deezer-artist-102", name: "Louna" }],
     album: { name: "The Best Of" }, _catalogSource: "deezer", _deezerArtistId: "102", _deezerTrackId: "312"
+  }, {
+    id: "deezer-313", name: "Kholodney",
+    artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
+    album: { name: "Cherta" }, _catalogSource: "deezer", _deezerArtistId: "101", _deezerTrackId: "313"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -533,6 +541,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[7].album.release_date, "2020-03-10");
     assert.equal(first[8].album.release_date, "2003");
     assert.equal(first[9].album.release_date, "2015-01-01T00:00:00Z");
+    assert.equal(first[10].album.release_date, "2005");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
@@ -547,12 +556,14 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-album/v2/202"));
     assert.ok(store.has("music-metadata/deezer-track/v3/304"));
     assert.ok(store.has("music-metadata/deezer-track/v3/310"));
-    assert.ok(store.has("music-metadata/release-year-v7/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
-    assert.ok(store.has("music-metadata/release-year-v7/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
-    assert.ok(store.has("music-metadata/release-year-v7/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v7/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
-    assert.ok(store.has("music-metadata/release-year-v7/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
-    const isrcCacheKey = "music-metadata/release-year-v7/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
+    assert.ok(store.has("music-metadata/deezer-track/v3/313"));
+    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
+    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
+    assert.ok(store.has("music-metadata/release-year-v8/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v8/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
+    assert.ok(store.has("music-metadata/release-year-v8/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v8/tracktor%20bowling%7Ckholodney%7Ccherta"));
+    const isrcCacheKey = "music-metadata/release-year-v8/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
