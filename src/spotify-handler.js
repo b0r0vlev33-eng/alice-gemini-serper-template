@@ -632,6 +632,18 @@ function normalizeGenre(value) {
   return String(value || "").toLocaleLowerCase("en").replace(/[_-]+/g, " ")
     .replace(/[^a-z0-9а-яё ]/gi, " ").replace(/\s+/g, " ").trim();
 }
+function musicGenrePriority(value) {
+  const genre = normalizeGenre(value);
+  if (/metalcore|post hardcore|progressive metal|djent/.test(genre)) return 3;
+  if (/metal|death|black|doom|groove|hardcore/.test(genre)) return 2;
+  if (/punk/.test(genre)) return 1;
+  return 0;
+}
+function compareMusicGenres(a, b) {
+  return (b.count || 0) - (a.count || 0) ||
+    musicGenrePriority(b.name) - musicGenrePriority(a.name) ||
+    String(a.name || "").localeCompare(String(b.name || ""));
+}
 function addGenreVotes(target, values, source) {
   const seen = new Set();
   for (const raw of values || []) {
@@ -1135,7 +1147,7 @@ async function getVerifiedArtistGenres(accessToken, artist, env = {}) {
   const sourceLinks = [...new Set([...(catalogEntry?.urls || []), ...getCuratedArtistGenreSources(artistName).map(item => item.url).filter(Boolean)])];
   const genres = [...votes.values()]
     .map(item => ({ name: item.name, count: item.sources.size, sources: [...item.sources] }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .sort(compareMusicGenres)
     .slice(0, 4);
   return { genres, sources, sourceCount: sources.length, sourceLinks };
 }
@@ -1167,7 +1179,7 @@ async function getSupplementalDeezerArtistInfo(artistName, env = {}) {
     }
     const genres = [...votes.values()].map(item => ({
       name: item.name, count: item.sources.size, sources: [...item.sources]
-    })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4);
+    })).sort(compareMusicGenres).slice(0, 4);
     return {
       genres, sources, sourceCount: sources.length,
       sourceLinks: [...new Set([...(catalogEntry?.urls || []), ...curated.map(item => item.url).filter(Boolean)])]
@@ -1389,7 +1401,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         ...(curatedRelease ? { release_source: curatedRelease.source, release_source_url: curatedRelease.url } : {})
       },
       genreInfo: {
-        genres: [...genres.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 4),
+        genres: [...genres.values()].sort(compareMusicGenres).slice(0, 4),
         sources: [...new Set([...sources, ...(secondary.sources || [])])],
         sourceCount: new Set([...sources, ...(secondary.sources || [])]).size,
         sourceLinks: secondary.sourceLinks || []
