@@ -1233,9 +1233,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
 
   const adjacentGenres = ["progressive metal", "groove metal", "metalcore", "djent", "post-hardcore", "nu metal", "deathcore", "industrial metal"];
+  const fallbackMetalGenres = ["metalcore", "progressive metal", "deathcore", "groove metal", "djent"];
+  const baseGenres = libraryGenres.length ? libraryGenres : fallbackMetalGenres;
   const searchGenres = (mode === "adjacent"
-    ? [...new Set([...libraryGenres, ...adjacentGenres])]
-    : libraryGenres).filter(genre =>
+    ? [...new Set([...baseGenres, ...adjacentGenres])]
+    : baseGenres).filter(genre =>
       !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru"))
     ).slice(0, mode === "adjacent" ? 10 : 5);
   const recommendationTarget = options.fast ? 4 : 10;
