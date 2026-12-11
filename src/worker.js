@@ -784,6 +784,9 @@ export default {
           testCandidateTracks: isolatedMusicCandidateSeed()
         });
       const summary = classifySpotifyRecommendationResult(result);
+      const recommendationText = String(summary.recommendationText || "");
+      const yearCount = (recommendationText.match(/(?:^|\\n)Год: (?:19|20)\\d{2}/g) || []).length;
+      const genreCount = (recommendationText.match(/(?:^|\\n)Жанры: (?!не подтверждены)(?!нет данных)\\S.+/g) || []).length;
       return Response.json({
         ok: summary.ok,
         readOnly: true,
@@ -791,7 +794,12 @@ export default {
         candidateSource: useLiveProviders ? "live-providers" : "seeded-test-catalog",
         status: summary.status,
         trackCount: summary.trackCount,
-        recommendationText: summary.recommendationText.slice(0, 6000)
+        metadataCoverage: {
+          yearCount,
+          genreCount,
+          hasSyntheticCatalog: recommendationText.includes("Isolated test catalogue")
+        },
+        recommendationText: recommendationText.slice(0, 16000)
       }, { status: summary.ok ? 200 : 502 });
     }
 
