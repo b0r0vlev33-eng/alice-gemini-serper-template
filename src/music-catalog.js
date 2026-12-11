@@ -563,7 +563,7 @@ export async function refreshMusicCatalog(db, options = {}) {
     const letters = selectDarksideLetterBatch(Math.floor(Date.now() / 86400000), 5);
     const pages = await Promise.all(letters.map(async letter => {
       try {
-        const url = "https://www.darkside.ru/bands/index.phtml?letter=" + letter;
+        const url = "https://darkside.ru/bands/index.phtml?letter=" + letter;
         const response = await fetchWithTimeout(url, timeoutMs);
         if (!response.ok) throw new Error("HTTP " + response.status);
         const bytes = await response.arrayBuffer();
