@@ -425,6 +425,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/311")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : value.includes("/track/309") ? 309 : 311, release_date: "" }), { status: 200 });
     if (value.includes("/track/310")) return new Response(JSON.stringify({ id: 310, release_date: "", isrc: "USABC1900001" }), { status: 200 });
+    if (value.includes("/track/312")) return new Response(JSON.stringify({ id: 312, release_date: "" }), { status: 200 });
     if (value.includes("/recording/")) {
       const query = new URL(value).searchParams.get("query") || "";
       if (query === "isrc:USABC1900001") {
@@ -443,11 +444,11 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
       return new Response(JSON.stringify({ recordings: [] }), { status: 200 });
     }
     if (value.includes("itunes.apple.com/search")) {
-      const term = new URL(value).searchParams.get("term") || "";
-      if (term.includes("Louna") && term.includes("Штурмуя небеса")) {
+      const params = new URL(value).searchParams;
+      const term = params.get("term") || "";
+      if (params.get("entity") === "album" && term.includes("Louna") && term.includes("The Best Of")) {
         return new Response(JSON.stringify({ results: [
-          { artistName: "Louna", trackName: "Штурмуя небеса", collectionName: "The Best Of", releaseDate: "2020-01-01T00:00:00Z" },
-          { artistName: "Louna", trackName: "Штурмуя небеса", collectionName: "Время X", releaseDate: "2010-09-10T00:00:00Z" }
+          { artistName: "Louna", collectionName: "The Best Of", releaseDate: "2015-01-01T00:00:00Z" }
         ] }), { status: 200 });
       }
       return new Response(JSON.stringify({ results: [] }), { status: 200 });
@@ -455,6 +456,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Septima", "first-release-date": "2016-01-01" }] }), { status: 200 });
     if (value.includes("www.bing.com/search")) {
       const query = new URL(value).searchParams.get("q") || "";
+      if (query.includes("Штурмуя небеса")) {
+        return new Response('<rss><channel><item><title>Штурмуя небеса — Louna — Apple Music — 2012</title><link>https://music.apple.com/us/song/shturmuy-nebesa</link><description>Track Штурмуя небеса by Louna from Время X, released in 2012.</description></item></channel></rss>', { status: 200 });
+      }
       if (query.includes("Tvangeste")) return new Response("<rss><channel></channel></rss>", { status: 200 });
       return new Response('<rss><channel><item><title>Louna — The Best Of — 2015</title><link>https://altwall.net/groups.php?show=louna</link><description>Album The Best Of by Louna, released in 2015.</description><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate></item></channel></rss>', { status: 200 });
     }
@@ -515,15 +519,20 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-311", name: "Birth of the Hero",
     artists: [{ id: "deezer-artist-105", name: "Tvangeste" }],
     album: { name: "Firestorm" }, _catalogSource: "deezer", _deezerArtistId: "105", _deezerTrackId: "311"
+  }, {
+    id: "deezer-312", name: "Неизвестный трек",
+    artists: [{ id: "deezer-artist-102", name: "Louna" }],
+    album: { name: "The Best Of" }, _catalogSource: "deezer", _deezerArtistId: "102", _deezerTrackId: "312"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
     assert.equal(first[0].album.release_date, "2018-04-01");
     assert.equal(first[1].album.release_date, "2019-02-01");
     assert.equal(first[5].album.release_date, "2016-01-01");
-    assert.equal(first[6].album.release_date, "2010-09-10T00:00:00Z");
+    assert.equal(first[6].album.release_date, "2012");
     assert.equal(first[7].album.release_date, "2020-03-10");
     assert.equal(first[8].album.release_date, "2003");
+    assert.equal(first[9].album.release_date, "2015-01-01T00:00:00Z");
     const normalizedIsrcTrack = normalizeDeezerTrack({ id: 311, title: "ISRC normalization", isrc: "usabc1900001", artist: { id: 101, name: "Tracktor Bowling" }, album: { id: 202, title: "Album" } });
     assert.equal(normalizedIsrcTrack._deezerIsrc, "USABC1900001");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
@@ -538,22 +547,23 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-album/202"));
     assert.ok(store.has("music-metadata/deezer-track/v2/304"));
     assert.ok(store.has("music-metadata/deezer-track/v2/310"));
-    assert.ok(store.has("music-metadata/release-year-v4/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
-    assert.ok(store.has("music-metadata/release-year-v4/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
-    assert.ok(store.has("music-metadata/release-year-v4/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
-    assert.ok(store.has("music-metadata/release-year-v4/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
-    const isrcCacheKey = "music-metadata/release-year-v4/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
+    assert.ok(store.has("music-metadata/release-year-v6/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D1%81%20musicbrainz%20recording%7C%D0%BA%D1%80%D1%83%D0%B3%D0%B8%20%D0%BD%D0%B0%20%D0%B2%D0%BE%D0%B4%D0%B5"));
+    assert.ok(store.has("music-metadata/release-year-v6/tracktor%20bowling%7C%D1%82%D1%80%D0%B5%D0%BA%20%D0%B1%D0%B5%D0%B7%20%D0%B7%D0%B0%D0%BF%D0%B8%D1%81%D0%B8%7Cseptima"));
+    assert.ok(store.has("music-metadata/release-year-v6/louna%7C%D1%88%D1%82%D1%83%D1%80%D0%BC%D1%83%D1%8F%20%D0%BD%D0%B5%D0%B1%D0%B5%D1%81%D0%B0%7Cthe%20best%20of"));
+    assert.ok(store.has("music-metadata/release-year-v6/tvangeste%7Cbirth%20of%20the%20hero%7Cfirestorm"));
+    assert.ok(store.has("music-metadata/release-year-v6/louna%7C%D0%BD%D0%B5%D0%B8%D0%B7%D0%B2%D0%B5%D1%81%D1%82%D0%BD%D1%8B%D0%B9%20%D1%82%D1%80%D0%B5%D0%BA%7Cthe%20best%20of"));
+    const isrcCacheKey = "music-metadata/release-year-v6/" + encodeURIComponent("tracktor bowling|трек с isrc|альбом не указан");
     assert.ok(store.has(isrcCacheKey));
     assert.equal([...recordingAttempts.values()][0], 2);
     assert.ok(userAgents.length >= 2 && userAgents.every(value => value.includes("github.com/b0r0vlev33-eng/alice-gemini-serper-template")));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
-    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
+    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311|track\/312)/.test(url)).length;
     const musicBrainzCalls = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     const webSearchCalls = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
     const appleSearchCalls = calls.filter(url => url.includes("itunes.apple.com/search")).length;
     await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
-    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311)/.test(url)).length;
+    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304|track\/309|track\/310|track\/311|track\/312)/.test(url)).length;
     const musicBrainzCallsAfterSecondPass = calls.filter(url => url.includes("musicbrainz.org/ws/2/")).length;
     const webSearchCallsAfterSecondPass = calls.filter(url => url.includes("www.bing.com/search") || url.includes("google.serper.dev/search")).length;
     const appleSearchCallsAfterSecondPass = calls.filter(url => url.includes("itunes.apple.com/search")).length;
