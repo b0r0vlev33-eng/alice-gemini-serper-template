@@ -47,8 +47,9 @@ jobs:
           if (!productionId || !testId || productionId === testId) {
             throw new Error("Production and test D1 database IDs must both exist and must differ.");
           }
-          if (!/crons\s*=\s*\[[^\]]*"0 4 \* \* \*"[^\]]*"0 16 \* \* 5"[^\]]*\]/s.test(production)) {
-            throw new Error("Production wrangler.toml must retain both approved Cron Triggers.");
+          const cronBlock = production.match(/crons\\s*=\\s*\\[([^\\]]*)\\]/s)?.[1] || "";
+          for (const cron of ["0 3 * * *", "0 4 * * *", "0 16 * * 5"]) {
+            if (!cronBlock.includes('"'+cron+'"')) throw new Error("Production wrangler.toml is missing approved Cron Trigger: " + cron);
           }
           if (!/MIGRATION_TEST_MODE\s*=\s*"true"/.test(isolated)) {
             throw new Error("Test Worker must remain in MIGRATION_TEST_MODE.");
