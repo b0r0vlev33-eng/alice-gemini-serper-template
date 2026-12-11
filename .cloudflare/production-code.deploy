@@ -273,3 +273,14 @@ Validated latest isolated branch commit 560c9c13b30db5b0597d917ce26c407705219438
 - Promote latest tested code including bounded daily IMUDB genre rotation, retained-cache behavior on HTTP 429, reduced nonessential source-probe load, full DARKSIDE/More Hate parsers.
 - Production acceptance: keep only the existing two Cron schedules; verify health, catalog refresh (core sources + thresholds), Telegram command menu, unchanged webhook, owner-only self-test, provider diagnostics, and a real Alice response. Preserve all secrets and production D1 data.
 RUN_OWNER_TELEGRAM_SELF_TEST=true
+
+Validated isolated promotion candidate 8f092a1cf060d36eb9cddcc6b8d9a51e198f0667 (2026-12-11):
+- Tests workflow 48729013031 passed; isolated Cloudflare access check 48729013046 passed all 40 steps.
+- DARKSIDE full directory and alphabet fallback are now both directly probed. The live W page returned HTTP 200 and parsed 399 bands (20 Russian tags); X returned HTTP 200 and parsed 46 bands (2 Russian tags). Main full directory refresh also succeeded with 2,548 parsed entries and 17 Russian entries; no source errors in the isolated refresh.
+- Increase the DARKSIDE fallback letter-page timeout from 15 to 30 seconds so it can tolerate slower responses.
+- Remove the compromised RockNRostov probe URL after it redirected to an unrelated casino landing page. Do not ingest or trust that redirect.
+- More Hate label catalog remains valid: HTTP 200, 356 parsed bands.
+- Isolated catalog snapshot remains 6,000 artists / 233 genres; 1,358 with source attribution; 981 Russian artists; 162 Rostov artists (86 current / 76 historical).
+- Telegram like/dislike feedback test passed: a like for Motionless In White influenced the next batch; dislike of Stigmata excluded that track. Alice voice route suite passed.
+- Ozon live product-card assertion was skipped because Serper reported quota_exhausted; Spotify generation was skipped due API rate limiting. Keep those limitations explicit and preserve search-link fallback.
+- Promote the exact tested commit to production. Preserve the existing two Cron schedules (0 4 * * * and 0 16 * * 5), Telegram webhook, @MyMetalAssistantBot, secrets, and production D1 data. Do not send another owner-only diagnostic message in this promotion.
