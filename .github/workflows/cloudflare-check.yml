@@ -190,6 +190,11 @@ jobs:
               echo "::warning::$provider search provider is configured but its Serper credit quota is exhausted; Bing RSS fallback is checked separately."
             fi
           done
+          if [[ "$(echo "$response" | jq -r '.checks.ozon.status // "unknown"')" == "quota_exhausted" ]]; then
+            echo "ozon_quota_exhausted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ozon_quota_exhausted=false" >> "$GITHUB_OUTPUT"
+          fi
           if ! echo "$response" | jq -e '(.checks.bingFallback.ozonProductResults >= 1) and (.checks.bingFallback.kinopoiskCardFound == true) and (.checks.bingFallback.kinopoiskRatingFound == true)' >/dev/null; then
             echo "::warning::Bing RSS is reachable, but it did not return enough verified marketplace/cinema cards; user-facing search links remain available as a fallback."
           fi
@@ -375,6 +380,7 @@ jobs:
           done
 
       - name: Verify live Ozon product search returns real product cards
+        if: steps.provider_smoke.outputs.ozon_quota_exhausted != 'true'
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
