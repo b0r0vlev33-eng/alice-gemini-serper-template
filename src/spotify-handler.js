@@ -663,10 +663,16 @@ export function normalizeDeezerTrack(item) {
       id: albumId ? "deezer-album-" + albumId : "",
       name: albumTitle,
       release_date: String(item.album?.release_date || item.release_date || ""),
-      external_urls: { spotify: spotifyAlbumSearch, deezer: String(item.album?.link || "") }
+      external_urls: {
+        spotify: spotifyAlbumSearch,
+        deezer: String(item.album?.link || (albumId ? "https://www.deezer.com/album/" + albumId : ""))
+      }
     },
-    external_urls: { spotify: spotifySearch, deezer: String(item.link || "") },
-    uri: String(item.link || ""),
+    external_urls: {
+      spotify: spotifySearch,
+      deezer: String(item.link || "https://www.deezer.com/track/" + String(item.id))
+    },
+    uri: String(item.link || "https://www.deezer.com/track/" + String(item.id)),
     popularity: Math.max(0, Math.min(100, Math.round(rank / 10000))),
     _catalogSource: "deezer",
     _deezerArtistId: artistId,
