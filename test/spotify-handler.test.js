@@ -417,7 +417,8 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
-    if (value.includes("/track/304")) return new Response(JSON.stringify({ id: 304, release_date: "2019-02-01" }), { status: 200 });
+    if (value.includes("/track/304")) return new Response(JSON.stringify({ id: 304, release_date: "" }), { status: 200 });
+    if (value.includes("/release-group/")) return new Response(JSON.stringify({ "release-groups": [{ title: "Cherta", "first-release-date": "2008-05-12" }] }), { status: 200 });
     if (value.includes("musicbrainz.org")) return new Response(JSON.stringify({ artists: [] }), { status: 200 });
     return new Response(JSON.stringify({}), { status: 200 });
   };
@@ -434,7 +435,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     id: "deezer-304",
     name: "Трек без даты альбома",
     artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
-    album: { id: "deezer-album-204", name: "Сингл", release_date: "" },
+    album: { id: "deezer-album-204", name: "Cherta", release_date: "" },
     _catalogSource: "deezer",
     _deezerArtistId: "101",
     _deezerAlbumId: "204",
@@ -443,7 +444,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db });
     assert.equal(first[0].album.release_date, "2018-04-01");
-    assert.equal(first[1].album.release_date, "2019-02-01");
+    assert.equal(first[1].album.release_date, "2008-05-12");
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Metal"));
     assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
@@ -452,6 +453,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
     assert.ok(store.has("music-metadata/deezer-track/304"));
+    assert.ok(store.has("music-metadata/musicbrainz-release-group/tracktor%20bowling%7Ccherta"));
     assert.equal(calls.filter(url => url.includes("/track/303")).length, 0);
     assert.equal(calls.filter(url => url.includes("/track/304")).length, 1);
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202|album\/204|track\/304)/.test(url)).length;
