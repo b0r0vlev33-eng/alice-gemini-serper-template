@@ -1261,7 +1261,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // Keep the first pass compact to stay below Spotify's app-wide rate limit.
   // If the account exposes no genre metadata, use a small set of broad terms.
   const catalogCandidates = mode === "russian" || mode === "familiar" ? [] :
-    (await getMusicCatalogArtists(db, { genres: searchGenres, limit: 80 }).catch(() => []))
+    (await getMusicCatalogArtists(db, { genres: searchGenres, limit: 240 }).catch(() => []))
       .filter(item => item.genres?.length)
       .map(item => item.name)
       .filter(name => !familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name));
@@ -1405,7 +1405,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // preserving listening history, feedback, language, and artist diversity.
   const artistCounts = new Map();
   const picks = [];
-  const preferredDiscoveryArtists = candidates.slice(0, 80);
+  const preferredDiscoveryArtists = candidates.slice(0, 160);
   const seenRecommendationKeys = new Set();
   const rankedTracks = uniqueTracks([
     ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
