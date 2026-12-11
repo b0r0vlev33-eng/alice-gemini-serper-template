@@ -266,3 +266,10 @@ RUN_OWNER_TELEGRAM_SELF_TEST=true
 
 Production catalog promotion recheck: accept recoverable IMUDB HTTP 429 responses while preserving cached IMUDB records; all core sources and full DARKSIDE/More Hate imports must pass.
 RUN_OWNER_TELEGRAM_SELF_TEST=true
+
+Validated latest isolated branch commit 560c9c13b30db5b0597d917ce26c407705219438:
+- Full Cloudflare access-check workflow completed successfully: Worker health/D1, Alice routes, cinema/news/marketplace smoke tests, music catalog refresh, source probes, voice routes, Telegram like/dislike feedback, scheduled-route guards.
+- Ozon product-card assertion was intentionally skipped because the Serper provider reported quota_exhausted; direct Ozon catalogue probe did not provide parseable cards. Do not claim Ozon live product search is healthy. Preserve direct-search link fallback; investigate direct Ozon HTML fallback separately.
+- Promote latest tested code including bounded daily IMUDB genre rotation, retained-cache behavior on HTTP 429, reduced nonessential source-probe load, full DARKSIDE/More Hate parsers.
+- Production acceptance: keep only the existing two Cron schedules; verify health, catalog refresh (core sources + thresholds), Telegram command menu, unchanged webhook, owner-only self-test, provider diagnostics, and a real Alice response. Preserve all secrets and production D1 data.
+RUN_OWNER_TELEGRAM_SELF_TEST=true
