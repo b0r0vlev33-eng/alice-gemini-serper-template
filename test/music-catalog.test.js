@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch } from "../src/music-catalog.js";
+import { parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, getMusicCatalogStats } from "../src/music-catalog.js";
 
 test("Altwall genre index parser extracts genre ids and labels", () => {
   const html = '<a href="/genres.php?show=50">Melodic Metalcore</a><a href="/genres.php?show=51">Melodic Death Metal</a>';
@@ -142,4 +142,28 @@ test("Altwall expanded genre catalog rotates in bounded batches without losing c
   assert.equal(day1.length, 24);
   assert.equal(day2.length, 24);
   assert.equal(new Set([...day0, ...day1, ...day2].map(item => item.id)).size, 60);
+});
+
+
+test("music catalog analytics reports cumulative artists, genres and latest source health", async () => {
+  const snapshot = {
+    updatedAt: "2026-12-11T03:00:00.000Z",
+    artists: [
+      { name: "Test Rostov Band", country: "Россия", city: "Ростов-на-Дону", genres: ["Death Metal"], sources: ["DARKSIDE", "Altwall"] },
+      { name: "Test Moscow Band", country: "Россия", city: "Москва", genres: ["Death Metal", "Black Metal"], sources: ["IMUDB"] }
+    ],
+    genres: [{ id: "1", name: "Death Metal" }, { id: "2", name: "Black Metal" }],
+    diagnostics: {
+      attempted: ["Altwall", "DARKSIDE"],
+      succeeded: ["Altwall:genres", "Altwall:artists"],
+      failed: ["DARKSIDE:AbortError"]
+    }
+  };
+  const db = { prepare() { return { bind() { return this; }, async first() { return { value: JSON.stringify(snapshot) }; } }; } };
+  const stats = await getMusicCatalogStats(db);
+  assert.ok(stats.artistCount >= 2);
+  assert.equal(stats.genreCount, 2);
+  assert.equal(stats.rostovArtistCount, 1);
+  assert.equal(stats.sourceHealth.find(item => item.source === "Altwall").refreshed, true);
+  assert.equal(stats.sourceHealth.find(item => item.source === "DARKSIDE").refreshed, false);
 });
