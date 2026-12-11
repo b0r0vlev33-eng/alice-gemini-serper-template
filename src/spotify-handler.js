@@ -705,7 +705,7 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, timeoutMs =
   const params = new URLSearchParams({ query, limit: "5", fmt: "json" });
   const data = await fetchGenreJson("https://musicbrainz.org/ws/2/release-group/?" + params, timeoutMs);
   const normalizeTitle = value => String(value || "").normalize("NFKC")
-    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const target = normalizeTitle(album);
   const match = (data?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === target);
   return String(match?.["first-release-date"] || "");
