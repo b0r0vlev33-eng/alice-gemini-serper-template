@@ -191,11 +191,11 @@ test("IMUDB Rostov place parser keeps group profiles and excludes individual mus
 });
 
 
-test("DARKSIDE alphabet refresh rotates five distinct letters per day and covers the full index", () => {
-  const days = Array.from({ length: 6 }, (_, day) => selectDarksideLetterBatch(day, 5));
-  assert.ok(days.every(batch => batch.length === 5 && new Set(batch).size === 5));
+test("DARKSIDE alphabet refresh rotates two distinct letters per day and covers the full index", () => {
+  const days = Array.from({ length: 13 }, (_, day) => selectDarksideLetterBatch(day, 2));
+  assert.ok(days.every(batch => batch.length === 2 && new Set(batch).size === 2));
   assert.equal(new Set(days.flat()).size, 26);
-  assert.deepEqual(selectDarksideLetterBatch(0, 5), ["A", "B", "C", "D", "E"]);
+  assert.deepEqual(selectDarksideLetterBatch(0, 2), ["A", "B"]);
 });
 
 test("DARKSIDE band parser retains direct profile links and Russian country labels", () => {
