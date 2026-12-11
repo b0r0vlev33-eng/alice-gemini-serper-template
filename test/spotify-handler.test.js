@@ -9,6 +9,41 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, buildTrackRecommendationMessages, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, normalizeDeezerTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
 
+test("music selector rejects synthetic fixture tracks unless isolated tests explicitly opt in", () => {
+  const fixture = {
+    id: "deezer-test-147",
+    name: "You Are We",
+    artists: [{ id: "test-artist-While She Sleeps", name: "While She Sleeps" }],
+    album: { id: "test-album-147", name: "Isolated test catalogue", release_date: "2022-01-01" }
+  };
+  const real = {
+    id: "3633023812",
+    name: "Junk",
+    artists: [{ id: "real-artist-jane-air", name: "Jane Air" }],
+    album: { id: "848499312", name: "JUNK", release_date: "2016" }
+  };
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [fixture, real],
+    picks,
+    artistCounts: new Map(),
+    mode: "new",
+    limit: 10
+  });
+  assert.deepEqual(picks.map(track => track.id), [real.id]);
+
+  const fixturePicks = [];
+  addEligibleRecommendationTracks({
+    candidates: [fixture],
+    picks: fixturePicks,
+    artistCounts: new Map(),
+    mode: "new",
+    limit: 10,
+    allowSyntheticFixtures: true
+  });
+  assert.deepEqual(fixturePicks.map(track => track.id), [fixture.id]);
+});
+
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
     messages: [
