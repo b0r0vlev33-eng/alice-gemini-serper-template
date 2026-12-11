@@ -1916,8 +1916,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // candidates; return an honest empty-state only after those sources are tried.
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : (mode === "russian" ? 24 : 8))
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 16 : 12) : options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
+    ...candidates.slice(0, options.telegram ? 24 : (mode === "russian" ? 24 : 8))
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 20 : 18) : options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
@@ -1946,7 +1946,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
-      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 16 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
+      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 24 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
           const [quoted, plain] = await Promise.all([
