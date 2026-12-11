@@ -289,7 +289,7 @@ export function parseImudbRostovBands(html, placePageUrl = "https://imudb.co/pla
     const rawHtml = match[2];
     const rawLabel = normalize(rawHtml);
     const heading = rawHtml.match(/<(?:strong|b|h[1-6])\b[^>]*>([\s\S]*?)<\/(?:strong|b|h[1-6])>/i);
-    const isGroup = /\bgroup\b|\bband\b|\bduo\b|\bchoir\b|\bproject\b/i.test(rawLabel);
+    const isGroup = /\bgroup\b|\bband\b|\bduo\b|\bchoir\b|\bproject\b/i.test(rawLabel) || /\b(?:death|black|heavy|folk|brutal)\s+(?:black\s+)?metal\b|post-?punk/i.test(rawLabel);
     if (!isGroup) continue;
     const markers = /\s+(?:Group\s*·|Russian\s+(?:[a-z-]+\s+)?(?:band|metal)|Post-punk\s+from\s+Russia|Black\s+Metal|Death\s+Metal|Brutal\s+Death|Folk\s+Metal|Heavy\s+Metal|Trance\s+duo|Choir\s*·)/i;
     const marker = rawLabel.match(markers);
