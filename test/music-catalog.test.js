@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeFetchError, parseAltwallGenreIndex, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
+import { describeFetchError, parseAltwallGenreIndex, selectImudbGenreBatch, parseAltwallGenreArtists, parseDarksideBandNames, parseDarksideBandEntries, parseMetalUndergroundRussianBands, parseTheMetalNetRussianBands, parseImudbRussianGenreBands, parseRostovRockGroups, parseStrahRostovBands, parseImudbRostovBands, parseMoreHateBands, getSeedMusicCatalog, normalizeMusicCatalogCity, selectAltwallGenreBatch, selectDarksideLetterBatch, selectMusicCatalogSnapshotArtists, getMusicCatalogStats, mapInBatches } from "../src/music-catalog.js";
 
 test("catalog fetch errors are described without throwing", () => {
   const timeout = new Error("The request timed out\nwhile reading");
@@ -124,6 +124,25 @@ test("IMUDB parser imports Russian artists with genre, profile and genre-page pr
   assert.equal(entries[1].formedYear, 2001);
 });
 
+
+test("IMUDB genre batch rotates all genres in small sequential-sized groups", () => {
+  const genres = [
+    ["melodic-death-metal", "Melodic Death Metal"],
+    ["death-metal", "Death Metal"],
+    ["black-metal", "Black Metal"],
+    ["doom-metal", "Doom Metal"],
+    ["heavy-metal", "Heavy Metal"],
+    ["metalcore", "Metalcore"],
+    ["atmospheric-black-metal", "Atmospheric Black Metal"],
+    ["gothic-metal", "Gothic Metal"],
+    ["folk-metal", "Folk Metal"],
+    ["thrash-metal", "Thrash Metal"]
+  ];
+  const batches = [0, 1, 2, 3].map(day => selectImudbGenreBatch(genres, day, 3));
+  assert.ok(batches.every(batch => batch.length === 3));
+  assert.equal(new Set(batches.flat().map(([slug]) => slug)).size, 10);
+  assert.deepEqual(selectImudbGenreBatch(genres, 0, 3), selectImudbGenreBatch(genres, 0, 3));
+});
 
 test("Altwall expanded genre catalog rotates in bounded batches without losing coverage", () => {
   const genres = Array.from({ length: 60 }, (_, index) => ({ id: String(index), name: "Genre " + index }));
