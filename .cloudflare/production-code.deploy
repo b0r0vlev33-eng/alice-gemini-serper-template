@@ -329,7 +329,13 @@ Music-only production deployment retry 2026-12-11:
 - The deployment workflow now uses npm install --no-audit --no-fund; the full test workflow passed on the updated candidate (run 48756420566).
 - Re-trigger the exact same guarded music-only code deployment. Keep D1 data, secrets, @MyMetalAssistantBot webhook, Telegram menu, and all existing Cron Triggers unchanged.
 
-PRODUCTION_DEPLOYMENT_HOLD_PENDING_LIVE_METADATA_VALIDATION
+Music metadata completeness correction — isolated live Telegram-mode validation passed 2026-12-11:
+- Full automated suite: 336/336 passed (run 48771293533).
+- Isolated Cloudflare access-check passed on the candidate, including real provider-backed Russian recommendations and Telegram-mode metadata enrichment (run 48770625702).
+- Live Russian Telegram-mode sample: 10 recommendations; 10/10 genre labels, 8/10 verified release years. Unknown years remain explicitly unfilled.
+- Telegram callbacks use bounded background metadata enrichment; Alice's latency-sensitive voice path remains on cached/curated metadata.
+- Artist genre and release-year lookups are cached. No production D1 migration or data rewrite is required.
+- Preserve @MyMetalAssistantBot, its existing webhook, production D1 data, secrets, and the two existing Cron Triggers. Do not send an owner-only diagnostic or re-register the Telegram menu.
 
 
 Music command delivery correction — 2026-12-11:
@@ -341,5 +347,4 @@ Music command delivery correction — 2026-12-11:
 - Production read-only diagnostics previously confirmed Telegram webhook is healthy and Spotify catalog search is rate-limited; Gemini remains skipped to preserve quota.
 - Preserve @MyMetalAssistantBot, webhook, production D1 user data, secrets, and the two existing Cron Triggers.
 
-Enable production Telegram self-test
 APPROVE_PRODUCTION_DEPLOYMENT
