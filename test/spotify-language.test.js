@@ -43,6 +43,14 @@ test("Deezer fallback maps catalog IDs, popularity, and Spotify search links cor
   assert.match(track.external_urls.spotify, /^https:\/\/open\.spotify\.com\/search\//);
   assert.match(track.album.external_urls.spotify, /^https:\/\/open\.spotify\.com\/search\//);
   assert.equal(track.album.external_urls.deezer, "https://www.deezer.com/album/456");
+  const withoutLinks = normalizeDeezerTrack({
+    id: 102,
+    title: "No Link Track",
+    artist: { id: 124, name: "Example Metal Band" },
+    album: { id: 457, title: "No Link Album" }
+  });
+  assert.equal(withoutLinks.external_urls.deezer, "https://www.deezer.com/track/102");
+  assert.equal(withoutLinks.album.external_urls.deezer, "https://www.deezer.com/album/457");
 });
 
 test("Deezer fallback fills missing album year and artist genre from the catalog", async () => {
