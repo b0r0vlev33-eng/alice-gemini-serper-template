@@ -217,3 +217,5 @@ Production code deployment retry 2:
 - Preserve the existing Cron Triggers by omitting the triggers section from the temporary Wrangler config.
 - Verify the schedule API response is successful, all three approved cron expressions are present, and the complete schedule result is identical before and after deployment.
 - No schedule changes are permitted.
+
+Promotion retry after correcting Cron API parsing and restoring the missing 03:00 catalog schedule; keep the two existing schedules unchanged.
