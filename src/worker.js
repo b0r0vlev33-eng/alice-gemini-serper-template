@@ -609,7 +609,9 @@ export default {
       if (!env.DB) return Response.json({ ok: false, error: "Isolated D1 is required" }, { status: 503 });
       const profile = String(url.searchParams.get("profile") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 100);
       if (!profile) return Response.json({ ok: false, error: "Profile ID is required" }, { status: 400 });
-      const testProfileId = "migration-test-spotify-" + profile;
+      // The CI caller already supplies the fully namespaced migration-test profile ID.
+      // Do not prefix it again: recommendation-test uses this exact key.
+      const testProfileId = profile;
       await putJson(env.DB, "music-profile/chat-" + testProfileId + ".json", isolatedMusicProfileSeed());
       return Response.json({
         ok: true,
