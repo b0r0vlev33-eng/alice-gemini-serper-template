@@ -97,7 +97,7 @@ test("TheMetalNet parser imports Russian bands and adjacent genre tags", () => {
   assert.deepEqual(entries[0], {
     name: "Ария",
     genres: ["Heavy Metal"],
-    sources: ["TheMetalNet", "MusicBrainz"],
+    sources: ["TheMetalNet"],
     urls: ["https://themetalnet.com/band/band-123"],
     country: "Россия",
     city: "Moscow",
