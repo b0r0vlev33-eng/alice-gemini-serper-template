@@ -1320,7 +1320,7 @@ async function handleCommand(command, chatId, originalText = "", env = {}) {
       ...env,
       USER_PROFILE_PREFERENCES: sharedProfile?.preferences || [],
       USER_PROFILE_ID: sharedProfile?.id || ""
-    });
+    }, { fast: true, telegram: true });
   }
   if (command === "spotify-connect") {
     const baseUrl = String(env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
