@@ -496,7 +496,10 @@ export function addEligibleRecommendationTracks({
     if (mode === "foreign" && isRussianLanguageTrack(track, russianArtistNames)) continue;
     if (exclusionIndex.has(track)) continue;
     const wasListened = Boolean(exclusionIndex.hasListened?.(track));
-    if (wasListened && listenedPicks >= maxListenedPicks) continue;
+    // The cap applies to the actual returned list, not merely the requested limit.
+    // A heard track is eligible only when adding it still leaves heard tracks at <= 50%.
+    if (wasListened && (listenedPicks >= maxListenedPicks ||
+      listenedPicks + 1 > Math.floor((picks.length + 1) * 0.5))) continue;
     const discoveredGenre = String(track?._discoveryGenre || "").toLocaleLowerCase("ru");
     if (sharedAvoidGenres.some(genre => discoveredGenre.includes(String(genre).toLocaleLowerCase("ru")))) continue;
     const artistKeys = [...new Set((track?.artists || []).map(artist => String(artist?.name || "").trim().toLocaleLowerCase("ru")).filter(Boolean))];
