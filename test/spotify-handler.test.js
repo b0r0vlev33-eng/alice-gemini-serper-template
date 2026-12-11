@@ -7,7 +7,7 @@ test("explicitly liked artists are searched even when already familiar", () => {
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, renderMusicProfile, getMusicFeedbackScoreBonus } from "../src/spotify-handler.js";
+import { extractSpotifyRecommendationText, classifySpotifyRecommendationResult, createMusicExclusionIndex, addEligibleRecommendationTracks, prependLikedArtistCandidates, getCuratedArtistGenreSources, isRussianLanguageTrack, buildVoiceTrackSummary, getMusicFeedbackSignals, normalizeSharedMusicPreferences, handleSpotifyCommand, filterMusicTracksToCandidateArtists, isHeavyMusicCatalogArtist, isSyntheticMusicTrack, renderMusicProfile, getMusicFeedbackScoreBonus, enrichTrackMetadata } from "../src/spotify-handler.js";
 
 test("Spotify recommendation smoke output flattens Telegram message batches", () => {
   const result = {
@@ -381,4 +381,66 @@ test("synthetic isolated-catalogue tracks are identified and excluded from user-
   assert.equal(isSyntheticMusicTrack(fixtures[0]), true);
   assert.equal(isSyntheticMusicTrack(fixtures[1]), true);
   assert.equal(isSyntheticMusicTrack(fixtures[2]), false);
+});
+
+
+test("Deezer metadata enrichment fills missing Russian track year and genre and persists provider metadata in D1", async () => {
+  const originalFetch = globalThis.fetch;
+  const store = new Map();
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT key, value")) {
+                const value = store.get(args[0]);
+                return value ? { key: args[0], value } : null;
+              }
+              return null;
+            },
+            async run() {
+              if (sql.includes("INSERT INTO blob_objects")) store.set(args[0], args[1]);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  globalThis.fetch = async url => {
+    const value = String(url);
+    calls.push(value);
+    if (value.includes("/artist/101")) return new Response(JSON.stringify({ id: 101, genre_id: 152 }), { status: 200 });
+    if (value.includes("/genre/152")) return new Response(JSON.stringify({ id: 152, name: "Metal" }), { status: 200 });
+    if (value.includes("/album/202")) return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
+    if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
+    if (value.includes("musicbrainz.org")) return new Response(JSON.stringify({ artists: [] }), { status: 200 });
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+  const tracks = [{
+    id: "deezer-303",
+    name: "Тестовый реальный трек",
+    artists: [{ id: "deezer-artist-101", name: "Российская группа" }],
+    album: { id: "deezer-album-202", name: "Альбом", release_date: "" },
+    _catalogSource: "deezer",
+    _deezerArtistId: "101",
+    _deezerAlbumId: "202",
+    _deezerTrackId: "303"
+  }];
+  try {
+    const first = await enrichTrackMetadata("", tracks, { DB: db });
+    assert.equal(first[0].album.release_date, "2018-04-01");
+    assert.equal(first[0].genreInfo.genres[0]?.name, "Metal");
+    assert.ok(first[0].genreInfo.sources.includes("Deezer"));
+    assert.ok(store.has("music-metadata/deezer-artist/101"));
+    assert.ok(store.has("music-metadata/deezer-album/202"));
+    const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202)/.test(url)).length;
+    await enrichTrackMetadata("", tracks, { DB: db });
+    const providerCallsAfterSecondPass = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202)/.test(url)).length;
+    assert.equal(providerCallsAfterSecondPass, providerCalls);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
