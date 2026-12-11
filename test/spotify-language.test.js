@@ -197,8 +197,12 @@ test("music recommendations exclude Yandex history and likes across Spotify cata
       saved: [{ id: "yandex-22", name: "Юность", artists: [{ name: "AMATORY" }] }]
     }
   });
-  assert.equal(index.has({ id: "spotify-track-1", name: "Another Life", artists: [{ name: "Motionless In White" }] }), true);
-  assert.equal(index.has({ id: "spotify-track-2", name: "Юность", artists: [{ name: "AMATORY" }] }), true);
+  const historyTrack = { id: "spotify-track-1", name: "Another Life", artists: [{ name: "Motionless In White" }] };
+  const likedTrack = { id: "spotify-track-2", name: "Юность", artists: [{ name: "AMATORY" }] };
+  assert.equal(index.hasListened(historyTrack), true);
+  assert.equal(index.hasListened(likedTrack), true);
+  assert.equal(index.has(historyTrack), false);
+  assert.equal(index.has(likedTrack), false);
   assert.equal(index.has({ id: "spotify-track-3", name: "New Song", artists: [{ name: "New Band" }] }), false);
 });
 
@@ -220,8 +224,12 @@ test("music recommendations exclude Spotify library IDs, recent suggestions, and
       }
     }
   });
-  assert.equal(index.has({ id: "spotify-liked-id", name: "Saved Song", artists: [{ name: "Saved Artist" }] }), true);
-  assert.equal(index.has({ id: "spotify-recent-id", name: "Recent Song", artists: [{ name: "Recent Artist" }] }), true);
+  const savedTrack = { id: "spotify-liked-id", name: "Saved Song", artists: [{ name: "Saved Artist" }] };
+  const listenedTrack = { id: "spotify-recent-id", name: "Recent Song", artists: [{ name: "Recent Artist" }] };
+  assert.equal(index.hasListened(savedTrack), true);
+  assert.equal(index.hasListened(listenedTrack), true);
+  assert.equal(index.has(savedTrack), false);
+  assert.equal(index.has(listenedTrack), false);
   assert.equal(index.has({ id: "already-suggested-id", name: "Old Song", artists: [{ name: "Old Artist" }] }), true);
   assert.equal(index.has({ id: "new-id", name: "Already Suggested", artists: [{ name: "Another Band" }] }), true);
   assert.equal(index.has({ id: "new-disliked-artist", name: "New Track", artists: [{ name: "Disliked Band" }] }), false);
