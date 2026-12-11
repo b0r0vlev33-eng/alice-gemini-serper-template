@@ -2159,7 +2159,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   return renderTrackList(accessToken, title, picks, note, chatId, db, env, nextState, {
     // Alice can use cached catalog/profile genres without network enrichment;
     // Telegram cards additionally query independent genre sources.
-    skipMetadataEnrichment: Boolean(options.fast || (mode === "russian" && spotifyRateLimited))
+    // Telegram callbacks run in the background, so they can afford bounded
+    // metadata enrichment even when Spotify is rate-limited. Keep Alice's
+    // latency-sensitive voice path on cached/curated metadata only.
+    skipMetadataEnrichment: Boolean(!options.telegram && (options.fast || (mode === "russian" && spotifyRateLimited)))
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
