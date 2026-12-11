@@ -961,7 +961,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackDate = String(trackJobs.get(trackId)?.value || "");
     const artistName = String(track.artists?.[0]?.name || "").trim();
     const albumName = String(track.album?.name || "").trim();
-    if (!albumDate && !trackDate && artistName && albumName) {
+    if (!albumDate && !trackDate && artistName && albumName && albumName !== "Альбом не указан") {
       const key = artistName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
         const cacheKey = "music-metadata/musicbrainz-release-group/" + encodeURIComponent(key);
