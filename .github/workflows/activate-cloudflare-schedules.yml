@@ -56,6 +56,7 @@ jobs:
           grep -Fx "I_APPROVE_CLOUDFLARE_SCHEDULE_ACTIVATION" .cloudflare/schedules.enable
           echo "Explicit activation confirmation received."
           echo "Deploying the existing production config with:"
+          echo "  0 3 * * *   (06:00 Europe/Moscow music catalog refresh)"
           echo "  0 4 * * *   (07:00 Europe/Moscow daily music radar)"
           echo "  0 16 * * 5  (19:00 Europe/Moscow Friday metal + free-cinema digests)"
 
@@ -69,6 +70,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           npx --yes wrangler@4 deploy --config wrangler.toml 2>&1 | tee "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
+          grep -F "schedule: 0 3 * * *" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
           grep -F "schedule: 0 4 * * *" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
           grep -F "schedule: 0 16 * * 5" "$RUNNER_TEMP/cloudflare-schedule-deploy.log"
 
