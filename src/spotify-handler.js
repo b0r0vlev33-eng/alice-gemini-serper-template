@@ -547,7 +547,8 @@ export function addEligibleRecommendationTracks({
   sharedAvoidGenres = [],
   russianArtistNames = new Set(),
   maxTracksPerArtist = 2,
-  limit = 10
+  limit = 10,
+  allowSyntheticFixtures = false
 } = {}) {
   const pickedIds = new Set(picks.map(track => String(track?.id || "")).filter(Boolean));
   const pickedKeys = new Set(picks.map(recommendationTrackKey).filter(Boolean));
@@ -558,6 +559,9 @@ export function addEligibleRecommendationTracks({
   for (const listenedPass of [false, true]) {
     for (const track of candidates) {
       if (picks.length >= limit) break;
+      // Test fixtures are permitted only when the isolated test route opts in.
+      // Centralize this guard so reserve/secondary passes cannot reintroduce them.
+      if (!allowSyntheticFixtures && isSyntheticMusicTrack(track)) continue;
       const trackId = String(track?.id || "");
       const trackKey = recommendationTrackKey(track);
       if ((trackId && pickedIds.has(trackId)) || (trackKey && pickedKeys.has(trackKey))) continue;
@@ -2062,7 +2066,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     sharedAvoidArtists,
     sharedAvoidGenres,
     russianArtistNames: new Set([...russianArtists, ...russianCatalogNames].map(name => String(name).toLocaleLowerCase("ru").trim())),
-    limit: recommendationTarget
+    limit: recommendationTarget,
+    allowSyntheticFixtures: env.MIGRATION_TEST_MODE === "true" &&
+      Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0
   };
   addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
 
@@ -2154,7 +2160,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // provider returns an empty or rate-limited response on the following call.
   const refreshedCandidatePool = uniqueTracks([
     ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
-  ]).slice(0, 250);
+  ]).filter(track => selectionRules.allowSyntheticFixtures || !isSyntheticMusicTrack(track)).slice(0, 250);
   if (refreshedCandidatePool.length) {
     await putJson(db, candidateCacheKey, {
       updatedAt: new Date().toISOString(),
