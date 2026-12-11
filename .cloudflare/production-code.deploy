@@ -263,3 +263,6 @@ RUN_OWNER_TELEGRAM_SELF_TEST=true
 
 Promote full DARKSIDE directory parser with letter-page fallback and More Hate roster ingestion after isolated full-suite success. Preserve Telegram webhook, secrets, production D1 data, and existing Cron schedules.
 RUN_OWNER_TELEGRAM_SELF_TEST=true
+
+Production catalog promotion recheck: accept recoverable IMUDB HTTP 429 responses while preserving cached IMUDB records; all core sources and full DARKSIDE/More Hate imports must pass.
+RUN_OWNER_TELEGRAM_SELF_TEST=true
