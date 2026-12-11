@@ -429,7 +429,7 @@ jobs:
           fi
       - name: Verify all five live music recommendation modes, provenance, years, genres, and listened cap
         env:
-          TEST_CRON_SECRET: \${{ secrets.TEST_CRON_SECRET }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
           set -euo pipefail
           mode_failed=0
