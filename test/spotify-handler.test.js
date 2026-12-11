@@ -422,7 +422,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
   const tracks = [{
     id: "deezer-303",
     name: "Тестовый реальный трек",
-    artists: [{ id: "deezer-artist-101", name: "Российская группа" }],
+    artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
     album: { id: "deezer-album-202", name: "Альбом", release_date: "" },
     _catalogSource: "deezer",
     _deezerArtistId: "101",
@@ -434,6 +434,9 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.equal(first[0].album.release_date, "2018-04-01");
     assert.equal(first[0].genreInfo.genres[0]?.name, "Metal");
     assert.ok(first[0].genreInfo.sources.includes("Deezer"));
+    assert.ok(first[0].genreInfo.genres.some(genre => genre.name === "Nu Metal"));
+    assert.ok(first[0].genreInfo.sources.includes("Altwall"));
+    assert.ok(store.has("music-metadata/artist-name/tracktor%20bowling"));
     assert.ok(store.has("music-metadata/deezer-artist/101"));
     assert.ok(store.has("music-metadata/deezer-album/202"));
     const providerCalls = calls.filter(url => /api\.deezer\.com\/(artist\/101|genre\/152|album\/202)/.test(url)).length;
