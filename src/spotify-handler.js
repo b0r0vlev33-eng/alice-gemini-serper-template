@@ -737,11 +737,11 @@ async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   return String(detail?.release_date || "");
 }
-async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
+async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName = "") {
   const artist = String(artistName || "").trim();
   const album = String(albumName || "").trim();
-  if (!artist || !album || album === "Альбом не указан") return "";
-  const query = '"' + artist + '" "' + album + '" album release date year';
+  const track = String(trackName || "").trim();
+  if (!artist || (!album || album === "Альбом не указан") && !track) return "";
   const trustedDomains = [
     "music.apple.com", "musicbrainz.org", "deezer.com", "spotify.com",
     "music.yandex.ru", "sber-zvuk.com", "altwall.net", "bandcamp.com",
@@ -750,42 +750,56 @@ async function getWebAlbumReleaseYear(artistName, albumName, env = {}) {
   const normalize = value => String(value || "").normalize("NFKC")
     .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const artistAliases = normalize(artist) === "слот" ? ["слот", "slot"] : [normalize(artist)];
-  const albumTerms = normalize(album).split(" ").filter(term => term.length > 1);
-  const extractYear = response => {
-    const candidates = (response?.organic || []).map(item => {
-      let host = "";
-      try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
-      const text = normalize(String(item.title || "") + " " + String(item.snippet || ""));
-      const trusted = trustedDomains.some(domain => host === domain || host.endsWith("." + domain));
-      const artistMatch = artistAliases.some(alias => alias && text.includes(alias));
-      const albumMatch = albumTerms.length > 0 && albumTerms.every(term => text.includes(term));
-      const years = [...new Set((String(item.title || "") + " " + String(item.snippet || ""))
-        .match(/\b(?:19|20)\d{2}\b/g) || [])];
-      return { trusted, artistMatch, albumMatch, years };
-    }).filter(item => item.trusted && item.artistMatch && item.albumMatch && item.years.length);
-    if (!candidates.length) return "";
-    const votes = new Map();
-    for (const candidate of candidates) {
-      const year = candidate.years[0];
-      votes.set(year, (votes.get(year) || 0) + 1);
-    }
-    const ranked = [...votes].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
-    return ranked[0]?.[0] || "";
-  };
-  // Prefer the free no-key Bing RSS path; an empty/error response must not
-  // prevent trying the already-configured Serper account as a last resort.
-  let bing = null;
-  try {
-    bing = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
-  } catch {}
-  const bingYear = extractYear(bing);
-  if (bingYear) return bingYear;
-  if (env.SERPER_API_KEY) {
+  const searchFor = async (target, kind) => {
+    const targetAliases = kind === "track" && normalize(target) === "сентябрь"
+      ? ["сентябрь", "september"]
+      : [normalize(target)];
+    const targetTerms = targetAliases.map(alias => alias.split(" ").filter(term => term.length > 1));
+    const query = kind === "track"
+      ? '"' + artist + '" "' + target + '" song release date year'
+      : '"' + artist + '" "' + target + '" album release date year';
+    const extractYear = response => {
+      const candidates = (response?.organic || []).map(item => {
+        let host = "";
+        try { host = new URL(item.link || "").hostname.toLowerCase(); } catch {}
+        const text = normalize(String(item.title || "") + " " + String(item.snippet || ""));
+        const trusted = trustedDomains.some(domain => host === domain || host.endsWith("." + domain));
+        const artistMatch = artistAliases.some(alias => alias && text.includes(alias));
+        const targetMatch = targetTerms.some(terms => terms.length > 0 && terms.every(term => text.includes(term)));
+        const years = [...new Set((String(item.title || "") + " " + String(item.snippet || ""))
+          .match(/\b(?:19|20)\d{2}\b/g) || [])];
+        return { trusted, artistMatch, targetMatch, years };
+      }).filter(item => item.trusted && item.artistMatch && item.targetMatch && item.years.length);
+      if (!candidates.length) return "";
+      const votes = new Map();
+      for (const candidate of candidates) {
+        const year = candidate.years[0];
+        votes.set(year, (votes.get(year) || 0) + 1);
+      }
+      const ranked = [...votes].sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]));
+      return ranked[0]?.[0] || "";
+    };
+    let bing = null;
     try {
-      const serper = await searchWebResults(query, env.SERPER_API_KEY, { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
-      return extractYear(serper);
+      bing = await searchWebResults(query, "", { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
     } catch {}
+    const bingYear = extractYear(bing);
+    if (bingYear) return bingYear;
+    if (env.SERPER_API_KEY) {
+      try {
+        const serper = await searchWebResults(query, env.SERPER_API_KEY, { num: 6, gl: "ru", hl: "ru", timeoutMs: 5500 });
+        const serperYear = extractYear(serper);
+        if (serperYear) return serperYear;
+      } catch {}
+    }
+    return "";
+  };
+
+  if (track) {
+    const trackYear = await searchFor(track, "track");
+    if (trackYear) return trackYear;
   }
+  if (album && album !== "Альбом не указан") return searchFor(album, "album");
   return "";
 }
 async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500) {
@@ -816,6 +830,34 @@ async function getITunesTrackReleaseYear(artistName, trackName, timeoutMs = 4500
   if (!matches.length) return "";
   // For a song appearing on compilations and reissues, prefer the earliest
   // exact artist/title release date rather than the compilation's later year.
+  matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
+  return String(matches[0]?.releaseDate || "");
+}
+async function getITunesAlbumReleaseYear(artistName, albumName, timeoutMs = 4500) {
+  const artist = String(artistName || "").trim();
+  const album = String(albumName || "").trim();
+  if (!artist || !album || album === "Альбом не указан") return "";
+  const params = new URLSearchParams({
+    term: artist + " " + album,
+    entity: "album",
+    limit: "15",
+    country: "US"
+  });
+  const data = await fetchGenreJson("https://itunes.apple.com/search?" + params, timeoutMs);
+  const normalize = value => String(value || "").normalize("NFKC")
+    .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const targetArtist = normalize(artist);
+  const targetAlbum = normalize(album);
+  const artistAliases = targetArtist === "слот" ? ["слот", "slot"] : [targetArtist];
+  const matches = (data?.results || []).filter(item => {
+    const itemArtist = normalize(item?.artistName);
+    const itemAlbum = normalize(item?.collectionName);
+    const artistMatch = artistAliases.some(alias => itemArtist === alias ||
+      itemArtist.startsWith(alias + " ") || alias.startsWith(itemArtist + " "));
+    return artistMatch && itemAlbum === targetAlbum &&
+      /^(?:19|20)\d{2}-\d{2}-\d{2}/.test(String(item?.releaseDate || ""));
+  });
+  if (!matches.length) return "";
   matches.sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
   return String(matches[0]?.releaseDate || "");
 }
@@ -874,7 +916,17 @@ async function getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName =
   const targetAlbum = normalizeTitle(album);
   const releaseMatch = (releases?.["release-groups"] || []).find(item => normalizeTitle(item?.title) === targetAlbum);
   const albumDate = String(releaseMatch?.["first-release-date"] || "");
-  return albumDate || await getWebAlbumReleaseYear(artist, album, env);
+  if (albumDate) return albumDate;
+
+  // Search for the exact recording before accepting a compilation/reissue
+  // album date. This is important when Deezer returns "Best Of" collections.
+  const trackWebDate = track ? await getWebAlbumReleaseYear(artist, "", env, track) : "";
+  if (trackWebDate) return trackWebDate;
+
+  // Album-level Apple metadata is a separate fallback when no exact track
+  // release year can be verified.
+  const appleAlbumDate = await getITunesAlbumReleaseYear(artist, album);
+  return appleAlbumDate || await getWebAlbumReleaseYear(artist, album, env);
 }
 async function getDeezerTrackMetadata(trackId, timeoutMs = 7000) {
   const id = String(trackId || "").replace(/^deezer-/, "");
@@ -1144,7 +1196,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v4/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v6/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
