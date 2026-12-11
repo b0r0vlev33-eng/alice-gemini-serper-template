@@ -445,8 +445,8 @@ export function isHeavyMusicCatalogArtist(artist) {
 export function shouldAllowSyntheticMusicFixtures(env = {}, options = {}) {
   // Synthetic candidates are useful for deterministic unit tests only. Even
   // the isolated live-provider smoke route must exercise real catalog IDs.
-  return env.MIGRATION_TEST_MODE === "true" && options.live !== true && options.telegram !== true &&
-    Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0;
+  return env.MIGRATION_TEST_MODE === "true" && options.allowSyntheticFixtures === true &&
+    options.live !== true && options.telegram !== true;
 }
 
 export function isSyntheticMusicTrack(track = {}) {
