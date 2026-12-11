@@ -1642,7 +1642,7 @@ test("Every one of the 26 inline menu actions reaches its command handler and se
         action + " should not fall into the generic command-failure response"
       );
     }
-    assert.equal(actions.length, 25);
+    assert.equal(actions.length, 26);
   } finally {
     globalThis.fetch = originalFetch;
   }
