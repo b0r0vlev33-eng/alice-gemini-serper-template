@@ -70,9 +70,12 @@ test("music exclusions combine Spotify, Yandex, recommendation history, and disl
     }
   });
 
-  for (const id of ["sp-recent", "sp-saved", "ym-recent", "ym-saved", "recommended-before"]) {
-    assert.equal(exclusionIndex.has({ id, name: "Candidate", artists: [{ name: "Other" }] }), true, id);
+  for (const id of ["sp-recent", "sp-saved", "ym-recent", "ym-saved"]) {
+    const track = { id, name: "Candidate", artists: [{ name: "Other" }] };
+    assert.equal(exclusionIndex.hasListened(track), true, id);
+    assert.equal(exclusionIndex.has(track), false, id + " remains eligible under the 50% listened cap");
   }
+  assert.equal(exclusionIndex.has({ id: "recommended-before", name: "Candidate", artists: [{ name: "Other" }] }), true);
   assert.equal(exclusionIndex.has({ id: "old-id", name: "Old Song", artists: [{ name: "Old Artist" }] }), true);
   assert.equal(exclusionIndex.has({ id: "disliked-once", name: "Disliked Song", artists: [{ name: "One Dislike Artist" }] }), true);
   assert.equal(exclusionIndex.has({ id: "different-song", name: "Different Song", artists: [{ name: "One Dislike Artist" }] }), false);
@@ -282,4 +285,18 @@ test("recommendation selection allows no more than half of a full list to be alr
   });
   assert.equal(picks.length, 10);
   assert.equal(picks.filter(item => exclusionIndex.hasListened(item)).length, 5);
+});
+
+test("Russian recommendations allow known Russian artists without requiring a separate like", () => {
+  const track = { id: "ru-familiar-new", name: "Новый трек", artists: [{ name: "AMATORY" }] };
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [track],
+    picks,
+    mode: "russian",
+    familiarArtists: new Set(["amatory"]),
+    likedArtists: new Set(),
+    limit: 10
+  });
+  assert.deepEqual(picks.map(item => item.id), ["ru-familiar-new"]);
 });
