@@ -208,8 +208,7 @@ test("DARKSIDE band parser retains direct profile links and Russian country labe
 test("music catalog snapshot retains new Russian and Rostov groups when the global cap is reached", () => {
   const previous = [
     { name: "Old foreign act", country: "USA", genres: [], sources: ["DARKSIDE"] },
-    { name: "Old Russian act", country: "Россия", genres: ["Death Metal"], sources: ["Altwall"] },
-    { name: "Old Rostov act", country: "Россия", city: "Ростов-на-Дону", genres: [], sources: ["Strah"] }
+    { name: "Old Russian act", country: "Россия", genres: ["Death Metal"], sources: ["Altwall"] }
   ];
   const current = [
     { name: "New foreign act", country: "USA", genres: ["Black Metal"], sources: ["Altwall"] },
