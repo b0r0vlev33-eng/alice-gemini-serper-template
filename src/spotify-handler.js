@@ -33,16 +33,22 @@ function base64Encode(value) {
 }
 
 async function spotifyFetch(url, options = {}) {
+  const timeoutMs = Math.max(500, Number(options.timeoutMs) || 15000);
+  const fetchOptions = { ...options };
+  delete fetchOptions.timeoutMs;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: options.signal || controller.signal });
+    return await fetch(url, { ...fetchOptions, signal: options.signal || controller.signal });
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function spotifyRequest(path, accessToken, options = {}) {
+  const fast = options.fast === true;
+  const requestOptions = { ...options, timeoutMs: Number(options.timeoutMs) || (fast ? 2200 : 15000) };
+  delete requestOptions.fast;
   if (Date.now() < spotifyRateLimitedUntil) {
     const blocked = new Error("Spotify временно ограничил запросы. Использую резервный каталог Яндекс Музыки.");
     blocked.status = 429;
@@ -50,10 +56,11 @@ async function spotifyRequest(path, accessToken, options = {}) {
     throw blocked;
   }
   let response;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const maxAttempts = fast ? 1 : 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     response = await spotifyFetch(`${SPOTIFY}${path}`, {
-      ...options,
-      headers: { Authorization: `Bearer ${accessToken}`, ...(options.headers || {}) }
+      ...requestOptions,
+      headers: { Authorization: `Bearer ${accessToken}`, ...(requestOptions.headers || {}) }
     });
     if (response.status === 429) {
       const retryAfterSeconds = Number(response.headers.get("Retry-After"));
@@ -61,7 +68,7 @@ async function spotifyRequest(path, accessToken, options = {}) {
         spotifyRateLimitedUntil = Math.max(spotifyRateLimitedUntil, Date.now() + retryAfterSeconds * 1000);
       }
     }
-    if (response.status !== 429 || attempt === 2) break;
+    if (response.status !== 429 || attempt === maxAttempts - 1) break;
 
     // Respect Spotify's Retry-After header. Never retry earlier than requested;
     // if the wait is too long for a user-facing Worker request, return the 429.
@@ -223,11 +230,11 @@ async function playSearch(accessToken, query, type, device) {
 }
 
 
-async function getPagedLibrary(accessToken, path, maxPages = 3) {
+async function getPagedLibrary(accessToken, path, maxPages = 3, options = {}) {
   const all = [];
   for (let page = 0; page < maxPages; page++) {
     const separator = path.includes("?") ? "&" : "?";
-    const { response, data } = await spotifyRequest(path + separator + "limit=50&offset=" + (page * 50), accessToken);
+    const { response, data } = await spotifyRequest(path + separator + "limit=50&offset=" + (page * 50), accessToken, options);
     if (!response.ok) break;
     const items = Array.isArray(data?.items) ? data.items : [];
     all.push(...items);
