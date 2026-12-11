@@ -76,11 +76,11 @@ jobs:
           import fs from "node:fs";
           const production = fs.readFileSync("wrangler.toml", "utf8");
           const isolated = fs.readFileSync("wrangler.test.toml", "utf8");
-          const id = source => source.match(/database_id\\s*=\\s*"([^"]+)"/)?.[1] || "";
+          const id = source => source.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
           const productionId = id(production);
           const testId = id(isolated);
           if (!productionId || !testId || productionId === testId) throw new Error("Production and test D1 databases must remain separate.");
-          if (!/MIGRATION_TEST_MODE\\s*=\\s*"true"/.test(isolated)) throw new Error("Test Worker must remain isolated.");
+          if (!/MIGRATION_TEST_MODE\s*=\s*"true"/.test(isolated)) throw new Error("Test Worker must remain isolated.");
           NODE
           url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/personal-assistant/schedules"
           curl --fail --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" -o "$RUNNER_TEMP/production-crons-before.json"
