@@ -441,6 +441,18 @@ export function isHeavyMusicCatalogArtist(artist) {
   return /metal|hardcore|punk|djent|deathcore|black metal|doom|thrash|groove metal|metalcore/.test(genres) ||
     /darkside|more hate|metal underground/.test(sources);
 }
+export function isSyntheticMusicTrack(track = {}) {
+  const id = String(track?.id || "");
+  const artistIds = (track?.artists || []).map(artist => String(artist?.id || ""));
+  const albumId = String(track?.album?.id || "");
+  const albumName = String(track?.album?.name || "").trim().toLocaleLowerCase("en");
+  return id.startsWith("deezer-test-") ||
+    id.startsWith("test-") ||
+    albumId.startsWith("test-") ||
+    artistIds.some(value => value.startsWith("test-")) ||
+    albumName === "isolated test catalogue";
+}
+
 export function recommendationTrackKey(track) {
   const normalize = value => String(value || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const title = normalize(track?.name);
@@ -1463,10 +1475,15 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const picks = [];
   const preferredDiscoveryArtists = candidates.slice(0, 160);
   const seenRecommendationKeys = new Set();
+  const allowInjectedTestFixtures = env.MIGRATION_TEST_MODE === "true" &&
+    Array.isArray(options.testCandidateTracks) && options.testCandidateTracks.length > 0;
   const rankedTracks = uniqueTracks([
     ...genreBatches.flat(), ...batches.flat(), ...yandexCatalog, ...deezerFallback,
     ...reusableCandidateTracks
   ])
+    // Deterministic fixtures are allowed only in the explicit test harness.
+    // They must never be reused from a cache or leak into a user-facing command.
+    .filter(track => allowInjectedTestFixtures || !isSyntheticMusicTrack(track))
     .filter(track => {
       const key = recommendationTrackKey(track);
       if (!key || seenRecommendationKeys.has(key)) return false;
