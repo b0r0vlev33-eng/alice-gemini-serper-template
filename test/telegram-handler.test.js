@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleTelegramWebhook, isWatchedDynamic, getTmdbPageCandidates, mergeCinemaCandidates, getTodayNewsSnapshot } from "../src/telegram-handler.js";
-import { handleSpotifyCommand, isRussianLanguageTrack } from "../src/spotify-handler.js";
+import { handleSpotifyCommand, isRussianLanguageTrack, extractSpotifyRecommendationText } from "../src/spotify-handler.js";
 import { handleAliceRequest } from "../src/alice-handler.js";
 import worker from "../src/worker.js";
 import { handleSpotifyLogin, handleSpotifyCallback } from "../src/spotify-oauth.js";
@@ -59,8 +59,10 @@ test("Spotify command reports missing Cloudflare credentials without crashing", 
 test("Spotify recommendation expansion modes fall back safely when no providers are configured", async () => {
   for (const phrase of ["расширь поиск", "знакомые исполнители"]) {
     const result = await handleSpotifyCommand(phrase, "123", {});
-    assert.match(result, /Яндекс Музыки/);
-    assert.match(result, /Spotify/);
+    const text = extractSpotifyRecommendationText(result);
+    assert.match(text, /Яндекс Музыки/);
+    assert.match(text, /Spotify/);
+    assert.match(text, /Deezer|резервный каталог/i);
   }
 });
 
