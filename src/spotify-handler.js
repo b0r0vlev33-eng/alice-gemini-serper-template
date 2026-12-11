@@ -340,16 +340,44 @@ async function getMusicProfile(accessToken, env = {}, options = {}) {
 function escapeTelegram(value) {
   return String(value || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
-function renderMusicProfile(profile) {
-  const artists = profile.artists.slice(0,8).map((a,i)=>(i+1)+". "+escapeTelegram(a.name)).join("\n") || "Пока нет списка исполнителей.";
-  const tracks = profile.tracks.slice(0,8).map((t,i)=>(i+1)+". "+escapeTelegram(t.name)+" — "+escapeTelegram((t.artists||[]).map(a=>a.name).join(", "))).join("\n") || "Пока нет списка треков.";
-  const tracksHeading = profile.topTracksAvailable ? "Топ треков" : "Треки из недавних и любимых";
+export function renderMusicProfile(profile = {}) {
+  const yandex = profile.yandexMusic || {};
+  const spotifyArtists = Array.isArray(profile.artists) ? profile.artists : [];
+  const yandexArtists = Array.isArray(yandex.artists) ? yandex.artists : [];
+  const allArtists = [...new Map([...spotifyArtists, ...yandexArtists].map(artist => [
+    normalizeMusicArtistKey(artist?.name), artist
+  ]).filter(([key]) => key)).values()];
+  const yandexTracks = [...(yandex.recent || []), ...(yandex.saved || [])];
+  const allTracks = [...new Map([...(profile.tracks || []), ...yandexTracks].map(track => [
+    recommendationTrackKey(track), track
+  ]).filter(([key]) => key)).values()];
+  const artists = allArtists.slice(0, 10).map((artist, index) =>
+    (index + 1) + ". " + escapeTelegram(artist.name)
+  ).join("\n") || "Пока нет списка исполнителей.";
+  const tracks = allTracks.slice(0, 10).map((track, index) =>
+    (index + 1) + ". " + escapeTelegram(track.name) + " — " +
+    escapeTelegram((track.artists || []).map(artist => artist.name).join(", "))
+  ).join("\n") || "Пока нет списка треков.";
   const primaryGenres = profile.primaryGenres || profile.genres || [];
   const broadGenres = profile.broadGenres || [];
   const genres = primaryGenres.length
-    ? primaryGenres.map(escapeTelegram).join(", ") + (broadGenres.length ? "\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
+    ? primaryGenres.map(escapeTelegram).join(", ") +
+      (broadGenres.length ? "\nБазовые стили: " + broadGenres.map(escapeTelegram).join(", ") : "")
     : "Пока не удалось получить подтверждённые жанры из музыкальных каталогов.";
-  return "<b>Твой музыкальный профиль Spotify</b>\n\n<b>Ведущие жанры по Spotify и музыкальным каталогам</b>\n"+genres+"\n\n<b>Топ исполнителей за последние 6 месяцев</b>\n"+artists+"\n\n<b>"+tracksHeading+"</b>\n"+tracks+"\n\nНедавно прослушано: "+profile.recent.length+" треков; в любимых: "+profile.saved.length+".";
+  const spotifyStatus = profile.spotifyConnected
+    ? (profile.spotifyDataAvailable ? "подключён" : "подключён, но каталог временно не отдал свежие данные")
+    : "не подключён";
+  const yandexStatus = yandex.connected ? "подключена" : "не подключена";
+  const spotifyCounts = "Spotify — история: " + (profile.recent || []).length +
+    "; любимые треки: " + (profile.saved || []).length + ".";
+  const yandexCounts = "Яндекс Музыка — история: " + (yandex.recent || []).length +
+    "; лайки: " + (yandex.saved || []).length + ".";
+  return "<b>Общий музыкальный профиль Spotify + Яндекс Музыка</b>\n\n" +
+    "Spotify: " + spotifyStatus + ".\nЯндекс Музыка: " + yandexStatus + ".\n\n" +
+    "<b>Ведущие жанры</b>\n" + genres + "\n\n" +
+    "<b>Исполнители из подключённых источников</b>\n" + artists + "\n\n" +
+    "<b>Треки профиля</b>\n" + tracks + "\n\n" +
+    spotifyCounts + "\n" + yandexCounts;
 }
 async function getListenedTrackIds(accessToken) {
   const paths = [
@@ -1758,7 +1786,21 @@ export async function handleSpotifyCommand(text, chatId, env = {}, options = {})
     const accessToken = await getAccessToken(env);
 
     if (/^(?:мой музыкальный профиль|мой музыкальный вкус|музыкальный профиль|анализ музыки|spotify профиль)$/i.test(value) || value.toLowerCase() === "/music_profile") {
-      return renderMusicProfile(await getMusicProfile(accessToken, env));
+      const [liveProfile, cachedProfile, yandexProfile] = await Promise.all([
+        getMusicProfile(accessToken, env).catch(error => {
+          console.warn("Spotify profile display refresh failed:", error?.name || "Error");
+          return null;
+        }),
+        getJson(env.DB, "music-profile/chat-" + String(chatId) + ".json", null).catch(() => null),
+        maybeSyncYandexMusicProfile(env, undefined, options.executionCtx)
+      ]);
+      const spotifyProfile = mergeMusicProfiles(liveProfile || {}, cachedProfile || {}) || {};
+      return renderMusicProfile({
+        ...spotifyProfile,
+        yandexMusic: yandexProfile,
+        spotifyConnected: Boolean(accessToken),
+        spotifyDataAvailable: hasUsableMusicProfile(liveProfile || {}) || hasUsableMusicProfile(cachedProfile || {})
+      });
     }
     if (/^(?:персональные рекомендации|подбери мне музыку|посоветуй музыку|моя музыка|что мне послушать)$/i.test(value) || value.toLowerCase() === "/music_recommend") {
       return await personalizedMusic(accessToken, chatId, env.DB, env, "new", options);
