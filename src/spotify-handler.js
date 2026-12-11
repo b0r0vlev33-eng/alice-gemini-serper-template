@@ -642,28 +642,48 @@ function addGenreVotes(target, values, source) {
 let musicBrainzRequestQueue = Promise.resolve();
 let musicBrainzLastRequestAt = 0;
 async function fetchGenreJson(url, timeoutMs = 4500) {
+  const isMusicBrainz = String(url).startsWith("https://musicbrainz.org/ws/2/");
   const perform = async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(url, {
-        headers: {
-          "User-Agent": "PersonalMusicBot/1.0 (music metadata)",
-          "Accept": "application/json"
-        },
-        signal: controller.signal
-      });
-      return response.ok ? await response.json().catch(() => null) : null;
-    } catch { return null; }
-    finally { clearTimeout(timer); }
+    for (let attempt = 0; attempt < (isMusicBrainz ? 2 : 1); attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, {
+          headers: {
+            "User-Agent": "PersonalMusicBot/1.0 (https://github.com/b0r0vlev33-eng/alice-gemini-serper-template)",
+            "Accept": "application/json"
+          },
+          signal: controller.signal
+        });
+        if (response.ok) return await response.json().catch(() => null);
+        if (isMusicBrainz && attempt === 0 && (response.status === 429 || response.status === 503 || response.status >= 500)) {
+          const retryAfter = Number(response.headers.get("Retry-After") || 0);
+          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(5000, retryAfter * 1000)
+            : 1500;
+          await new Promise(resolve => setTimeout(resolve, waitMs));
+          continue;
+        }
+        return null;
+      } catch {
+        if (isMusicBrainz && attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          continue;
+        }
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return null;
   };
-  if (!String(url).startsWith("https://musicbrainz.org/ws/2/")) return perform();
+  if (!isMusicBrainz) return perform();
   const previous = musicBrainzRequestQueue;
   let release;
   musicBrainzRequestQueue = new Promise(resolve => { release = resolve; });
   await previous;
   try {
-    const waitMs = Math.max(0, musicBrainzLastRequestAt + 1000 - Date.now());
+    const waitMs = Math.max(0, musicBrainzLastRequestAt + 1100 - Date.now());
     if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
     musicBrainzLastRequestAt = Date.now();
     return await perform();
