@@ -1093,6 +1093,16 @@ export function getMusicFeedbackSignals(feedback = {}) {
   };
 }
 
+export function getMusicFeedbackScoreBonus(track, likedArtists = [], likedGenres = []) {
+  const likedArtistKeys = new Set((likedArtists || []).map(normalizeMusicArtistKey).filter(Boolean));
+  const artistMatch = (track?.artists || []).some(artist => likedArtistKeys.has(normalizeMusicArtistKey(artist?.name)));
+  const genreKey = normalizeGenre(track?._discoveryGenre || "");
+  const likedGenreMatch = Boolean(genreKey && (likedGenres || []).some(genre =>
+    normalizeGenre(genre) === genreKey || genreKey.includes(normalizeGenre(genre))
+  ));
+  return (artistMatch ? 35 : 0) + (likedGenreMatch ? 15 : 0);
+}
+
 export function normalizeSharedMusicPreferences(preferences = []) {
   const result = { likedArtists: [], avoidedArtists: [], likedGenres: [], avoidedGenres: [] };
   for (const item of Array.isArray(preferences) ? preferences : []) {
@@ -1460,7 +1470,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       seenRecommendationKeys.add(key);
       return true;
     })
-    .sort((a, b) => scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) - scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres));
+    .sort((a, b) =>
+      (scoreMusicDiscoveryTrack(b, preferredDiscoveryArtists, searchGenres) +
+        getMusicFeedbackScoreBonus(b, likedArtistNames, sharedLikedGenres)) -
+      (scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres) +
+        getMusicFeedbackScoreBonus(a, likedArtistNames, sharedLikedGenres))
+    );
   // First pass prioritizes one track per artist. A second, softer pass below
   // may use a second track from an artist only if the catalog cannot fill the list.
   const diversityCandidates = [...rankedTracks];
