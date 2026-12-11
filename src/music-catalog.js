@@ -308,7 +308,13 @@ export function parseImudbRostovBands(html, placePageUrl = "https://imudb.co/pla
       [/post-?punk/i, "Post-Punk"],
       [/trance/i, "Trance"]
     ];
-    for (const [patternGenre, label] of genreRules) if (patternGenre.test(rawLabel) && !genres.includes(label)) genres.push(label);
+    for (const [patternGenre, label] of genreRules) {
+      if (!patternGenre.test(rawLabel) || genres.includes(label)) continue;
+      if (label === "Death Metal" && genres.some(item => item.includes("Death Metal"))) continue;
+      if (label === "Black Metal" && genres.some(item => item.includes("Black Metal"))) continue;
+      if (label === "Folk Metal" && genres.some(item => item.includes("Folk Metal"))) continue;
+      genres.push(label);
+    }
     const href = match[1].startsWith("http") ? match[1] : "https://imudb.co" + match[1];
     const yearMatch = rawLabel.match(/\b((?:19|20)\d{2})\b/);
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
