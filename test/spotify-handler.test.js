@@ -250,3 +250,36 @@ test("music catalog analytics command works without a Spotify token", async () =
   assert.match(result, /Ростов-на-Дону/);
   assert.match(result, /Altwall: обновлён/);
 });
+
+test("Russian recommendations allow unfamiliarity filtering to be bypassed for known Russian acts", () => {
+  const track = { id: "ru-familiar-new", name: "Новый трек", artists: [{ name: "AMATORY" }] };
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [track],
+    picks,
+    mode: "russian",
+    familiarArtists: new Set(["amatory"]),
+    likedArtists: new Set(),
+    limit: 10
+  });
+  assert.deepEqual(picks.map(item => item.id), ["ru-familiar-new"]);
+});
+
+test("recommendation selection allows no more than half of a full list to be already listened", () => {
+  const listened = Array.from({ length: 10 }, (_, i) => ({
+    id: "old-" + i, name: "Прослушанный трек " + i, artists: [{ name: "Артист старый " + i }]
+  }));
+  const fresh = Array.from({ length: 10 }, (_, i) => ({
+    id: "new-" + i, name: "Новый трек " + i, artists: [{ name: "Артист новый " + i }]
+  }));
+  const exclusionIndex = createMusicExclusionIndex({ yandexProfile: { recent: listened } });
+  const picks = [];
+  addEligibleRecommendationTracks({
+    candidates: [...listened, ...fresh],
+    picks,
+    exclusionIndex,
+    limit: 10
+  });
+  assert.equal(picks.length, 10);
+  assert.equal(picks.filter(item => exclusionIndex.hasListened(item)).length, 5);
+});
