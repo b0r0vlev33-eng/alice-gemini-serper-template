@@ -377,3 +377,42 @@ test("Russian selector accepts Cyrillic tracks while rejecting foreign tracks", 
   });
   assert.deepEqual(picks.map(track => track.id), ["ru1"]);
 });
+
+test("Telegram music cards include album, year, verified genre sources, catalog links and feedback buttons", () => {
+  const [message] = buildTrackRecommendationMessages("Русская музыка", [{
+    id: "yandex-42",
+    name: "Новый трек",
+    artists: [{ name: "AMATORY" }],
+    album: {
+      name: "Альбом",
+      release_date: "2025-03-10",
+      external_urls: { yandex: "https://music.yandex.ru/album/7" }
+    },
+    external_urls: { yandex: "https://music.yandex.ru/album/7/track/42" },
+    genreInfo: {
+      genres: [{ name: "Alternative Metal" }],
+      sources: ["Altwall"],
+      sourceLinks: ["https://altwall.net/artist/amatory"]
+    }
+  }], "Не более половины подборки — уже прослушанные треки.");
+  assert.match(message.text, /Альбом: Альбом/);
+  assert.match(message.text, /Жанры: Alternative Metal/);
+  assert.match(message.text, /Источники жанров: Altwall/);
+  assert.match(message.text, /2025/);
+  assert.match(message.text, /music\.yandex\.ru\/album\/7\/track\/42/);
+  assert.match(message.text, /altwall\.net/);
+  assert.match(message.text, /youtube\.com\/results/);
+  assert.deepEqual(message.reply_markup.inline_keyboard[0].map(button => button.callback_data), ["mf:l:yandex-42", "mf:d:yandex-42"]);
+});
+
+test("Alice voice music summary includes artist, track, verified genre and release year", () => {
+  const summary = buildVoiceTrackSummary("Подборка", [{
+    name: "Новый трек",
+    artists: [{ name: "AMATORY" }],
+    album: { release_date: "2025-03-10" },
+    genreInfo: { genres: [{ name: "Alternative Metal" }] }
+  }], "", 4);
+  assert.match(summary, /AMATORY — Новый трек/);
+  assert.match(summary, /Alternative Metal/);
+  assert.match(summary, /2025/);
+});
