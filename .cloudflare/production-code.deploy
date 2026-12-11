@@ -243,3 +243,13 @@ RUN_OWNER_TELEGRAM_SELF_TEST=true
 Production promotion includes the tested bounded-concurrency music catalog refresh. Run the owner-only Telegram self-test once after deployment.
 
 Promote the isolated-tested DARKSIDE lower-concurrency fetch, catalog error handling, and refreshed IMUDB/Rostov source coverage to production. Preserve the existing two Cron schedules and Telegram webhook.
+
+Music catalog reliability promotion — isolated verification completed 2026-12-11:
+- Full automated tests passed on commit 1ba079a03c8cf5fde3ae5055239043abf51ba63e.
+- Isolated Cloudflare workflow 48723430979 completed successfully, including Worker health/D1, Alice routes, Telegram recommendation feedback, cinema/news/marketplace smoke tests, and music catalog refresh.
+- Catalog snapshot: 6,000 artists, 233 genres, 1,358 with attributed metadata, 980 Russian artists, 162 Rostov artists (86 current / 76 historical); 69 newly found artists.
+- Source refresh diagnostics: Altwall genres/artists; RostovRock 47; Strah 54; IMUDB-Rostov 25; MetalUnderground 269; TheMetalNet 60; IMUDB 662; DARKSIDE 1,026 records (WX pages; 7 Russian entries); zero failed sources.
+- Direct DARKSIDE page probe returned HTTP 200 and parsed 1,045 band links; catalog refresh and source probes passed in isolated Worker.
+- Preserve the existing two production Cron schedules exactly (daily 04:00 UTC and Friday 16:00 UTC). Do not add, remove, or modify schedules.
+- Promote the exact tested branch commit, then verify production Worker health/integrations, production catalog refresh, existing Telegram webhook, owner-only Telegram self-test delivery, and unchanged schedules.
+- Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration.
