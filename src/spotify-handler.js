@@ -1397,7 +1397,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       // profile/catalog artists and broad genre terms concurrently, but never
       // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
-        ? ["русский металл", "русский металкор", "русский дэткор"]
+        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
       const artistNames = [...new Set(candidates.slice(0, mode === "russian" ? 16 : 6).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
@@ -1437,7 +1437,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     let tracks = exactTracks;
     if (!exactTracks.length || mode === "russian") {
       const terms = mode === "russian"
-        ? ["русский металл", "русский металкор", "русский дэткор"]
+        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
       const broadTracks = (await Promise.all(terms.map(term =>
         searchDeezerTracks(term, 50, timeoutMs).catch(() => [])
