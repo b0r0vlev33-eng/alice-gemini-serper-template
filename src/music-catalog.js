@@ -225,7 +225,7 @@ export function parseTheMetalNetRussianBands(html) {
     const key = name.toLocaleLowerCase("ru").replace(/ё/g, "е");
     const href = match[1].startsWith("http") ? match[1] : "https://themetalnet.com" + match[1];
     const current = entries.get(key) || {
-      name, genres: [], sources: ["TheMetalNet", "MusicBrainz"], urls: [],
+      name, genres: [], sources: ["TheMetalNet"], urls: [],
       country: "Россия",
       artistType: "group",
       city: cityYearMatch ? cityYearMatch[1].trim() : "",
