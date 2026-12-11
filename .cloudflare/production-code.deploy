@@ -219,3 +219,9 @@ Production code deployment retry 2:
 - No schedule changes are permitted.
 
 Promotion retry after correcting Cron API parsing and restoring the missing 03:00 catalog schedule; keep the two existing schedules unchanged.
+
+Final controlled production promotion retry 2026-12-11:
+- Latest workflow tests pass after correcting production Cron API parsing.
+- Current production Cron API confirms two existing schedules: 04:00 MSK and Friday 19:00 MSK; restore only the previously approved missing 03:00 MSK catalog refresh, yielding the three approved schedules.
+- Deploy the isolated-tested Worker code with a temporary Wrangler config that omits [triggers], then verify the exact three approved schedules after promotion.
+- Preserve @MyMetalAssistantBot, its webhook, production D1 data, secrets, and all other configuration. Run the existing owner-only self-test and production smoke checks in the workflow.
