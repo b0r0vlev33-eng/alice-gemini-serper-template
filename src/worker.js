@@ -586,6 +586,39 @@ export default {
       return Response.json({ ok: true, testOnly: true, telegramDelivery: false, results });
     }
 
+    if (url.pathname === "/api/music/deezer-search-probe-test") {
+      if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405 });
+      if (!env.CRON_SECRET || request.headers.get("authorization") !== "Bearer " + env.CRON_SECRET) {
+        return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
+      const queries = [
+        'artist:"Gojira"', "Gojira", 'artist:"Motionless In White"',
+        'artist:"Spiritbox"', 'artist:"Слот"', "русский металл",
+        "Russian metal", "metalcore", "progressive metal"
+      ];
+      const results = await mapInBatches(queries, 4, async query => {
+        try {
+          const tracks = await searchDeezerTracks(query, 50, 3500);
+          return {
+            query,
+            count: tracks.length,
+            datedCount: tracks.filter(track => /^(?:19|20)\\d{2}/.test(String(track.album?.release_date || ""))).length,
+            samples: tracks.slice(0, 5).map(track => ({
+              id: track.id,
+              title: track.name,
+              artist: track.artists?.[0]?.name || "",
+              album: track.album?.name || "",
+              releaseDate: track.album?.release_date || ""
+            }))
+          };
+        } catch (error) {
+          return { query, count: 0, error: String(error?.name || "Error") };
+        }
+      });
+      return Response.json({ ok: true, testOnly: true, productionDataAccessed: false, results });
+    }
+
     if (url.pathname === "/api/spotify/catalog-diagnostic") {
       if (env.MIGRATION_TEST_MODE !== "true") return Response.json({ ok: false }, { status: 404 });
       if (request.method !== "POST") return Response.json({ ok: false }, { status: 405 });
