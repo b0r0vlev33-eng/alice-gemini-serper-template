@@ -1304,13 +1304,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         const cacheKey = "music-metadata/release-year-v18/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
-          load: () => getCachedMusicMetadata(env.DB, cacheKey, async () => {
-            const musicBrainzDate = await getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName, env, isrc);
-            if (validMusicReleaseDate(musicBrainzDate)) return musicBrainzDate;
-            // MusicBrainz can lack Russian/independent releases. Use the existing
-            // strict trusted-domain search fallback only after identifier-based lookups.
-            return getWebAlbumReleaseYear(artistName, albumName, env, trackName);
-          }, 30 * 86400000)
+          load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
+            getMusicBrainzAlbumReleaseDate(artistName, albumName, trackName, env, isrc), 30 * 86400000)
         });
       }
     }
