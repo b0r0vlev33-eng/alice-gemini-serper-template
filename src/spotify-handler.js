@@ -667,8 +667,10 @@ let musicBrainzRequestQueue = Promise.resolve();
 let musicBrainzLastRequestAt = 0;
 async function fetchGenreJson(url, timeoutMs = 4500) {
   const isMusicBrainz = String(url).startsWith("https://musicbrainz.org/ws/2/");
+  const isDeezer = String(url).startsWith("https://api.deezer.com/");
+  const maxAttempts = isMusicBrainz ? 2 : isDeezer ? 3 : 1;
   const perform = async () => {
-    for (let attempt = 0; attempt < (isMusicBrainz ? 2 : 1); attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -680,18 +682,20 @@ async function fetchGenreJson(url, timeoutMs = 4500) {
           signal: controller.signal
         });
         if (response.ok) return await response.json().catch(() => null);
-        if (isMusicBrainz && attempt === 0 && (response.status === 429 || response.status === 503 || response.status >= 500)) {
+        const transientFailure = response.status === 429 || response.status === 503 || response.status >= 500;
+        if ((isMusicBrainz || isDeezer) && attempt < maxAttempts - 1 && transientFailure) {
           const retryAfter = Number(response.headers.get("Retry-After") || 0);
+          const defaultWait = isDeezer ? 350 * (attempt + 1) : 1500;
           const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-            ? Math.min(5000, retryAfter * 1000)
-            : 1500;
+            ? Math.min(isDeezer ? 2000 : 5000, retryAfter * 1000)
+            : defaultWait;
           await new Promise(resolve => setTimeout(resolve, waitMs));
           continue;
         }
         return null;
       } catch {
-        if (isMusicBrainz && attempt === 0) {
-          await new Promise(resolve => setTimeout(resolve, 1200));
+        if ((isMusicBrainz || isDeezer) && attempt < maxAttempts - 1) {
+          await new Promise(resolve => setTimeout(resolve, isDeezer ? 350 * (attempt + 1) : 1200));
           continue;
         }
         return null;
@@ -1257,7 +1261,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v9/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v10/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId))
       });
     }
@@ -1285,7 +1289,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v10/" + trackId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v11/" + trackId, async () =>
           getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
@@ -1311,7 +1315,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v19/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v20/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
