@@ -685,7 +685,8 @@ export default {
           USER_PROFILE_PREFERENCES: profile.profile.preferences || []
         };
         const result = await handleSpotifyCommand(command, profile.id, profileEnv, {
-          testCandidateTracks: isolatedMusicCandidateSeed()
+          testCandidateTracks: isolatedMusicCandidateSeed(),
+          allowSyntheticFixtures: true
         });
         const summary = classifySpotifyRecommendationResult(result);
         const tracks = Array.isArray(result?.voiceRecommendations) ? result.voiceRecommendations : [];
