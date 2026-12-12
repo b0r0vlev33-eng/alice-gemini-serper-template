@@ -413,10 +413,12 @@ jobs:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
         run: |
           set -euo pipefail
-          response="$(curl --fail --silent --show-error --max-time 45 \
-            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+          response="$(curl --fail --silent --show-error --max-time 90 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" -H "Content-Type: application/json" \
+            --data '{"albumIds":["845416232","12897286","976222771","848499312","14562658","13849376","75723852","599674652","1154419381","846809252","1031775","56731842","971620111","631780011","14790723","216650","1134946771","3535971","1050848872","589673702","597324202","708675","6958385","320449827","408999797","91973","265772892","766075981","432825717","75370452","13278699","127596412","450044865","157398","314065237","91092302"]}' \
             https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/release-date-probe-test)"
           echo "$response" | jq '{ok, testOnly, productionDataAccessed, results}'
+          echo "$response" | jq -e '.results | length >= 30'
           echo "$response" | jq -e '.testOnly == true and .productionDataAccessed == false'
 
       - name: Verify all five live music recommendation modes, provenance, years, genres, and listened cap
