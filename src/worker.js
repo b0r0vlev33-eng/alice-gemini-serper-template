@@ -815,8 +815,9 @@ export default {
       try {
         const result = await handleSpotifyCommand(command, testProfileId, env, useLiveProviders
         ? {
-          ...(url.searchParams.get("telegram") === "true" ? { fast: true, telegram: true } : {}),
-          // Never reuse a previous candidate pool in the live-provider gate.
+          ...(url.searchParams.get("telegram") === "true" ? { telegram: true } : {}),
+          // Exercise the real Telegram recommendation path, including reserve
+          // catalog waves; fast mode is reserved for Alice voice latency tests.
           forceLiveCatalog: true
         }
         : {
