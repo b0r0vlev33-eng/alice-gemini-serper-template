@@ -408,6 +408,17 @@ jobs:
           if ! echo "$response" | jq -e '[.results[] | select(.name == "More Hate Russian metal label catalog" and .status == 200 and .parsedBandCount >= 100)] | length == 1' >/dev/null; then
             echo "::warning::More Hate label roster is unavailable or its parser found too few groups; other catalogues remain active."
           fi
+      - name: Diagnose live release-year providers in isolated Worker
+        env:
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 45 \
+            -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
+            https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/release-date-probe-test)"
+          echo "$response" | jq '{ok, testOnly, productionDataAccessed, results}'
+          echo "$response" | jq -e '.testOnly == true and .productionDataAccessed == false'
+
       - name: Verify all five live music recommendation modes, provenance, years, genres, and listened cap
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
