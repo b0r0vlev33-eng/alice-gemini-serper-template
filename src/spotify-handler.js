@@ -758,12 +758,13 @@ async function getDeezerGenresById(artistId, timeoutMs = 7000) {
   }
   return [...new Map(values.map(value => [normalizeGenre(value), value])).values()];
 }
-async function getDeezerAlbumReleaseDate(albumId, artistName = "", albumName = "", timeoutMs = 7000) {
+async function getDeezerAlbumReleaseDate(albumId, artistName = "", albumName = "", timeoutMs = 7000, directOnly = false) {
   const id = String(albumId || "").replace(/^deezer-album-/, "");
   if (!/^\d+$/.test(id)) return "";
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
   const directDate = validMusicReleaseDate(detail?.release_date);
   if (directDate) return directDate;
+  if (directOnly) return "";
 
   // Deezer's album-detail endpoint can omit release_date while its album
   // search index has it. Accept only an exact normalized album + artist match.
@@ -1160,6 +1161,8 @@ const CURATED_ARTIST_GENRES = new Map([
   ["totem", [{ source: "Altwall", genres: ["Melodic Metalcore"] }]],
   ["akado", [{ source: "Altwall", genres: ["Nu Metal", "Visual Kei"], url: "https://altwall.net/genres.php?show=21" }]],
   ["tracktor bowling", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal"], url: "https://altwall.net/genres.php?show=21" }]],
+  ["jane air", [{ source: "Altwall", genres: ["Alternative Rock"], url: "https://altwall.net/groups.php?show=janeair" }]],
+  ["слот", [{ source: "Altwall", genres: ["Alternative Rock"], url: "https://altwall.net/groups.php?show=slot" }]],
   ["louna", [{ source: "Altwall", genres: ["Alternative Rock", "Nu Metal", "Post-Grunge"], url: "https://altwall.net/groups.php?show=louna" }]],
   ["wildways", [{ source: "Altwall", genres: ["Mainstream Post-Hardcore", "Melodic Metalcore"], url: "https://altwall.net/groups.php?show=wildways" }]],
   ["сруб", [{ source: "Altwall", genres: ["Coldwave", "Folk", "Post-Black Metal", "Post-Punk"], url: "https://altwall.net/groups.php?show=srub" }]],
@@ -2297,13 +2300,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     if (!releaseDate && isDeezer && /^\d+$/.test(albumId)) {
       releaseDate = validMusicReleaseDate(await getCachedMusicMetadata(
         env.DB, "music-metadata/deezer-album/v13/" + albumId,
-        () => getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name)
+        () => getDeezerAlbumReleaseDate(
+          albumId, track.artists?.[0]?.name, track.album?.name,
+          options.fast ? 2500 : 7000, Boolean(options.fast)
+        )
       ));
     }
     if (!releaseDate && isDeezer && /^\d+$/.test(trackId)) {
       const metadata = await getCachedMusicMetadata(
         env.DB, "music-metadata/deezer-track/v13/" + trackId,
-        () => getDeezerTrackMetadata(trackId), 14 * 86400000
+        () => getDeezerTrackMetadata(trackId, options.fast ? 2500 : 7000), 14 * 86400000
       );
       releaseDate = validMusicReleaseDate(metadata?.releaseDate || "");
     }
