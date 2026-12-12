@@ -2047,8 +2047,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // candidates; return an honest empty-state only after those sources are tried.
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
-    ...candidates.slice(0, options.telegram ? 24 : (mode === "russian" ? 24 : 8))
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 20 : 18) : options.fast ? (mode === "russian" ? 10 : 6) : (mode === "russian" ? 16 : 9));
+    ...candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : options.fast ? 8 : (mode === "russian" ? 24 : 8))
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 8 : 6) : options.fast ? (mode === "russian" ? 5 : 4) : (mode === "russian" ? 10 : 6));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
@@ -2075,13 +2075,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       // profile/catalog artists and broad genre terms concurrently, but never
       // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
-        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore", "русский рок", "русская альтернатива", "Russian alternative metal", "Russian hardcore"]
-        : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
-      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 48 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
+        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор"]
+        : ["metalcore", "progressive metal", "deathcore"];
+      const artistNames = [...new Set(candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : (mode === "russian" ? 10 : 8)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, name =>
-          searchDeezerArtistTracks(name, 20, options.telegram ? 4500 : 850), 8),
-        Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 9 : 5) : 2).map(term =>
+          searchDeezerArtistTracks(name, 20, options.telegram ? 4500 : 850), 4),
+        Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 4 : 3) : 2).map(term =>
           searchDeezerTracks(term, 40, options.telegram ? 4500 : 850).catch(() => [])
         ))
       ]);
@@ -2237,11 +2237,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
 
     // Deezer is queried only if Yandex still cannot complete the list.
     if (picks.length < recommendationTarget) {
-      const reserveDeezerArtistTerms = options.telegram ? candidates.slice(24, 48) : options.fast ? candidates.slice(16, 22) : candidates.slice(24, 40);
+      const reserveDeezerArtistTerms = options.telegram ? candidates.slice(16, 32) : options.fast ? candidates.slice(8, 14) : candidates.slice(24, 40);
       const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, name =>
         searchDeezerArtistTracks(name, 20, options.telegram ? 5000 : options.fast ? 3200 : 7000),
-      options.fast ? 12 : 4);
-      const reserveDeezerBatches = await Promise.all(["metalcore", "progressive metal", "death metal", "black metal", "doom metal"].map(term =>
+      4);
+      const reserveDeezerBatches = await Promise.all(["metalcore", "progressive metal", "deathcore"].map(term =>
         searchDeezerTracks(term, 50, options.telegram ? 5000 : options.fast ? 3200 : 7000).catch(() => [])
       ));
       const reserveDeezer = uniqueTracks([
@@ -2260,10 +2260,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // first bounded wave. Continue through later verified artists before
   // returning a short list; generic "Russian metal" searches are too noisy.
   if (mode === "russian" && picks.length < recommendationTarget) {
-    const reserveRussianNames = candidates.slice(48, 180);
+    const reserveRussianNames = candidates.slice(24, 48);
     const reserveRussianBatches = await searchInWaves(reserveRussianNames, name =>
       searchDeezerArtistTracks(name, 20, options.telegram ? 5000 : 7000),
-    12);
+    4);
     const reserveRussianTracks = uniqueTracks(reserveRussianBatches.flat());
     diversityCandidates.push(...reserveRussianTracks);
     addEligibleRecommendationTracks({ candidates: reserveRussianTracks, ...selectionRules });
