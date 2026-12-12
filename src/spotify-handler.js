@@ -1279,13 +1279,16 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const artistJobs = new Map();
   const albumJobs = new Map();
   const trackJobs = new Map();
+  let artistIdJobCount = 0;
+  let artistNameJobCount = 0;
 
   for (const track of deezerTracks) {
     const artistId = String(track._deezerArtistId || track.artists?.[0]?.id || "").replace(/^deezer-artist-/, "");
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const artistName = String(track.artists?.[0]?.name || "").trim();
-    if (artistId && !artistJobs.has(artistId)) {
+    if (artistId && artistIdJobCount < 80 && !artistJobs.has(artistId)) {
+      artistIdJobCount++;
       artistJobs.set(artistId, {
         fallback: [],
         load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-artist/" + artistId, async () => {
@@ -1307,7 +1310,8 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         )
       });
     }
-    if (artistName && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
+    if (artistName && artistNameJobCount < 80 && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
+      artistNameJobCount++;
       artistJobs.set("name:" + artistName.toLocaleLowerCase("ru"), {
         fallback: { genres: [], sources: [], sourceCount: 0, sourceLinks: [] },
         load: () => getSupplementalDeezerArtistInfo(artistName, env)
@@ -1355,7 +1359,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const trackName = String(track.name || "").trim();
     const isrc = String(track._deezerIsrc || track.external_ids?.isrc || trackMetadata?.isrc || "").trim().toUpperCase();
     const curatedRelease = getCuratedAlbumReleaseDate(artistName, albumName);
-    if (!albumDate && !trackDate && !curatedRelease && artistName && trackName) {
+    if (releaseJobs.size < 80 && !albumDate && !trackDate && !curatedRelease && artistName && trackName) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
@@ -2356,7 +2360,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
     // Date-less candidates are discarded, then replaced from a wider verified
     // provider pool rather than stopping after a tiny reserve sample.
-    for (let offset = 0; offset < Math.min(reservePool.length, 120) && picks.length < recommendationTarget; offset += 8) {
+    const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 40 : 80);
+    for (let offset = 0; offset < reserveLimit && picks.length < recommendationTarget; offset += 8) {
       const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
         .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
