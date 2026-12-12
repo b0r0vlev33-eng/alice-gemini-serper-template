@@ -603,7 +603,7 @@ export default {
           return {
             query,
             count: tracks.length,
-            datedCount: tracks.filter(track => /^(?:19|20)\\d{2}/.test(String(track.album?.release_date || ""))).length,
+            datedCount: tracks.filter(track => /^(?:19|20)\d{2}/.test(String(track.album?.release_date || ""))).length,
             samples: tracks.slice(0, 5).map(track => ({
               id: track.id,
               title: track.name,
