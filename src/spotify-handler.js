@@ -586,7 +586,7 @@ export function addEligibleRecommendationTracks({
       if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
       if (mode === "familiar") {
         if (!artistKeys.some(name => familiarArtists.has(name))) continue;
-      } else if (mode === "adjacent" &&
+      } else if (mode !== "russian" && mode !== "personal" && mode !== "foreign" &&
         artistKeys.some(name => familiarArtists.has(name) && !likedArtists.has(name))) continue;
       if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
       for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
