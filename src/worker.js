@@ -851,6 +851,9 @@ export default {
       const allTracksProviderBacked = summary.trackCount > 0 && providerTrackCount === summary.trackCount &&
         uniqueProviderTrackCount === summary.trackCount && callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
       const verified = summary.ok && (!useLiveProviders || (allTracksProviderBacked && withinListenedCap));
+      const musicDebug = useLiveProviders
+        ? await getJson(env.DB, "music-debug/chat-" + testProfileId + ".json", null).catch(() => null)
+        : null;
       return Response.json({
         ok: verified,
         readOnly: true,
@@ -875,6 +878,7 @@ export default {
           genreCount,
           hasSyntheticCatalog
         },
+        debug: musicDebug,
         recommendationText: recommendationText.slice(0, 16000)
       }, { status: verified ? 200 : 502 });
       } catch (error) {
