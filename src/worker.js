@@ -593,9 +593,13 @@ export default {
         return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
       }
       const queries = [
-        'artist:"Gojira"', "Gojira", 'artist:"Motionless In White"',
-        'artist:"Spiritbox"', 'artist:"Слот"', "русский металл",
-        "Russian metal", "metalcore", "progressive metal"
+        "Gojira", "Motionless In White", "Spiritbox", "Слот", "СЛОТ",
+        "AMATORY", "Louna", "Stigmata", "Wildways", "Jane Air",
+        "Tracktor Bowling", "Нуки", "Психея", "Эпидемия", "Ария",
+        "Catharsis", "Lumen", "Animal ДжаZ", "Пилот", "7раса",
+        "7000$", "Анакондаз", "Second to Sun", "Shokran",
+        "русский металл", "русский металкор", "Russian metal",
+        "metalcore", "progressive metal"
       ];
       const results = await mapInBatches(queries, 4, async query => {
         try {
