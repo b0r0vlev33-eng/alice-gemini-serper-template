@@ -2311,6 +2311,22 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     }
   }
 
+  if (env.MIGRATION_TEST_MODE === "true" && String(chatId || "").startsWith("migration-test-")) {
+    await putJson(env.DB, "music-debug/chat-" + String(chatId) + ".json", {
+      mode,
+      candidateArtistCount: candidates.length,
+      candidateArtists: candidates.slice(0, 60),
+      yandexTrackCount: yandexCatalog.length,
+      deezerTrackCount: deezerFallback.length,
+      rankedTrackCount: rankedTracks.length,
+      diversityTrackCount: diversityCandidates.length,
+      confirmedTrackCount: picks.length,
+      spotifyRateLimited,
+      hasReusableCandidateCache,
+      searchGenres
+    }).catch(() => {});
+  }
+
   let nextState = state;
   if (picks.length) {
     // Preserve the full history and commit it only after Telegram confirms delivery.
