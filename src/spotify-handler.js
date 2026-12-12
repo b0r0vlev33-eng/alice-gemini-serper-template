@@ -2245,10 +2245,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // the voice/Telegram path bounded; cards without a date are replaced.
   const confirmReleaseDate = async track => {
     let releaseDate = validMusicReleaseDate(track?.album?.release_date);
-    const albumId = String(track?._deezerAlbumId || track?.album?.id || "")
-      .replace(/^deezer-album-/, "");
-    const trackId = String(track?._deezerTrackId || track?.id || "").replace(/^deezer-/, "");
-    const isDeezer = track?._catalogSource === "deezer" || /^deezer-/.test(String(track?.id || ""));
+    const deezerAlbumUrlId = String(track?.album?.external_urls?.deezer || "").match(/deezer\.com\/album\/(\d+)/)?.[1] || "";
+    const deezerTrackUrlId = String(track?.external_urls?.deezer || "").match(/deezer\.com\/track\/(\d+)/)?.[1] || "";
+    const albumId = String(track?._deezerAlbumId || deezerAlbumUrlId ||
+      (/^deezer-album-/.test(String(track?.album?.id || "")) ? track.album.id : "")).replace(/^deezer-album-/, "");
+    const trackId = String(track?._deezerTrackId || deezerTrackUrlId || track?.id || "").replace(/^deezer-/, "");
+    const isDeezer = track?._catalogSource === "deezer" || Boolean(track?._deezerAlbumId || track?._deezerTrackId || deezerAlbumUrlId || deezerTrackUrlId) || /^deezer-/.test(String(track?.id || ""));
     if (!releaseDate && isDeezer && /^\d+$/.test(albumId)) {
       releaseDate = validMusicReleaseDate(await getCachedMusicMetadata(
         env.DB, "music-metadata/deezer-album/v13/" + albumId,
