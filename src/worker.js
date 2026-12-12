@@ -857,7 +857,10 @@ export default {
         uniqueProviderTrackCount === summary.trackCount && callbackIds.length === summary.trackCount && !hasSyntheticCatalog;
       const verified = summary.ok && (!useLiveProviders || (allTracksProviderBacked && withinListenedCap));
       const musicDebug = useLiveProviders
-        ? await getJson(env.DB, "music-debug/chat-" + testProfileId + ".json", null).catch(() => null)
+        ? {
+            ...(await getJson(env.DB, "music-debug/chat-" + testProfileId + ".json", null).catch(() => null) || {}),
+            ...(await getJson(env.DB, "music-diagnostics/chat-" + testProfileId + ".json", null).catch(() => null) || {})
+          }
         : null;
       return Response.json({
         ok: verified,
