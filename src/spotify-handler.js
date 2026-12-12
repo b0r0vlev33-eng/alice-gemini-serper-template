@@ -2260,7 +2260,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reservePool = uniqueTracks([
       ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
-    for (let offset = 0; offset < Math.min(reservePool.length, 48) && picks.length < recommendationTarget; offset += 8) {
+    for (let offset = 0; offset < Math.min(reservePool.length, 16) && picks.length < recommendationTarget; offset += 8) {
       const enrichedReserve = await enrichTrackMetadata(accessToken || "", reservePool.slice(offset, offset + 8), env);
       const datedReserve = enrichedReserve.filter(track =>
         validMusicReleaseDate(track?.album?.release_date));
