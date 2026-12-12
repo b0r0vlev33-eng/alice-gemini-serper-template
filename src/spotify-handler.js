@@ -1279,7 +1279,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v11/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v12/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name))
       });
     }
