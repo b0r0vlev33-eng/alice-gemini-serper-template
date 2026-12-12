@@ -1302,7 +1302,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         fallback: "",
         load: async () => getCachedMusicMetadata(
           env.DB, "music-metadata/deezer-album/v15/" + albumId,
-          async () => getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name, 4500),
+          async () => getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name, 5000),
           30 * 86400000, 60000
         )
       });
