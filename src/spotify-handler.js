@@ -758,7 +758,17 @@ async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
   const id = String(albumId || "").replace(/^deezer-album-/, "");
   if (!/^\d+$/.test(id)) return "";
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
-  return String(detail?.release_date || "");
+  const releaseDate = String(detail?.release_date || "");
+  if (!releaseDate) {
+    // Diagnostic only: this distinguishes an unavailable public API response
+    // from a valid album object that simply has no release date.
+    console.warn("Deezer album release date unavailable", {
+      albumId: id,
+      responseReceived: Boolean(detail),
+      apiError: String(detail?.error?.message || "").slice(0, 120)
+    });
+  }
+  return releaseDate;
 }
 async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName = "") {
   const artist = String(artistName || "").trim();
