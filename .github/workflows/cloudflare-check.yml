@@ -546,6 +546,7 @@ jobs:
             echo "::warning::No parsed product cards were returned by Ozon, Yandex Market, or the Wildberries fallback for this query."
           fi
       - name: Smoke-test Alice webhook without spending Gemini quota
+        if: always()
         run: |
           response="$(curl --fail --silent --show-error --max-time 12 \
             -X POST -H "Content-Type: application/json" \
@@ -555,6 +556,7 @@ jobs:
           echo "$response" | jq -e '.response.text | type == "string" and contains("Привет!") and length <= 120'
 
       - name: Exercise Alice voice routes in isolated Worker (film, news, music, shopping)
+        if: always()
         if: always()
         id: alice_voice
         continue-on-error: true
@@ -645,6 +647,7 @@ jobs:
           fi
 
       - name: Verify Telegram music likes and dislikes affect the next recommendation batch in isolated D1
+        if: always()
         if: always()
         id: telegram_music_feedback
         env:
