@@ -1280,7 +1280,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v12/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v13/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name))
       });
     }
@@ -1308,7 +1308,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v12/" + trackId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v13/" + trackId, async () =>
           getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
@@ -2251,13 +2251,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const isDeezer = track?._catalogSource === "deezer" || /^deezer-/.test(String(track?.id || ""));
     if (!releaseDate && isDeezer && /^\d+$/.test(albumId)) {
       releaseDate = validMusicReleaseDate(await getCachedMusicMetadata(
-        env.DB, "music-metadata/deezer-album/v12/" + albumId,
+        env.DB, "music-metadata/deezer-album/v13/" + albumId,
         () => getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name)
       ));
     }
     if (!releaseDate && isDeezer && /^\d+$/.test(trackId)) {
       const metadata = await getCachedMusicMetadata(
-        env.DB, "music-metadata/deezer-track/v12/" + trackId,
+        env.DB, "music-metadata/deezer-track/v13/" + trackId,
         () => getDeezerTrackMetadata(trackId), 14 * 86400000
       );
       releaseDate = validMusicReleaseDate(metadata?.releaseDate || "");
