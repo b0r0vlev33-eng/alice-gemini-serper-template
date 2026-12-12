@@ -2304,7 +2304,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reservePool = uniqueTracks([
       ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
-    for (let offset = 0; offset < Math.min(reservePool.length, 16) && picks.length < recommendationTarget; offset += 8) {
+    // Date-less candidates are discarded, then replaced from a wider verified
+    // provider pool rather than stopping after a tiny reserve sample.
+    for (let offset = 0; offset < Math.min(reservePool.length, 80) && picks.length < recommendationTarget; offset += 8) {
       const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
         .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
