@@ -2040,14 +2040,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
           const [quoted, plain] = await Promise.all([
-            searchDeezerTracks('artist:"' + name + '"', 20, options.telegram ? 2500 : 850).catch(() => []),
-            searchDeezerTracks(name, 20, options.telegram ? 2500 : 850).catch(() => [])
+            searchDeezerTracks('artist:"' + name + '"', 20, options.telegram ? 4500 : 850).catch(() => []),
+            searchDeezerTracks(name, 20, options.telegram ? 4500 : 850).catch(() => [])
           ]);
           return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
             normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
         }, 8),
         Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 9 : 5) : 2).map(term =>
-          searchDeezerTracks(term, 40, options.telegram ? 2500 : 850).catch(() => [])
+          searchDeezerTracks(term, 40, options.telegram ? 4500 : 850).catch(() => [])
         ))
       ]);
       const trustedBroad = filterMusicTracksToCandidateArtists(broadBatches.flat(), candidates);
