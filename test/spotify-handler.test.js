@@ -472,6 +472,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
       return new Response(JSON.stringify({ id: 202, release_date: "2018-04-01" }), { status: 200 });
     }
     if (value.includes("/album/204")) return new Response(JSON.stringify({ id: 204, release_date: "" }), { status: 200 });
+    if (value.includes("/album/205")) return new Response(JSON.stringify({ id: 205, release_date: "2021-01-01" }), { status: 200 });
     if (value.includes("/track/303")) return new Response(JSON.stringify({ id: 303, release_date: "2018-04-01" }), { status: 200 });
     if (value.includes("/track/304") || value.includes("/track/308") || value.includes("/track/309") || value.includes("/track/311")) return new Response(JSON.stringify({ id: value.includes("/track/304") ? 304 : value.includes("/track/308") ? 308 : value.includes("/track/309") ? 309 : 311, release_date: "" }), { status: 200 });
     if (value.includes("/track/310")) return new Response(JSON.stringify({ id: 310, release_date: "", isrc: "USABC1900001" }), { status: 200 });
@@ -643,6 +644,12 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     artists: [{ id: "yandex-srub-artist", name: "Сруб" }],
     album: { name: "Ележивика", release_date: "" },
     _catalogSource: "yandex"
+  }, {
+    id: "deezer-314", name: "Deezer track without internal source marker",
+    artists: [{ id: "deezer-artist-101", name: "Tracktor Bowling" }],
+    album: { id: "deezer-album-205", name: "Unmarked album", release_date: "" },
+    external_urls: { deezer: "https://www.deezer.com/track/314" },
+    _deezerArtistId: "101", _deezerAlbumId: "205", _deezerTrackId: "314"
   }];
   try {
     const first = await enrichTrackMetadata("", tracks, { DB: db, SERPER_API_KEY: "test-key" });
@@ -665,6 +672,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(first[16].genreInfo.genres.some(genre => genre.name === "Post-Hardcore"), "Falling in Reverse should receive attributed MusicBrainz genres: " + JSON.stringify(first[16]));
     assert.ok(first[16].genreInfo.sources.includes("MusicBrainz"));
     assert.equal(first[17].album.release_date, "2025-08-29", "Сруб Ележивика year should use the MusicBrainz release event");
+    assert.equal(first[18].album.release_date, "2021-01-01", "Deezer IDs and links should trigger provider enrichment even when the internal source marker was lost");
     assert.equal(first[17].album.release_source, "MusicBrainz");
     const curatedCard = buildTrackRecommendationMessages("Проверка", [first[14]])[0];
     assert.match(curatedCard.text, /Источник года: <a href="https:\/\/arcanumsanctum\.bandcamp\.com\/album\/pax-instrumental-version">Bandcamp<\/a>/);
