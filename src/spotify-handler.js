@@ -2320,7 +2320,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         env.DB, "music-metadata/deezer-album/v16/" + albumId,
         () => getDeezerAlbumReleaseDate(
           albumId, track.artists?.[0]?.name, track.album?.name,
-          options.telegram ? 5000 : options.fast ? 2500 : 7000, Boolean(options.fast && !options.telegram)
+          options.telegram ? 4500 : options.fast ? 2500 : 7000, Boolean(options.fast && !options.telegram)
         ), 30 * 86400000, 30000
       ));
       albumDateResolved = Boolean(releaseDate);
@@ -2351,7 +2351,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       }
     };
   };
-  const selectedWithMetadata = await Promise.all(picks.map(confirmReleaseDate));
+  const confirmReleaseDates = async tracks => {
+    const results = new Array(tracks.length);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < tracks.length) {
+        const index = cursor++;
+        results[index] = await confirmReleaseDate(tracks[index]);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, tracks.length) }, () => worker()));
+    return results;
+  };
+  const selectedWithMetadata = await confirmReleaseDates(picks);
   const confirmedPicks = selectedWithMetadata.filter(track =>
     validMusicReleaseDate(track?.album?.release_date));
   if (musicDiagnostics) {
@@ -2375,10 +2387,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     reservePoolCount = reservePool.length;
     // Date-less candidates are discarded, then replaced from a wider verified
     // provider pool rather than stopping after a tiny reserve sample.
-    const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 40 : 80);
-    for (let offset = 0; offset < reserveLimit && picks.length < recommendationTarget; offset += 8) {
-      reserveCheckedCount += reservePool.slice(offset, offset + 8).length;
-      const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
+    const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 40 : 60);
+    for (let offset = 0; offset < reserveLimit && picks.length < recommendationTarget; offset += 12) {
+      const reserveBatch = reservePool.slice(offset, offset + 12);
+      reserveCheckedCount += reserveBatch.length;
+      const datedReserve = (await confirmReleaseDates(reserveBatch))
         .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
     }
