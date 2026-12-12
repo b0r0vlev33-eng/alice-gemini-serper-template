@@ -2302,7 +2302,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         env.DB, "music-metadata/deezer-album/v14/" + albumId,
         () => getDeezerAlbumReleaseDate(
           albumId, track.artists?.[0]?.name, track.album?.name,
-          options.telegram ? 4500 : options.fast ? 2500 : 7000, Boolean(options.fast)
+          options.telegram ? 5000 : options.fast ? 2500 : 7000, Boolean(options.fast && !options.telegram)
         ), 30 * 86400000, 60000
       ));
     }
@@ -2348,7 +2348,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
     // Date-less candidates are discarded, then replaced from a wider verified
     // provider pool rather than stopping after a tiny reserve sample.
-    for (let offset = 0; offset < Math.min(reservePool.length, 80) && picks.length < recommendationTarget; offset += 8) {
+    for (let offset = 0; offset < Math.min(reservePool.length, 120) && picks.length < recommendationTarget; offset += 8) {
       const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
         .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
