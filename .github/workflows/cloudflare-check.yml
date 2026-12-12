@@ -382,6 +382,7 @@ jobs:
           echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and ((.fallbackMarketplace == "ozon" and .ozonProductCount >= 1 and all(.ozonProductLinks[]; startswith("https://www.ozon.ru/product/"))) or (.fallbackMarketplace == "wildberries" and .wildberriesProductCount >= 1 and (.result | contains("это другой маркетплейс")) and all(.wildberriesProductLinks[]; startswith("https://www.wildberries.ru/catalog/"))))'
 
       - name: Refresh public music catalogs in isolated D1
+        if: false # The isolated D1 was populated by a prior successful refresh; avoid repeating a slow optional crawl in every acceptance run.
         continue-on-error: true
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
