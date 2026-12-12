@@ -690,7 +690,7 @@ test("Deezer metadata enrichment fills missing Russian track year and genre and 
     assert.ok(first[4].genreInfo.genres.some(genre => genre.name === "Post-Black Metal"));
     assert.ok(store.has("music-metadata/artist-name/v3/tracktor%20bowling"));
     assert.ok(store.has("music-metadata/deezer-artist/101"));
-    assert.ok(store.has("music-metadata/deezer-album/v12/202"));
+    assert.ok(store.has("music-metadata/deezer-album/v13/202"));
     assert.ok(store.has("music-metadata/deezer-track/v12/304"));
     assert.ok(store.has("music-metadata/deezer-track/v12/310"));
     assert.ok(store.has("music-metadata/deezer-track/v12/313"));
