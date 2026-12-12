@@ -676,9 +676,18 @@ export default {
         const artist = normalize(track?.primaryArtist);
         return title && artist ? title + "|" + artist : "";
       };
+      // Keep this test profile intentionally free of known artists so the
+      // deterministic fixture pool exercises like/dislike ranking itself.
+      const feedbackProfileSeed = () => ({
+        artists: [], libraryArtists: [], tracks: [], recent: [], saved: [],
+        genres: ["metalcore", "progressive metal"],
+        primaryGenres: ["metalcore", "progressive metal"],
+        snapshotUpdatedAt: new Date().toISOString(),
+        snapshotSources: ["isolated-test-feedback-profile"]
+      });
       const recommend = async (command = "персональные рекомендации") => {
         const profile = await ensureUserProfile(env.DB, "telegram", platformUserId);
-        await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", isolatedMusicProfileSeed());
+        await putJson(env.DB, "music-profile/chat-" + profile.id + ".json", feedbackProfileSeed());
         const profileEnv = {
           ...env,
           USER_PROFILE_ID: profile.id,
