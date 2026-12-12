@@ -2301,8 +2301,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // A recommendation is not eligible for delivery until its release year is
   // confirmed. Resolve only release dates here (not every genre source) to keep
   // the voice/Telegram path bounded; cards without a date are replaced.
+  const dateResolutionDiagnostics = [];
+  let reserveCheckedCount = 0;
+  let reservePoolCount = 0;
   const confirmReleaseDate = async track => {
-    let releaseDate = validMusicReleaseDate(track?.album?.release_date);
+    const providedReleaseDate = validMusicReleaseDate(track?.album?.release_date);
+    let releaseDate = providedReleaseDate;
+    let albumDateResolved = false;
+    let trackDateResolved = false;
     const deezerAlbumUrlId = String(track?.album?.external_urls?.deezer || "").match(/deezer\.com\/album\/(\d+)/)?.[1] || "";
     const deezerTrackUrlId = String(track?.external_urls?.deezer || "").match(/deezer\.com\/track\/(\d+)/)?.[1] || "";
     const albumId = String(track?._deezerAlbumId || deezerAlbumUrlId ||
@@ -2317,6 +2323,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
           options.telegram ? 5000 : options.fast ? 2500 : 7000, Boolean(options.fast && !options.telegram)
         ), 30 * 86400000, 30000
       ));
+      albumDateResolved = Boolean(releaseDate);
     }
     if (!releaseDate && isDeezer && /^\d+$/.test(trackId)) {
       const metadata = await getCachedMusicMetadata(
@@ -2325,9 +2332,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         14 * 86400000, 60000
       );
       releaseDate = validMusicReleaseDate(metadata?.releaseDate || "");
+      trackDateResolved = Boolean(releaseDate);
     }
     const curated = getCuratedAlbumReleaseDate(track?.artists?.[0]?.name, track?.album?.name);
     releaseDate = releaseDate || validMusicReleaseDate(curated?.date);
+    if (musicDiagnostics && dateResolutionDiagnostics.length < 180) dateResolutionDiagnostics.push({
+      id: String(track?.id || ""), title: String(track?.name || ""), artist: String(track?.artists?.[0]?.name || ""),
+      album: String(track?.album?.name || ""), albumId, trackId, isDeezer,
+      providedReleaseDate, albumDateResolved, trackDateResolved,
+      curatedDate: validMusicReleaseDate(curated?.date), resolvedReleaseDate: releaseDate
+    });
     return {
       ...track,
       album: {
@@ -2358,10 +2372,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reservePool = uniqueTracks([
       ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
+    reservePoolCount = reservePool.length;
     // Date-less candidates are discarded, then replaced from a wider verified
     // provider pool rather than stopping after a tiny reserve sample.
     const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 40 : 80);
     for (let offset = 0; offset < reserveLimit && picks.length < recommendationTarget; offset += 8) {
+      reserveCheckedCount += reservePool.slice(offset, offset + 8).length;
       const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
         .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
@@ -2392,6 +2408,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     nextState = { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() };
   }
   if (musicDiagnostics) {
+    musicDiagnostics.reservePoolCount = reservePoolCount;
+    musicDiagnostics.reserveCheckedCount = reserveCheckedCount;
+    musicDiagnostics.dateResolutionChecks = dateResolutionDiagnostics;
     musicDiagnostics.finalTrackCount = picks.length;
     musicDiagnostics.finalTracks = picks.map(track => ({ title: track.name, artist: track.artists?.[0]?.name || "", year: track.album?.release_date || "" }));
     await putJson(db, "music-diagnostics/chat-" + String(chatId || "default") + ".json", musicDiagnostics).catch(() => {});
