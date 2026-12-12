@@ -1257,7 +1257,8 @@ function getCuratedAlbumReleaseDate(artistName, albumName) {
 export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
   const normalizedTracks = Array.isArray(tracks) ? tracks : [];
   const empty = { genres: [], sources: [], sourceCount: 0 };
-  const isDeezerTrack = track => track?._catalogSource === "deezer" || /^deezer-\\d+$/.test(String(track?.id || "")) || /deezer\\.com\\/track\\/\\d+/.test(String(track?.external_urls?.deezer || ""));\n  const deezerTracks = normalizedTracks.filter(isDeezerTrack);
+  const isDeezerTrack = track => track?._catalogSource === "deezer" || /^deezer-\d+$/.test(String(track?.id || "")) || /deezer\.com\/track\/\d+/.test(String(track?.external_urls?.deezer || ""));
+  const deezerTracks = normalizedTracks.filter(isDeezerTrack);
   const artistJobs = new Map();
   const albumJobs = new Map();
   const trackJobs = new Map();
