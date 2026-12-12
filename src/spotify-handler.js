@@ -1279,7 +1279,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v10/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v11/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name))
       });
     }
@@ -1307,7 +1307,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v11/" + trackId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v12/" + trackId, async () =>
           getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
@@ -1333,7 +1333,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v20/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v21/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
@@ -1434,9 +1434,10 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumNameKey = String(track.album?.name || "").trim().toLocaleLowerCase("ru");
     const trackNameKey = String(track.name || "").trim().toLocaleLowerCase("ru");
     const releaseKey = artistNameKey + "|" + trackNameKey + "|" + albumNameKey;
-    const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumValues.get(albumId)) ||
-      validMusicReleaseDate(trackValues.get(trackId)) || validMusicReleaseDate(releaseValues.get(releaseKey));
     const curatedRelease = getCuratedAlbumReleaseDate(track.artists?.[0]?.name, track.album?.name);
+    const releaseDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumValues.get(albumId)) ||
+      validMusicReleaseDate(trackValues.get(trackId)) || validMusicReleaseDate(releaseValues.get(releaseKey)) ||
+      validMusicReleaseDate(curatedRelease?.date);
     return {
       ...track,
       album: {
