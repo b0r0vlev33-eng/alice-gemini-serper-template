@@ -2224,6 +2224,19 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     }
   }
 
+  // Russian discovery has a much larger curated/catalog roster than the
+  // first bounded wave. Continue through later verified artists before
+  // returning a short list; generic "Russian metal" searches are too noisy.
+  if (mode === "russian" && picks.length < recommendationTarget) {
+    const reserveRussianNames = candidates.slice(48, 180);
+    const reserveRussianBatches = await searchInWaves(reserveRussianNames, name =>
+      searchDeezerArtistTracks(name, 20, options.telegram ? 5000 : 7000),
+    12);
+    const reserveRussianTracks = uniqueTracks(reserveRussianBatches.flat());
+    diversityCandidates.push(...reserveRussianTracks);
+    addEligibleRecommendationTracks({ candidates: reserveRussianTracks, ...selectionRules });
+  }
+
   // Keep a short-lived candidate pool so the next request can re-rank the
   // same discovered tracks with newly recorded likes/dislikes even if a public
   // provider returns an empty or rate-limited response on the following call.
