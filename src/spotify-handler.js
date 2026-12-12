@@ -1332,7 +1332,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     const albumId = String(track._deezerAlbumId || track.album?.id || "").replace(/^deezer-album-/, "");
     const trackId = String(track._deezerTrackId || track.id || "").replace(/^deezer-/, "");
     const albumDate = validMusicReleaseDate(track.album?.release_date) || validMusicReleaseDate(albumJobs.get(albumId)?.value);
-    if (albumJobs.has(albumId) && !albumDate && trackId && trackJobs.size < 40 && !trackJobs.has(trackId)) {
+    if ((!albumId || albumJobs.has(albumId)) && !albumDate && trackId && trackJobs.size < 40 && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
         load: async () => getCachedMusicMetadata(
