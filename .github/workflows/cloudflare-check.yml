@@ -447,7 +447,7 @@ jobs:
               .provenance.uniqueProviderTrackCount == .trackCount and
               .provenance.syntheticTrackCount == 0 and
               .provenance.withinListenedCap == true and
-              .trackCount >= 1 and .trackCount <= 10 and
+              .trackCount == 10 and
               .metadataCoverage.yearCount == .trackCount and
               .metadataCoverage.genreCount == .trackCount and
               .metadataCoverage.hasSyntheticCatalog == false and
