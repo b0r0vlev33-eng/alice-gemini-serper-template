@@ -2048,7 +2048,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const yandexQueries = [...new Set([
     ...primarySearchTerms.map(item => item.query),
     ...candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : options.fast ? 8 : (mode === "russian" ? 24 : 8))
-  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 8 : 6) : options.fast ? (mode === "russian" ? 5 : 4) : (mode === "russian" ? 10 : 6));
+  ].map(value => String(value || "").trim()).filter(Boolean))].slice(0, options.telegram ? (mode === "russian" ? 8 : 6) : options.fast ? (mode === "russian" ? 5 : 3) : (mode === "russian" ? 10 : 6));
   // Start the full Yandex catalog pass before waiting for Spotify's searches.
   // Both catalogs use the same profile-derived terms and are ranked together.
   const yandexCatalogPromise = hasReusableCandidateCache ? Promise.resolve([]) : (async () => {
@@ -2077,10 +2077,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       const terms = mode === "russian"
         ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор"]
         : ["metalcore", "progressive metal", "deathcore"];
-      const artistNames = [...new Set(candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : (mode === "russian" ? 10 : 8)).map(String).filter(Boolean))];
+      const artistNames = [...new Set(candidates.slice(0, options.telegram ? (mode === "russian" ? 24 : 16) : (mode === "russian" ? 10 : 6)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, name =>
-          searchDeezerArtistTracks(name, 20, options.telegram ? 4500 : 850), 4),
+          searchDeezerArtistTracks(name, 20, options.telegram ? 4500 : 850), options.telegram ? 4 : 6),
         Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 4 : 3) : 2).map(term =>
           searchDeezerTracks(term, 40, options.telegram ? 4500 : 850).catch(() => [])
         ))
@@ -2387,7 +2387,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     reservePoolCount = reservePool.length;
     // Date-less candidates are discarded, then replaced from a wider verified
     // provider pool rather than stopping after a tiny reserve sample.
-    const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 40 : 60);
+    const reserveLimit = Math.min(reservePool.length, options.fast && !options.telegram ? 20 : 60);
     for (let offset = 0; offset < reserveLimit && picks.length < recommendationTarget; offset += 12) {
       const reserveBatch = reservePool.slice(offset, offset + 12);
       reserveCheckedCount += reserveBatch.length;
