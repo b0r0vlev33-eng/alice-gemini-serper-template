@@ -2240,6 +2240,34 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     });
   }
 
+  // A recommendation is not eligible for delivery until its release year is
+  // backed by a provider or an independently verified metadata source. Resolve
+  // dates before committing the batch, then replace any unresolved cards from
+  // the already-ranked reserve pool rather than showing "year unavailable".
+  const selectedWithMetadata = await enrichTrackMetadata(accessToken || "", picks, env);
+  const confirmedPicks = selectedWithMetadata.filter(track =>
+    validMusicReleaseDate(track?.album?.release_date));
+  picks.splice(0, picks.length, ...confirmedPicks);
+  artistCounts.clear();
+  for (const track of picks) {
+    for (const artist of track.artists || []) {
+      const key = String(artist?.name || "").trim().toLocaleLowerCase("ru");
+      if (key) artistCounts.set(key, (artistCounts.get(key) || 0) + 1);
+    }
+  }
+  if (picks.length < recommendationTarget) {
+    const selectedKeys = new Set(picks.map(recommendationTrackKey).filter(Boolean));
+    const reservePool = uniqueTracks([
+      ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
+    ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
+    for (let offset = 0; offset < Math.min(reservePool.length, 72) && picks.length < recommendationTarget; offset += 12) {
+      const enrichedReserve = await enrichTrackMetadata(accessToken || "", reservePool.slice(offset, offset + 12), env);
+      const datedReserve = enrichedReserve.filter(track =>
+        validMusicReleaseDate(track?.album?.release_date));
+      addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
+    }
+  }
+
   let nextState = state;
   if (picks.length) {
     // Preserve the full history and commit it only after Telegram confirms delivery.
