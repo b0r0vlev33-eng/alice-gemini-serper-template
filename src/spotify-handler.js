@@ -1277,7 +1277,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
         })
       });
     }
-    if (albumId && !albumJobs.has(albumId)) {
+    if (albumId && !validMusicReleaseDate(track.album?.release_date) && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
         load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v13/" + albumId, async () =>
@@ -2359,7 +2359,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // Telegram callbacks run in the background, so they can afford bounded
     // metadata enrichment even when Spotify is rate-limited. Keep Alice's
     // latency-sensitive voice path on cached/curated metadata only.
-    skipMetadataEnrichment: true
+    skipMetadataEnrichment: Boolean(!options.telegram && (options.fast || (mode === "russian" && spotifyRateLimited)))
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
