@@ -2021,9 +2021,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       // profile/catalog artists and broad genre terms concurrently, but never
       // let unrelated popular results from a broad query dilute the metal mix.
       const terms = mode === "russian"
-        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore"]
+        ? ["русский металл", "русский металкор", "русский дэткор", "русский хардкор", "Russian metalcore", "русский рок", "русская альтернатива", "Russian alternative metal", "Russian hardcore"]
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
-      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 24 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
+      const artistNames = [...new Set(candidates.slice(0, options.telegram ? 48 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
         searchInWaves(artistNames, async name => {
           const [quoted, plain] = await Promise.all([
@@ -2033,7 +2033,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
           return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
             normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
         }, 8),
-        Promise.all(terms.slice(0, options.telegram ? 5 : 2).map(term =>
+        Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 9 : 5) : 2).map(term =>
           searchDeezerTracks(term, 40, options.telegram ? 2500 : 850).catch(() => [])
         ))
       ]);
