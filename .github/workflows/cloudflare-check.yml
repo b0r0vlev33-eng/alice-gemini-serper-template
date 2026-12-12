@@ -382,7 +382,7 @@ jobs:
           echo "$response" | jq -e '.ok == true and .testOnly == true and .readOnly == true and .productCount >= 1 and ((.fallbackMarketplace == "ozon" and .ozonProductCount >= 1 and all(.ozonProductLinks[]; startswith("https://www.ozon.ru/product/"))) or (.fallbackMarketplace == "wildberries" and .wildberriesProductCount >= 1 and (.result | contains("это другой маркетплейс")) and all(.wildberriesProductLinks[]; startswith("https://www.wildberries.ru/catalog/"))))'
 
       - name: Refresh public music catalogs in isolated D1
-        if: false # The isolated D1 was populated by a prior successful refresh; avoid repeating a slow optional crawl in every acceptance run.
+        if: ${{ false }} # The isolated D1 was populated by a prior successful refresh; avoid repeating a slow optional crawl in every acceptance run.
         continue-on-error: true
         env:
           TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
@@ -557,7 +557,6 @@ jobs:
 
       - name: Exercise Alice voice routes in isolated Worker (film, news, music, shopping)
         if: always()
-        if: always()
         id: alice_voice
         continue-on-error: true
         env:
@@ -647,7 +646,6 @@ jobs:
           fi
 
       - name: Verify Telegram music likes and dislikes affect the next recommendation batch in isolated D1
-        if: always()
         if: always()
         id: telegram_music_feedback
         env:
