@@ -1976,6 +1976,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       .filter(item => !familiarArtists.has(item.name.toLocaleLowerCase("ru")) && !candidates.includes(item.name));
   const catalogCandidates = catalogCandidateItems.map(item => item.name);
   if (catalogCandidates.length) candidates.splice(Math.min(6, candidates.length), 0, ...catalogCandidates);
+  const musicDiagnostics = env.MIGRATION_TEST_MODE === "true" ? {
+    mode,
+    profileArtistNames: candidateProfileArtists.map(item => String(item?.name || "")).filter(Boolean).slice(0, 24),
+    candidateNames: candidates.slice(0, 80),
+    catalogCandidateCount: catalogCandidateItems.length
+  } : null;
   const primarySearchTerms = mode === "familiar"
     ? []
     : mode === "russian"
@@ -2095,6 +2101,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   // Genre-search results from public catalogs can drift into unrelated popular
   // acts. Keep only artists already supported by the profile or heavy-music catalog.
   yandexCatalog = filterMusicTracksToCandidateArtists(yandexCatalog, candidates);
+  if (musicDiagnostics) {
+    musicDiagnostics.yandexTrackCount = yandexCatalog.length;
+    musicDiagnostics.deezerTrackCount = deezerFallback.length;
+    musicDiagnostics.deezerArtistCount = new Set(deezerFallback.flatMap(track => (track.artists || []).map(artist => normalizeMusicArtistKey(artist.name)))).size;
+  }
   if (spotifyRateLimitedUntil > Date.now()) {
     await putJson(db, SPOTIFY_RATE_LIMIT_KEY, { until: spotifyRateLimitedUntil, updatedAt: new Date().toISOString() }).catch(() => {});
   }
@@ -2124,6 +2135,12 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       (scoreMusicDiscoveryTrack(a, preferredDiscoveryArtists, searchGenres) +
         getMusicFeedbackScoreBonus(a, likedArtistNames, sharedLikedGenres))
     );
+  if (musicDiagnostics) {
+    musicDiagnostics.rankedTrackCount = rankedTracks.length;
+    musicDiagnostics.rankedSample = rankedTracks.slice(0, 12).map(track => ({
+      title: track.name, artist: track.artists?.[0]?.name || "", albumId: track._deezerAlbumId || track.album?.id || ""
+    }));
+  }
   // First pass prioritizes one track per artist. A second, softer pass below
   // may use a second track from an artist only if the catalog cannot fill the list.
   const diversityCandidates = [...rankedTracks];
@@ -2304,6 +2321,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   const selectedWithMetadata = await Promise.all(picks.map(confirmReleaseDate));
   const confirmedPicks = selectedWithMetadata.filter(track =>
     validMusicReleaseDate(track?.album?.release_date));
+  if (musicDiagnostics) {
+    musicDiagnostics.picksBeforeDateConfirmation = picks.length;
+    musicDiagnostics.dateRejectedCount = selectedWithMetadata.length - confirmedPicks.length;
+    musicDiagnostics.confirmedBeforeReserve = confirmedPicks.length;
+  }
   picks.splice(0, picks.length, ...confirmedPicks);
   artistCounts.clear();
   for (const track of picks) {
@@ -2348,6 +2370,11 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const nextIds = [...new Set([...state.recentTrackIds, ...picks.map(track => String(track.id))])];
     const nextKeys = [...new Set([...(state.recentTrackKeys || []), ...picks.map(recommendationTrackKey)])];
     nextState = { ...state, recentTrackIds: nextIds, recentTrackKeys: nextKeys, updatedAt: new Date().toISOString() };
+  }
+  if (musicDiagnostics) {
+    musicDiagnostics.finalTrackCount = picks.length;
+    musicDiagnostics.finalTracks = picks.map(track => ({ title: track.name, artist: track.artists?.[0]?.name || "", year: track.album?.release_date || "" }));
+    await putJson(db, "music-diagnostics/chat-" + String(chatId || "default") + ".json", musicDiagnostics).catch(() => {});
   }
   if (!picks.length) {
     const providerNotice = spotifyRateLimited
