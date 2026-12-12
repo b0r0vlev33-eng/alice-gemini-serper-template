@@ -656,9 +656,14 @@ jobs:
           http_status="$(curl --silent --show-error --max-time 150 -o /tmp/music-feedback-result.json -w '%{http_code}' \
             -X POST -H "Authorization: Bearer $TEST_CRON_SECRET" \
             "https://personal-assistant-migration-test.b0r0vlev33.workers.dev/api/music/feedback-test?profile=run-$GITHUB_RUN_ID")"
-          cat /tmp/music-feedback-result.json | jq '{ok, testOnly, telegramDelivery, stage, error, before, like, dislike, nextRecommendations, nextRecommendationCount}'
+          if ! jq -e . /tmp/music-feedback-result.json >/dev/null 2>&1; then
+            echo "::error::Telegram feedback test returned non-JSON (HTTP $http_status):"
+            head -c 1200 /tmp/music-feedback-result.json
+            exit 1
+          fi
+          jq '{ok, testOnly, telegramDelivery, stage, error, before, like, dislike, nextRecommendations, nextRecommendationCount}' /tmp/music-feedback-result.json
           test "$http_status" = "200"
-          cat /tmp/music-feedback-result.json | jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .like.accepted == true and .like.preferenceSaved == true and .dislike.accepted == true and .dislike.excludedAfterRemovingHistoryExclusion == true and .nextRecommendationCount >= 1'
+          jq -e '.ok == true and .testOnly == true and .telegramDelivery == false and .like.accepted == true and .like.preferenceSaved == true and .dislike.accepted == true and .dislike.excludedAfterRemovingHistoryExclusion == true and .nextRecommendationCount >= 1' /tmp/music-feedback-result.json
 
       - name: Enforce Alice and Telegram music recommendation smoke results
         if: always()
