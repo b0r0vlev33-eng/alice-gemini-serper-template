@@ -586,7 +586,7 @@ export function addEligibleRecommendationTracks({
       if (!artistKeys.length || artistKeys.some(name => sharedAvoidArtists.has(name))) continue;
       if (mode === "familiar") {
         if (!artistKeys.some(name => familiarArtists.has(name))) continue;
-      } else if (mode !== "russian" &&
+      } else if (mode === "adjacent" &&
         artistKeys.some(name => familiarArtists.has(name) && !likedArtists.has(name))) continue;
       if (artistKeys.some(name => (artistCounts.get(name) || 0) >= maxTracksPerArtist)) continue;
       for (const name of artistKeys) artistCounts.set(name, (artistCounts.get(name) || 0) + 1);
@@ -1895,30 +1895,36 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       if (russianCatalogNames[index]) candidates.push(russianCatalogNames[index]);
     }
   } else if (mode === "familiar" || mode === "personal") {
-    // Personal recommendations must start from the user's actual listening
-    // profile; "adjacent" is the separate mode for neighboring artists.
+    // Personal recommendations start from the user's actual listening profile;
+    // familiar mode applies the stricter "known artist only" selector.
     for (const artist of candidateProfileArtists) {
       const name = String(artist.name || "").trim();
-      if (name && (mode !== "foreign" || !russianArtistKeys.has(normalizeMusicArtistKey(name))) &&
-          !candidates.includes(name)) candidates.push(name);
+      if (name && !candidates.includes(name)) candidates.push(name);
+    }
+  } else if (mode === "foreign") {
+    // Put verified non-Russian favourites first, then broaden to neighbouring
+    // international acts. This keeps the foreign mode productive during Spotify 429s.
+    for (const artist of candidateProfileArtists) {
+      const name = String(artist.name || "").trim();
+      if (name && !russianArtistKeys.has(normalizeMusicArtistKey(name)) && !candidates.includes(name)) candidates.push(name);
+    }
+    for (const artist of candidateProfileArtists) {
+      const key = String(artist.name || "").toLocaleLowerCase("ru");
+      for (const name of neighbors[key] || []) {
+        if (!russianArtistKeys.has(normalizeMusicArtistKey(name)) && !candidates.includes(name)) candidates.push(name);
+      }
     }
   } else {
     for (const artist of candidateProfileArtists) {
       const key = String(artist.name || "").toLocaleLowerCase("ru");
       for (const name of neighbors[key] || []) {
-        if (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name))) continue;
         if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
       }
     }
-    // Reserve the user's verified non-Russian favourites after adjacent acts.
-    // They are considered only as fallback candidates when the adjacent scene
-    // cannot supply ten real, metadata-complete tracks.
-    if (mode === "adjacent" || mode === "foreign") {
-      for (const artist of candidateProfileArtists) {
-        const name = String(artist.name || "").trim();
-        if (!name || (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name)))) continue;
-        if (!candidates.includes(name)) candidates.push(name);
-      }
+    // Keep profile artists as the final reserve, never ahead of adjacent acts.
+    for (const artist of candidateProfileArtists) {
+      const name = String(artist.name || "").trim();
+      if (name && !candidates.includes(name)) candidates.push(name);
     }
   }
   // Explicit likes are a discovery signal, not merely a familiar-artist flag.
