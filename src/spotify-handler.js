@@ -1115,6 +1115,20 @@ export async function searchDeezerTracks(query, limit = 50, timeoutMs = 7000) {
   const data = await fetchGenreJson("https://api.deezer.com/search/track?" + params, timeoutMs);
   return (data?.data || []).map(normalizeDeezerTrack).filter(Boolean);
 }
+
+async function searchDeezerArtistTracks(artistName, limit = 20, timeoutMs = 7000) {
+  const artistKey = normalizeMusicArtistKey(artistName);
+  if (!artistKey) return [];
+  const matchesArtist = tracks => (tracks || []).filter(track =>
+    (track.artists || []).some(artist => normalizeMusicArtistKey(artist?.name) === artistKey)
+  );
+  // Plain-name search is more reliable for Deezer than its optional artist:
+  // field syntax, which returns empty results for some real artists.
+  const plain = matchesArtist(await searchDeezerTracks(artistName, limit, timeoutMs).catch(() => []));
+  if (plain.length) return plain;
+  const quoted = await searchDeezerTracks('artist:"' + String(artistName).replace(/["\\]/g, " ") + '"', limit, timeoutMs).catch(() => []);
+  return matchesArtist(quoted);
+}
 async function getLastFmGenres(artistName, env) {
   const apiKey = env.LASTFM_API_KEY;
   if (!apiKey || !artistName) return [];
@@ -2038,14 +2052,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
         : ["metalcore", "progressive metal", "death metal", "black metal", "doom metal"];
       const artistNames = [...new Set(candidates.slice(0, options.telegram ? 48 : (mode === "russian" ? 16 : 4)).map(String).filter(Boolean))];
       const [artistBatches, broadBatches] = await Promise.all([
-        searchInWaves(artistNames, async name => {
-          const [quoted, plain] = await Promise.all([
-            searchDeezerTracks('artist:"' + name + '"', 20, options.telegram ? 4500 : 850).catch(() => []),
-            searchDeezerTracks(name, 20, options.telegram ? 4500 : 850).catch(() => [])
-          ]);
-          return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
-            normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
-        }, 8),
+        searchInWaves(artistNames, name =>
+          searchDeezerArtistTracks(name, 20, options.telegram ? 4500 : 850), 8),
         Promise.all(terms.slice(0, options.telegram ? (mode === "russian" ? 9 : 5) : 2).map(term =>
           searchDeezerTracks(term, 40, options.telegram ? 4500 : 850).catch(() => [])
         ))
@@ -2058,22 +2066,10 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // quoted Deezer artist syntax. Deezer's public search sometimes treats
     // the quoted form as a literal phrase and returns no exact artist match.
     const [likedArtistBatches, deezerArtistBatches] = await Promise.all([
-      searchInWaves(likedArtistNames.slice(0, 8), async name => {
-        const [quoted, plain] = await Promise.all([
-          searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
-          searchDeezerTracks(name, 30, timeoutMs).catch(() => [])
-        ]);
-        return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
-          String(artist.name || "").trim().toLocaleLowerCase("ru") === name.trim().toLocaleLowerCase("ru")));
-      }, 4),
-      searchInWaves(candidates.slice(0, mode === "russian" ? 48 : 16), async name => {
-        const [quoted, plain] = await Promise.all([
-          searchDeezerTracks('artist:"' + name + '"', 20, timeoutMs).catch(() => []),
-          searchDeezerTracks(name, 20, timeoutMs).catch(() => [])
-        ]);
-        return uniqueTracks([...quoted, ...plain]).filter(track => (track.artists || []).some(artist =>
-          normalizeMusicArtistKey(artist.name) === normalizeMusicArtistKey(name)));
-      }, mode === "russian" ? 12 : 8)
+      searchInWaves(likedArtistNames.slice(0, 8), name =>
+        searchDeezerArtistTracks(name, 30, timeoutMs), 4),
+      searchInWaves(candidates.slice(0, mode === "russian" ? 48 : 16), name =>
+        searchDeezerArtistTracks(name, 20, timeoutMs), mode === "russian" ? 12 : 8)
     ]);
     const exactTracks = uniqueTracks([...likedArtistBatches.flat(), ...deezerArtistBatches.flat()]);
     let tracks = exactTracks;
@@ -2204,11 +2200,9 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // Deezer is queried only if Yandex still cannot complete the list.
     if (picks.length < recommendationTarget) {
       const reserveDeezerArtistTerms = options.telegram ? candidates.slice(24, 48) : options.fast ? candidates.slice(16, 22) : candidates.slice(24, 40);
-      const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, async name => {
-        const found = await searchDeezerTracks('artist:"' + name + '"', 20, options.fast ? 3200 : 7000).catch(() => []);
-        return found.filter(track => (track.artists || []).some(artist =>
-          String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
-      }, options.fast ? 12 : 4);
+      const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, name =>
+        searchDeezerArtistTracks(name, 20, options.telegram ? 5000 : options.fast ? 3200 : 7000),
+      options.fast ? 12 : 4);
       const reserveDeezerBatches = await Promise.all(["metalcore", "progressive metal", "death metal", "black metal", "doom metal"].map(term =>
         searchDeezerTracks(term, 50, options.telegram ? 5000 : options.fast ? 3200 : 7000).catch(() => [])
       ));
