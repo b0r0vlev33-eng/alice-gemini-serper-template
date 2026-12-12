@@ -476,6 +476,7 @@ jobs:
             fi
             if ! printf '%s' "$live_response" | jq -e . >/dev/null 2>&1; then
               echo "::error::Live recommendation response was not valid JSON for mode $mode"
+              printf '%s' "$live_response" | head -c 1000
               mode_failed=1
               continue
             fi
