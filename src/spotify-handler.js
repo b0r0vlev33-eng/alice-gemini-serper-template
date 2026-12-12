@@ -2241,10 +2241,39 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   }
 
   // A recommendation is not eligible for delivery until its release year is
-  // backed by a provider or an independently verified metadata source. Resolve
-  // dates before committing the batch, then replace any unresolved cards from
-  // the already-ranked reserve pool rather than showing "year unavailable".
-  const selectedWithMetadata = await enrichTrackMetadata(accessToken || "", picks, env);
+  // confirmed. Resolve only release dates here (not every genre source) to keep
+  // the voice/Telegram path bounded; cards without a date are replaced.
+  const confirmReleaseDate = async track => {
+    let releaseDate = validMusicReleaseDate(track?.album?.release_date);
+    const albumId = String(track?._deezerAlbumId || track?.album?.id || "")
+      .replace(/^deezer-album-/, "");
+    const trackId = String(track?._deezerTrackId || track?.id || "").replace(/^deezer-/, "");
+    const isDeezer = track?._catalogSource === "deezer" || /^deezer-/.test(String(track?.id || ""));
+    if (!releaseDate && isDeezer && /^\d+$/.test(albumId)) {
+      releaseDate = validMusicReleaseDate(await getCachedMusicMetadata(
+        env.DB, "music-metadata/deezer-album/v12/" + albumId,
+        () => getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name)
+      ));
+    }
+    if (!releaseDate && isDeezer && /^\d+$/.test(trackId)) {
+      const metadata = await getCachedMusicMetadata(
+        env.DB, "music-metadata/deezer-track/v12/" + trackId,
+        () => getDeezerTrackMetadata(trackId), 14 * 86400000
+      );
+      releaseDate = validMusicReleaseDate(metadata?.releaseDate || "");
+    }
+    const curated = getCuratedAlbumReleaseDate(track?.artists?.[0]?.name, track?.album?.name);
+    releaseDate = releaseDate || validMusicReleaseDate(curated?.date);
+    return {
+      ...track,
+      album: {
+        ...track.album,
+        release_date: releaseDate,
+        ...(curated ? { release_source: curated.source, release_source_url: curated.url } : {})
+      }
+    };
+  };
+  const selectedWithMetadata = await Promise.all(picks.map(confirmReleaseDate));
   const confirmedPicks = selectedWithMetadata.filter(track =>
     validMusicReleaseDate(track?.album?.release_date));
   picks.splice(0, picks.length, ...confirmedPicks);
@@ -2261,9 +2290,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
     for (let offset = 0; offset < Math.min(reservePool.length, 16) && picks.length < recommendationTarget; offset += 8) {
-      const enrichedReserve = await enrichTrackMetadata(accessToken || "", reservePool.slice(offset, offset + 8), env);
-      const datedReserve = enrichedReserve.filter(track =>
-        validMusicReleaseDate(track?.album?.release_date));
+      const datedReserve = (await Promise.all(reservePool.slice(offset, offset + 8).map(confirmReleaseDate)))
+        .filter(track => validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
     }
   }
