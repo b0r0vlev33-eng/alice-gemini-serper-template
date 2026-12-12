@@ -1880,10 +1880,13 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       if (russianArtists[index]) candidates.push(russianArtists[index]);
       if (russianCatalogNames[index]) candidates.push(russianCatalogNames[index]);
     }
-  } else if (mode === "familiar") {
+  } else if (mode === "familiar" || mode === "personal") {
+    // Personal recommendations must start from the user's actual listening
+    // profile; "adjacent" is the separate mode for neighboring artists.
     for (const artist of candidateProfileArtists) {
       const name = String(artist.name || "").trim();
-      if (name && !candidates.includes(name)) candidates.push(name);
+      if (name && (mode !== "foreign" || !russianArtistKeys.has(normalizeMusicArtistKey(name))) &&
+          !candidates.includes(name)) candidates.push(name);
     }
   } else {
     for (const artist of candidateProfileArtists) {
@@ -1891,6 +1894,16 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
       for (const name of neighbors[key] || []) {
         if (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name))) continue;
         if (!familiarArtists.has(name.toLocaleLowerCase("ru")) && !candidates.includes(name)) candidates.push(name);
+      }
+    }
+    // Reserve the user's verified non-Russian favourites after adjacent acts.
+    // They are considered only as fallback candidates when the adjacent scene
+    // cannot supply ten real, metadata-complete tracks.
+    if (mode === "adjacent" || mode === "foreign") {
+      for (const artist of candidateProfileArtists) {
+        const name = String(artist.name || "").trim();
+        if (!name || (mode === "foreign" && russianArtistKeys.has(normalizeMusicArtistKey(name)))) continue;
+        if (!candidates.includes(name)) candidates.push(name);
       }
     }
   }
