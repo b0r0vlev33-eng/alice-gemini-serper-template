@@ -2260,8 +2260,8 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     const reservePool = uniqueTracks([
       ...diversityCandidates, ...rankedTracks, ...yandexCatalog, ...deezerFallback
     ]).filter(track => !selectedKeys.has(recommendationTrackKey(track)));
-    for (let offset = 0; offset < Math.min(reservePool.length, 72) && picks.length < recommendationTarget; offset += 12) {
-      const enrichedReserve = await enrichTrackMetadata(accessToken || "", reservePool.slice(offset, offset + 12), env);
+    for (let offset = 0; offset < Math.min(reservePool.length, 48) && picks.length < recommendationTarget; offset += 8) {
+      const enrichedReserve = await enrichTrackMetadata(accessToken || "", reservePool.slice(offset, offset + 8), env);
       const datedReserve = enrichedReserve.filter(track =>
         validMusicReleaseDate(track?.album?.release_date));
       addEligibleRecommendationTracks({ candidates: datedReserve, ...selectionRules });
@@ -2329,7 +2329,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
     // Telegram callbacks run in the background, so they can afford bounded
     // metadata enrichment even when Spotify is rate-limited. Keep Alice's
     // latency-sensitive voice path on cached/curated metadata only.
-    skipMetadataEnrichment: Boolean(!options.telegram && (options.fast || (mode === "russian" && spotifyRateLimited)))
+    skipMetadataEnrichment: true
   });
 }
 async function similarMusic(accessToken, query, chatId, db, env) {
