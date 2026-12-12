@@ -2129,7 +2129,7 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
   addEligibleRecommendationTracks({ candidates: rankedTracks, ...selectionRules });
 
   // When Spotify is available, make one bounded broader pass through its catalog.
-  if (!options.fast && picks.length < recommendationTarget && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+  if ((!options.fast || options.telegram) && picks.length < recommendationTarget && !spotifyRateLimited && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     const fallbackTerms = ["groove metal", "alternative metal"]
       .filter(genre => !sharedAvoidGenres.some(avoid => avoid.toLocaleLowerCase("ru") === genre.toLocaleLowerCase("ru")));
     const fallbackBatches = await searchInWaves(fallbackTerms, term =>
@@ -2144,17 +2144,17 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
 
   // If ten safe recommendations are still unavailable, expand the independent
   // catalogs. This path deliberately does not call Spotify while it is rate-limited.
-  if (!options.fast && picks.length < recommendationTarget && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
+  if ((!options.fast || options.telegram) && picks.length < recommendationTarget && (mode === "new" || mode === "adjacent" || mode === "foreign")) {
     const reserveTerms = [...new Set([
       ...searchGenres,
       "metalcore", "progressive metal", "deathcore", "groove metal", "djent", "alternative metal"
     ])].filter(term => !sharedAvoidGenres.some(avoid =>
       avoid.toLocaleLowerCase("ru") === String(term).toLocaleLowerCase("ru")
     )).slice(0, 6);
-    const reserveArtistTerms = options.fast ? candidates.slice(16, 22) : candidates.slice(6, 18);
-    const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, options.fast ? 6 : 18);
+    const reserveArtistTerms = options.telegram ? candidates.slice(6, 24) : options.fast ? candidates.slice(16, 22) : candidates.slice(6, 18);
+    const reserveYandexQueries = [...new Set([...reserveTerms, ...reserveArtistTerms])].slice(0, options.telegram ? 18 : options.fast ? 6 : 18);
     const reserveYandexBatches = await searchInWaves(reserveYandexQueries, async term => {
-      try { return await searchYandexMusicTracks(term, env, 30, options.fast ? 2200 : 4500); }
+      try { return await searchYandexMusicTracks(term, env, 30, options.telegram ? 4500 : options.fast ? 2200 : 4500); }
       catch (error) {
         console.warn("Yandex Music reserve search failed:", error?.name || "Error");
         return [];
@@ -2190,14 +2190,14 @@ async function personalizedMusic(accessToken, chatId, db, env, mode = "new", opt
 
     // Deezer is queried only if Yandex still cannot complete the list.
     if (picks.length < recommendationTarget) {
-      const reserveDeezerArtistTerms = options.fast ? candidates.slice(16, 22) : candidates.slice(24, 40);
+      const reserveDeezerArtistTerms = options.telegram ? candidates.slice(24, 48) : options.fast ? candidates.slice(16, 22) : candidates.slice(24, 40);
       const reserveDeezerArtistBatches = await searchInWaves(reserveDeezerArtistTerms, async name => {
         const found = await searchDeezerTracks('artist:"' + name + '"', 20, options.fast ? 3200 : 7000).catch(() => []);
         return found.filter(track => (track.artists || []).some(artist =>
           String(artist.name || "").toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru")));
       }, options.fast ? 12 : 4);
       const reserveDeezerBatches = await Promise.all(["metalcore", "progressive metal", "death metal", "black metal", "doom metal"].map(term =>
-        searchDeezerTracks(term, 50, options.fast ? 3200 : 7000).catch(() => [])
+        searchDeezerTracks(term, 50, options.telegram ? 5000 : options.fast ? 3200 : 7000).catch(() => [])
       ));
       const reserveDeezer = uniqueTracks([
         ...reserveDeezerArtistBatches.flat(),
