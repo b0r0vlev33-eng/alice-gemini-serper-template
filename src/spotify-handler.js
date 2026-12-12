@@ -1257,7 +1257,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (albumId && !albumJobs.has(albumId)) {
       albumJobs.set(albumId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v8/" + albumId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v9/" + albumId, async () =>
           getDeezerAlbumReleaseDate(albumId))
       });
     }
@@ -1285,7 +1285,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
     if (!albumDate && trackId && !trackJobs.has(trackId)) {
       trackJobs.set(trackId, {
         fallback: "",
-        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v9/" + trackId, async () =>
+        load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-track/v10/" + trackId, async () =>
           getDeezerTrackMetadata(trackId), 14 * 86400000)
       });
     }
@@ -1311,7 +1311,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       // A recording's first-release year can differ across tracks on compilations.
       const key = artistName.toLocaleLowerCase("ru") + "|" + trackName.toLocaleLowerCase("ru") + "|" + albumName.toLocaleLowerCase("ru");
       if (!releaseJobs.has(key)) {
-        const cacheKey = "music-metadata/release-year-v18/" + encodeURIComponent(key);
+        const cacheKey = "music-metadata/release-year-v19/" + encodeURIComponent(key);
         releaseJobs.set(key, {
           fallback: "",
           load: () => getCachedMusicMetadata(env.DB, cacheKey, async () =>
