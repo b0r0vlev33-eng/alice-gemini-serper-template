@@ -758,21 +758,39 @@ async function getDeezerGenresById(artistId, timeoutMs = 7000) {
   }
   return [...new Map(values.map(value => [normalizeGenre(value), value])).values()];
 }
-async function getDeezerAlbumReleaseDate(albumId, timeoutMs = 7000) {
+async function getDeezerAlbumReleaseDate(albumId, artistName = "", albumName = "", timeoutMs = 7000) {
   const id = String(albumId || "").replace(/^deezer-album-/, "");
   if (!/^\d+$/.test(id)) return "";
   const detail = await fetchGenreJson("https://api.deezer.com/album/" + encodeURIComponent(id), timeoutMs);
-  const releaseDate = String(detail?.release_date || "");
-  if (!releaseDate) {
-    // Diagnostic only: this distinguishes an unavailable public API response
-    // from a valid album object that simply has no release date.
-    console.warn("Deezer album release date unavailable", {
-      albumId: id,
-      responseReceived: Boolean(detail),
-      apiError: String(detail?.error?.message || "").slice(0, 120)
+  const directDate = validMusicReleaseDate(detail?.release_date);
+  if (directDate) return directDate;
+
+  // Deezer's album-detail endpoint can omit release_date while its album
+  // search index has it. Accept only an exact normalized album + artist match.
+  const artist = String(artistName || "").trim();
+  const album = String(albumName || "").trim();
+  if (artist && album) {
+    const params = new URLSearchParams({ q: 'artist:"' + artist + '" album:"' + album + '"', limit: "25" });
+    const search = await fetchGenreJson("https://api.deezer.com/search/album?" + params, timeoutMs);
+    const normalize = value => String(value || "").normalize("NFKC")
+      .toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const targetArtist = normalize(artist);
+    const targetAlbum = normalize(album);
+    const exact = (search?.data || []).find(item => {
+      const itemAlbum = normalize(item?.title);
+      const itemArtists = [item?.artist?.name, ...(item?.contributors || []).map(x => x?.name)]
+        .map(normalize).filter(Boolean);
+      return itemAlbum === targetAlbum && itemArtists.some(name => name === targetArtist);
     });
+    const searchDate = validMusicReleaseDate(exact?.release_date);
+    if (searchDate) return searchDate;
   }
-  return releaseDate;
+  console.warn("Deezer album release date unavailable", {
+    albumId: id,
+    responseReceived: Boolean(detail),
+    apiError: String(detail?.error?.message || "").slice(0, 120)
+  });
+  return "";
 }
 async function getWebAlbumReleaseYear(artistName, albumName, env = {}, trackName = "") {
   const artist = String(artistName || "").trim();
@@ -1262,7 +1280,7 @@ export async function enrichTrackMetadata(accessToken, tracks, env = {}) {
       albumJobs.set(albumId, {
         fallback: "",
         load: async () => getCachedMusicMetadata(env.DB, "music-metadata/deezer-album/v10/" + albumId, async () =>
-          getDeezerAlbumReleaseDate(albumId))
+          getDeezerAlbumReleaseDate(albumId, track.artists?.[0]?.name, track.album?.name))
       });
     }
     if (artistName && !artistJobs.has("name:" + artistName.toLocaleLowerCase("ru"))) {
